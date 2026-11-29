@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, DotLoading, NavBar, Toast } from 'antd-mobile'
+import { DotLoading, NavBar, Toast } from 'antd-mobile'
 import axios from '../utils/axios'
 import { readCachedNewsItem, cacheNewsItem } from '../utils/newsCache'
 import { formatNewsSentiment, newsCardHeader } from '../utils/newsSentiment'
@@ -109,15 +109,14 @@ export default function NewsDetail() {
           </div>
 
           {item.source_url ? (
-            <div style={{ marginTop: 20 }}>
-              <Button
-                block
-                color="primary"
-                onClick={() => window.open(item.source_url, '_blank', 'noopener,noreferrer')}
-              >
-                打开原文
-              </Button>
-            </div>
+            <a
+              className="h5-detail__source"
+              href={item.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              打开原文
+            </a>
           ) : null}
         </div>
       )}

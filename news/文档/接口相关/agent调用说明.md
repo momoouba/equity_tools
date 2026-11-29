@@ -1,63 +1,53 @@
 # agent 调用说明
 
-任何能发 HTTPS 请求的 agent 都可以调用。系统不检查调用方是不是某一个产品。接口只读：返回系统里已经算好的可比公司和盈利预测。不能创建项目、不能改数、不能触发重算。
+用另行交付的调用凭证访问下面的地址，可以读取系统里已经算好的可比公司和盈利预测。凭证不写在本文里。
 
-立项会报告不在本系统。agent 自己决定报告里用立项会的可比公司，还是用本接口返回的系统结果。这个选择不要提交回来。
-
-不要调用 `/api/valuation`、`/api/competitor-analysis`、`/api/h5/*`。不要传 `x-user-id` 或 `x-publish-token`。
-
-## 你需要事先拿到的信息
-
-管理员在 **系统配置 → agent调用** 里创建凭证后，会给你三样东西：
-
-| 名称 | 说明 |
-| --- | --- |
-| 系统地址 | 这套系统对外的 HTTPS 根地址，不含路径 |
-| `client_id` | 调用方 ID |
-| `client_secret` | 密钥。只在创建或重置时出现一次 |
-
-如果凭证上填了来源 IP 白名单，请求必须从这些地址发出，否则返回 403。
-
-基础路径：
+所有地址都以这个根路径开头：
 
 ```text
-{系统地址}/api/integrations/agent/v1
+https://news.gf-dsai.com/api/integrations/agent/v1
 ```
 
-任何能发 HTTPS 的 agent 都使用这一路径。
+成功时 HTTP 200，正文是：
+
+```json
+{ "success": true, "data": {} }
+```
+
+失败时正文是：
+
+```json
+{ "success": false, "message": "原因" }
+```
+
+查询参数和请求体只能使用本文列出的字段。多出来的字段会返回 400。
+
+排错时可以带请求头 `X-Request-Id`（字母、数字、下划线、连字符，最长 64）。响应头会原样带回；不传则由服务端生成。把这个值交给管理员即可定位这次调用。
 
 ## 1. 换票
 
-`POST /token`
-
-请求头：`Content-Type: application/json`
-
-请求体只允许这两个字段：
+```http
+POST https://news.gf-dsai.com/api/integrations/agent/v1/token
+Content-Type: application/json
+```
 
 ```json
 {
-  "client_id": "管理员给你的调用方 ID",
-  "client_secret": "管理员给你的密钥"
+  "client_id": "另行交付的调用方 ID",
+  "client_secret": "另行交付的密钥"
 }
 ```
 
-成功时 HTTP 200：
+成功时 `data`：
 
-```json
-{
-  "success": true,
-  "data": {
-    "access_token": "后续请求使用的令牌",
-    "token_type": "Bearer",
-    "expires_in": 3600,
-    "scopes": ["competitor:read", "valuation:read"]
-  }
-}
-```
+| 字段 | 含义 |
+| --- | --- |
+| `access_token` | 后续请求使用的令牌 |
+| `token_type` | 固定为 `Bearer` |
+| `expires_in` | 有效秒数，为 3600 |
+| `scopes` | 当前为 `competitor:read`、`valuation:read` |
 
-`expires_in` 是秒。令牌大约 1 小时后失效，失效后用同一对 `client_id` 和 `client_secret` 再换一次。不要把密钥放进查询参数，也不要长期缓存超过有效期的令牌。
-
-凭证错误返回 401，正文不说明是 ID 错还是密钥错。密钥被管理员关闭后，换票和已发出的令牌都会立即失效。
+令牌到期后，用同一对凭证再请求一次这个地址。密钥不要放进查询参数。
 
 ## 2. 之后的每个请求
 
@@ -65,64 +55,66 @@
 Authorization: Bearer {access_token}
 ```
 
-可选请求头 `X-Request-Id`：只使用字母、数字、下划线和连字符，最长 64。服务端会在响应头 `X-Request-Id` 里原样返回；不传则由服务端生成。排错时把这个值告诉管理员。
+## 3. 查项目
 
-查询参数和请求体字段必须落在下面列出的白名单里。多出来的参数返回 400，接口不会忽略。
+投前：
 
-成功响应都是：
-
-```json
-{ "success": true, "data": {} }
+```http
+GET https://news.gf-dsai.com/api/integrations/agent/v1/subjects?stage=pre&page=1&pageSize=20
 ```
 
-失败响应都是：
-
-```json
-{ "success": false, "message": "原因" }
-```
-
-## 3. 先查有哪些项目
-
-`GET /subjects?stage=pre&page=1&pageSize=20`
-
-或 `stage=post`。
+投后把 `stage` 换成 `post`。
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
-| `stage` | 是 | `pre` 投前项目，`post` 竞品分析里的被投企业 |
-| `keyword` | 否 | 按名称、简称、编号或统一社会信用代码筛选 |
+| `stage` | 是 | `pre` 投前项目，`post` 被投企业 |
+| `keyword` | 否 | 名称、简称、编号或统一社会信用代码 |
 | `page` | 否 | 从 1 开始，默认 1 |
 | `pageSize` | 否 | 默认 20，最大 50 |
 
-`data.list` 里每一条：
+`data` 含 `list`、`total`、`page`、`pageSize`、`stage`。`list` 每一条：
 
-| 字段 | 用途 |
+| 字段 | 含义 |
 | --- | --- |
-| `id` | 主体 id。查可比公司时用 |
+| `id` | 主体 id，查可比公司时放进路径 |
 | `stage` | `pre` 或 `post` |
 | `name` | 企业全称 |
-| `project_abbreviation` | 简称，可能为空 |
-| `unified_credit_code` | 统一社会信用代码，可能为空 |
+| `project_abbreviation` | 简称，可能为 null |
+| `unified_credit_code` | 统一社会信用代码，可能为 null |
 | `competitor_run_id` | 最近一次成功的竞品分析。没有则为 null |
-| `valuation_case_id` | 估值案件 id。查盈利预测时用。没有案件则为 null |
-| `latest_version_id` | 最新已保存估值版本。没有存档则为 null |
-| `latest_version_no` | 最新已保存版本号 |
+| `competitor_run_finished_at` | 该次跑批完成时间。没有则为 null |
+| `valuation_case_id` | 估值案件 id，查盈利预测时放进路径。没有则为 null |
+| `latest_version_id` | 最新已保存估值版本。没有则为 null |
+| `latest_version_no` | 最新已保存版本号。没有则为 null |
 
-没有成功的竞品分析，或估值还没保存过版本，对应字段是 null。先看这两个字段再决定要不要往下查。
+`competitor_run_id` 为 null 时，下面的可比公司列表会是空的。`valuation_case_id` 为 null 时，还没有可查的盈利预测。
 
-## 4. 读取系统跑出的可比公司
+## 4. 查可比公司
 
 ```http
-GET /competitor/subjects/{stage}/{id}/comparables
+GET https://news.gf-dsai.com/api/integrations/agent/v1/competitor/subjects/{stage}/{id}/comparables
 ```
 
-`stage` 和 `id` 用上一步列表里的值。这个地址不能带查询参数。
+`stage` 和 `id` 用上一步的值。这个地址不接受查询参数。
 
-`data.source` 固定为 `system_run`，表示这是系统竞品分析跑出来的结果，不是立项会报告。
+`data`：
 
-`data.list` 里每一家：
+| 字段 | 含义 |
+| --- | --- |
+| `source` | 固定 `system_run`，表示系统竞品分析跑出的结果 |
+| `stage` | `pre` 或 `post` |
+| `subject_id` | 请求的主体 id |
+| `name` | 企业全称 |
+| `unified_credit_code` | 统一社会信用代码 |
+| `run_id` | 本次列表对应的竞品分析。没有成功跑批则为 null |
+| `run_subject_id` | 跑批实际挂在的主体。与请求的 `id` 不同时，表示按信用代码对到了另一条更新的成功跑批 |
+| `message` | 列表为空时的原因，有数据时多为 null |
+| `notice` | 这是系统跑出的可比公司。报告若改用立项会名单，由调用方自行决定，本接口不接收该选择 |
+| `list` | 可比公司 |
 
-| 字段 | 说明 |
+`list` 里每一家：
+
+| 字段 | 含义 |
 | --- | --- |
 | `name` | 公司名称 |
 | `unified_credit_code` | 统一社会信用代码 |
@@ -132,67 +124,65 @@ GET /competitor/subjects/{stage}/{id}/comparables
 | `selectable` | true 表示能解析成可进入境内上市可比池的代码 |
 | `disabled_reason` | 不能进池的原因。没有代码或属于港美股时仍会返回该公司，`selectable` 为 false |
 
-`selectable` 不是「估值案件里已经勾选的公司」。没有成功跑批时 `list` 为空，原因看 `data.message`。
+`selectable` 表示能否进入境内上市可比池，不是估值案件里已经勾选的公司。
 
-`data.run_subject_id` 如果和请求的 `id` 不同，说明按信用代码对到了另一条更新的成功跑批，列表属于那条主体。
-
-写报告时，在立项会可比公司和这份 `system_run` 列表之间选一套。不要把选择结果回写到本接口。
-
-## 5. 读取盈利预测
-
-有 `valuation_case_id` 时：
+## 5. 查盈利预测
 
 ```http
-GET /valuation/cases/{valuation_case_id}/forecast
+GET https://news.gf-dsai.com/api/integrations/agent/v1/valuation/cases/{valuation_case_id}/forecast
 ```
 
-要看历史存档而不是最新一版时，加上已保存的版本 id：
+不带参数时返回该案件最新已保存版本。要看历史存档：
 
 ```http
-GET /valuation/cases/{valuation_case_id}/forecast?version_id={latest_version_id}
+GET https://news.gf-dsai.com/api/integrations/agent/v1/valuation/cases/{valuation_case_id}/forecast?version_id={latest_version_id}
 ```
 
-只允许查询参数 `version_id`。不要传 `0` 或 `draft`，草稿会返回 400。不传 `version_id` 就是最新已保存版本。
+只接受查询参数 `version_id`，使用主体列表或上次返回里的已保存版本 id。
 
-案件存在但从未保存版本时，HTTP 200，`data.lines` 为空，`data.message` 为「尚未保存估值版本」。
+`data`：
 
-`data.lines` 按预测年排列。金额字段的单位是元（`money_unit` 为 `yuan`）：
+| 字段 | 含义 |
+| --- | --- |
+| `case_id` | 估值案件 id |
+| `subject_name` | 主体名称 |
+| `version` | 已保存版本。尚未保存时为 null。有版本时含 `id`、`version_no`、`remark`、`saved_at` |
+| `money_unit` | 固定 `yuan`。`lines` 里的金额单位是元 |
+| `revenue_growth_unit` | 固定 `ratio`。`revenue_growth` 是比例，`0.2` 表示增长 20% |
+| `lines` | 预测利润表，按预测年排列 |
+| `conclusion` | 短结论，单位亿元（`unit` 为 `yi`）。没有则为 null |
+| `message` | 无数据时的说明。尚未保存版本时为「尚未保存估值版本」；该版本没有预测快照时为「该版本没有盈利预测快照」 |
+| `notice` | 这份预测对应该版本测算时进池的可比公司，与当前竞品分析名单或立项会名单可能不是同一套 |
 
-`fiscal_year`、`revenue`、`cogs`、`gross_profit`、`selling`、`admin`、`rd`、`operating_profit`、`net_income`
+`lines` 每一行：`fiscal_year`、`revenue`、`cogs`、`gross_profit`、`selling`、`admin`、`rd`、`operating_profit`、`net_income`、`revenue_growth`。
 
-`revenue_growth` 是比例，不是百分比，也不是金额。例如 `0.2` 表示增长 20%（`revenue_growth_unit` 为 `ratio`）。
+`conclusion` 在有结果时包含：
 
-`data.conclusion` 是给报告引用的短结论，单位是亿元（`unit` 为 `yi`）。包含市场法 PS、市场法 PE，以及 DCF 区间。没有三表明细、敏感性格子或分年现金流。
+| 字段 | 含义 |
+| --- | --- |
+| `unit` | `yi`，亿元 |
+| `market_ps` | 市场法 PS，含 `low`、`increment`、`high` |
+| `market_pe` | 市场法 PE，结构同上 |
+| `market_ps_ntm` | 市场法 PS（NTM），结构同上 |
+| `market_pe_ntm` | 市场法 PE（NTM），结构同上 |
+| `dcf` | DCF 区间。单情景时含 `low`、`increment`、`high`；双情景时为 `ma`（并购预期）和 `ipo`（上市预期），各自含这三个字段 |
 
-`data.notice` 说明：这份盈利预测对应该版本测算时使用的可比公司，可能和当前竞品分析名单、也可能和立项会名单不是同一套。引用时不要把另一套公司的名字安到这份预测上。
+案件存在但从未保存版本时仍是 HTTP 200，`lines` 为空，`conclusion` 为 null。
 
-## 建议的调用顺序
+## 建议顺序
 
-1. 换票，保存 `access_token` 和过期时间。
-2. `GET /subjects?stage=pre` 或 `stage=post`，按企业名称或信用代码找到项目。
-3. 有 `competitor_run_id` 时，读取 `/comparables`。
-4. 有 `valuation_case_id` 时，读取 `/forecast`。
-5. 报告里的可比公司，由你在立项会名单和 `source=system_run` 之间选择。盈利预测只使用本接口返回的已保存结果，不要自己重算。
+1. `POST .../token`，记下 `access_token` 和过期时间。
+2. `GET .../subjects?stage=pre` 或 `stage=post`，按名称或信用代码找到项目。
+3. `competitor_run_id` 有值时，请求该主体的 `/comparables`。
+4. `valuation_case_id` 有值时，请求该案件的 `/forecast`。
+5. 报告中的可比公司，在立项会名单和这里的 `source=system_run` 之间选一套。盈利预测使用这里返回的已保存结果。
 
-## 错误
+## 出错时
 
-| HTTP | 含义 | 处理 |
+| HTTP | `message` 常见内容 | 处理 |
 | --- | --- | --- |
-| 400 | 参数或字段不在白名单内，或试图读草稿 | 去掉多余参数，改用已保存的 `version_id` |
-| 401 | 密钥或访问令牌无效，或密钥已关闭 | 重新换票。仍然 401 就向管理员确认凭证是否被关闭 |
-| 403 | 来源 IP 不在白名单，或令牌没有对应读权限 | 从允许的网络调用，或请管理员检查凭证 |
-| 404 | 主体、案件或指定版本不存在 | 回到主体列表核对 id |
-| 500 | 查询失败 | 把 `X-Request-Id` 交给管理员，不要重试修改数据 |
-
-## 管理员
-
-凭证在 **系统配置 → agent调用** 里创建、关闭和查看日志。密钥只在创建或重置时显示一次。关闭后，该密钥和已发出的访问令牌立即失效。
-
-也可以用环境变量预置一把客户端，库里只存密钥哈希：
-
-- `AGENT_CLIENT_ID`
-- `AGENT_CLIENT_SECRET`：至少 16 位
-- `AGENT_IP_ALLOWLIST`：可选，逗号分隔。不设则不限制来源
-- `AGENT_TRUST_PROXY`：设为 `1` 时，白名单看 `X-Forwarded-For` 的第一段
-
-调用方不使用系统登录账号，也不要传 `x-user-id`。
+| 400 | 不支持的查询参数、不支持的字段、`stage` 不对、主体 id 无效、不返回草稿 | 只保留本文列出的字段；盈利预测改用已保存的 `version_id` |
+| 401 | 凭证无效、缺少访问令牌、访问令牌无效或已过期 | 重新换票。换票仍是 401 时，向管理员确认凭证 |
+| 403 | 来源地址不在白名单、缺少权限 | 从允许的网络出口调用，或请管理员检查这张凭证 |
+| 404 | 记录不存在、案件不存在、版本不存在 | 回到主体列表核对 `id`、`valuation_case_id`、`latest_version_id` |
+| 500 | 查询失败、鉴权失败 | 把响应头 `X-Request-Id` 交给管理员 |

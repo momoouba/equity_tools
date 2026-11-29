@@ -601,6 +601,15 @@ router.get('/news/:token', async (req, res) => {
       let startDate = null;
 
       switch (timeRange) {
+        case 'today': {
+          const publishStart = new Date(beijingNow);
+          publishStart.setHours(0, 0, 0, 0);
+          const publishEnd = new Date(beijingNow);
+          publishEnd.setHours(23, 59, 59, 999);
+          whereConditions.push('nd.public_time >= ? AND nd.public_time <= ?');
+          queryParams.push(publishStart, publishEnd);
+          break;
+        }
         case 'yesterday':
           // 昨日舆情：显示今天创建的数据（created_at是今天，北京时区）
           const todayStart = new Date(beijingNow);

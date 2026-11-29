@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { DotLoading, InfiniteScroll, SearchBar, Selector, Toast } from 'antd-mobile'
 import PageHeader from '../components/PageHeader'
 import axios from '../utils/axios'
 import { hasNewsPermission } from '../utils/auth'
+import { cacheNewsItem } from '../utils/newsCache'
 import {
   formatNewsSentiment,
   groupNewsByEntity
 } from '../utils/newsSentiment'
 
 const TIME_OPTIONS = [
+  { label: '今日', value: 'today' },
   { label: '昨日', value: 'yesterday' },
   { label: '本周', value: 'thisWeek' },
   { label: '上周', value: 'lastWeek' },
@@ -35,17 +38,44 @@ function SentimentBadge({ news }) {
   return <span className={`h5-senti h5-senti--${tone}`}>{text}</span>
 }
 
-function NewsItemBlock({ item }) {
+function formatTime(t) {
+  if (!t) return ''
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return String(t)
+  return d.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
+const H5_RANGES = TIME_OPTIONS.map((item) => item.value)
+
+function readH5Query(params) {
+  const range = params.get('range')
+  const cat = params.get('cat')
+  const categories = CATEGORY_OPTIONS.map((item) => item.value)
+  return {
+    range: H5_RANGES.includes(range) ? range : 'yesterday',
+    category: categories.includes(cat) ? cat : 'all',
+    search: String(params.get('q') || '').trim()
+  }
+}
+
+function NewsItemBlock({ item, onOpen }) {
   const abstract = pickAbstract(item)
+  const when = formatTime(item.public_time)
   return (
     <div className="h5-news-card__item">
-      <div className="h5-news-card__headline">{item.title || '无标题'}</div>
-      <div className="h5-news-card__senti-row">
-        <SentimentBadge news={item} />
-      </div>
-      <p className={`h5-news-card__abstract${abstract ? '' : ' h5-news-card__abstract--empty'}`}>
-        {abstract || '暂无摘要'}
-      </p>
+      <button type="button" className="h5-news-card__open" onClick={onOpen}>
+        <div className="h5-news-card__headline">{item.title || '无标题'}</div>
+        <div className="h5-news-card__senti-row">
+          <SentimentBadge news={item} />
+        </div>
+        <div className="h5-news-card__meta">
+          {when ? <span>{when}</span> : null}
+          {item.account_name ? <span>{item.account_name}</span> : null}
+        </div>
+        <p className={`h5-news-card__abstract${abstract ? '' : ' h5-news-card__abstract--empty'}`}>
+          {abstract || '暂无摘要'}
+        </p>
+      </button>
       {item.source_url ? (
         <a
           className="h5-news-card__source"
@@ -61,10 +91,13 @@ function NewsItemBlock({ item }) {
 }
 
 export default function NewsList() {
-  const [timeRange, setTimeRange] = useState('yesterday')
-  const [category, setCategory] = useState('all')
-  const [keyword, setKeyword] = useState('')
-  const [search, setSearch] = useState('')
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialQuery = readH5Query(searchParams)
+  const [timeRange, setTimeRange] = useState(initialQuery.range)
+  const [category, setCategory] = useState(initialQuery.category)
+  const [keyword, setKeyword] = useState(initialQuery.search)
+  const [search, setSearch] = useState(initialQuery.search)
   const [filterExpanded, setFilterExpanded] = useState(false)
   const [list, setList] = useState([])
   const [page, setPage] = useState(1)
@@ -74,7 +107,9 @@ export default function NewsList() {
 
   const categoryLabel =
     CATEGORY_OPTIONS.find((o) => o.value === category)?.label || '全部'
+  const timeLabel = TIME_OPTIONS.find((o) => o.value === timeRange)?.label || '昨日'
   const filterSummary = [
+    timeLabel,
     `分类·${categoryLabel}`,
     search ? `搜索·${search}` : null
   ]
@@ -84,6 +119,39 @@ export default function NewsList() {
   const canNews = hasNewsPermission()
 
   const groups = useMemo(() => groupNewsByEntity(list), [list])
+
+  const h5QueryKey = searchParams.toString()
+  useEffect(() => {
+    const query = readH5Query(searchParams)
+    setTimeRange((prev) => (prev === query.range ? prev : query.range))
+    setCategory((prev) => (prev === query.category ? prev : query.category))
+    setSearch((prev) => (prev === query.search ? prev : query.search))
+    setKeyword((prev) => (prev === query.search ? prev : query.search))
+  }, [h5QueryKey, searchParams])
+
+  const writeQuery = useCallback((partial) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (Object.prototype.hasOwnProperty.call(partial, 'range')) {
+        if (!partial.range || partial.range === 'yesterday') next.delete('range')
+        else next.set('range', partial.range)
+      }
+      if (Object.prototype.hasOwnProperty.call(partial, 'category')) {
+        if (!partial.category || partial.category === 'all') next.delete('cat')
+        else next.set('cat', partial.category)
+      }
+      if (Object.prototype.hasOwnProperty.call(partial, 'search')) {
+        if (!partial.search) next.delete('q')
+        else next.set('q', partial.search)
+      }
+      return next
+    }, { replace: true })
+  }, [setSearchParams])
+
+  const openNews = (item) => {
+    cacheNewsItem(item)
+    navigate(`/news/${item.id}`)
+  }
 
   const loadStats = useCallback(async () => {
     try {
@@ -154,7 +222,9 @@ export default function NewsList() {
           options={TIME_OPTIONS}
           value={[timeRange]}
           onChange={(arr) => {
-            if (arr?.[0]) setTimeRange(arr[0])
+            if (!arr?.[0]) return
+            setTimeRange(arr[0])
+            writeQuery({ range: arr[0] })
           }}
           style={{ marginBottom: 4 }}
         />
@@ -171,18 +241,26 @@ export default function NewsList() {
               options={CATEGORY_OPTIONS}
               value={[category]}
               onChange={(arr) => {
-                if (arr?.[0]) setCategory(arr[0])
+                if (!arr?.[0]) return
+                setCategory(arr[0])
+                writeQuery({ category: arr[0] })
               }}
               style={{ marginBottom: 8 }}
             />
+            <div className="h5-filters__label">提交后搜索标题、企业或公众号</div>
             <SearchBar
-              placeholder="搜索标题 / 企业 / 公众号"
+              placeholder="搜索标题、企业或公众号…"
               value={keyword}
               onChange={setKeyword}
-              onSearch={(v) => setSearch(String(v || '').trim())}
+              onSearch={(v) => {
+                const next = String(v || '').trim()
+                setSearch(next)
+                writeQuery({ search: next })
+              }}
               onClear={() => {
                 setKeyword('')
                 setSearch('')
+                writeQuery({ search: '' })
               }}
             />
             {stats && (stats.yesterdayAccountsCount != null || stats.yesterdayCount != null) ? (
@@ -196,7 +274,25 @@ export default function NewsList() {
       </div>
 
       {groups.length === 0 && !loading ? (
-        <div className="h5-empty">暂无舆情</div>
+        <div className="h5-empty">
+          <div>
+            {search
+              ? `${timeLabel}没有匹配「${search}」的舆情`
+              : `${timeLabel}暂无舆情`}
+          </div>
+          {timeRange !== 'thisWeek' && timeRange !== 'all' ? (
+            <button
+              type="button"
+              className="h5-empty__action"
+              onClick={() => {
+                setTimeRange('thisWeek')
+                writeQuery({ range: 'thisWeek' })
+              }}
+            >
+              查看本周
+            </button>
+          ) : null}
+        </div>
       ) : (
         groups.map((group) => (
           <article
@@ -212,7 +308,7 @@ export default function NewsList() {
             {group.items.map((item, idx) => (
               <div key={item.id} className={idx > 0 ? 'h5-news-card__item-wrap' : undefined}>
                 {idx > 0 ? <div className="h5-news-card__divider" /> : null}
-                <NewsItemBlock item={item} />
+                <NewsItemBlock item={item} onOpen={() => openNews(item)} />
               </div>
             ))}
           </article>

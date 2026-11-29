@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import axios from '../utils/axios'
+import { formatNewsSentiment } from '../utils/newsSentiment'
+import { NEWS_RANGE_LABEL, applyNewsListQuery, readNewsListQuery } from '../utils/newsListQuery'
 import { DEV_API_PORT } from '../config/devApiPort'
 import Pagination from '../components/Pagination'
 import './ShareNewsPage.css'
@@ -60,7 +62,14 @@ if (typeof window !== 'undefined') {
   }
 }
 
+const SHARE_QUERY_OPTIONS = { pageSizeDefault: 10 }
+
+function hasArticleUrl(url) {
+  return Boolean(url && String(url).trim() !== '' && url !== '无')
+}
+
 function ShareNewsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   // 调试信息：确保组件已加载
   useEffect(() => {
     console.log('[ShareNewsPage] 组件已加载，当前路径:', window.location.pathname)
@@ -71,14 +80,16 @@ function ShareNewsPage() {
   const [newsList, setNewsList] = useState([])
   const [allFilteredNews, setAllFilteredNews] = useState([])
   const [loading, setLoading] = useState(false)
-  const [currentPage, setCurrentPage] = useState(1)
+  const [currentPage, setCurrentPage] = useState(() => readNewsListQuery(searchParams, SHARE_QUERY_OPTIONS).page)
   const [total, setTotal] = useState(0)
   const [search, setSearch] = useState('')
-  const [searchTags, setSearchTags] = useState([])  // 多标签搜索
-  const [searchInputValue, setSearchInputValue] = useState('')  // 搜索输入框值
-  const [activeTab, setActiveTab] = useState('yesterday')
-  const [pageSize, setPageSize] = useState(10)
-  const [enterpriseFilter, setEnterpriseFilter] = useState('enterprise')
+  const [searchTags, setSearchTags] = useState(() => readNewsListQuery(searchParams, SHARE_QUERY_OPTIONS).tags)
+  const [searchInputValue, setSearchInputValue] = useState('')
+  const [activeTab, setActiveTab] = useState(() => readNewsListQuery(searchParams, SHARE_QUERY_OPTIONS).range)
+  const [pageSize, setPageSize] = useState(() => readNewsListQuery(searchParams, SHARE_QUERY_OPTIONS).pageSize)
+  const [enterpriseFilter, setEnterpriseFilter] = useState(() => readNewsListQuery(searchParams, SHARE_QUERY_OPTIONS).entity)
+  const [notice, setNotice] = useState('')
+  const [detailNews, setDetailNews] = useState(null)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
   const [password, setPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
@@ -87,10 +98,6 @@ function ShareNewsPage() {
   const [error, setError] = useState('')
   const [exportLoading, setExportLoading] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [cleanLoading, setCleanLoading] = useState(false)
-  const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false)
-  const [selectedNewsIds, setSelectedNewsIds] = useState([])
-  const [selectAll, setSelectAll] = useState(false)
 
   // 验证token
   useEffect(() => {
@@ -181,7 +188,25 @@ function ShareNewsPage() {
   }
 
   // 获取舆情信息 - 使用当前最新的searchTags
-  const fetchNews = useCallback(async (currentSearchTags = searchTags) => {
+  const listQueryKey = searchParams.toString()
+  useEffect(() => {
+    const query = readNewsListQuery(searchParams, SHARE_QUERY_OPTIONS)
+    setActiveTab((prev) => (prev === query.range ? prev : query.range))
+    setEnterpriseFilter((prev) => (prev === query.entity ? prev : query.entity))
+    setCurrentPage((prev) => (prev === query.page ? prev : query.page))
+    setPageSize((prev) => (prev === query.pageSize ? prev : query.pageSize))
+    setSearchTags((prev) => (
+      prev.length === query.tags.length && prev.every((tag, index) => tag === query.tags[index])
+        ? prev
+        : query.tags
+    ))
+  }, [listQueryKey, searchParams, SHARE_QUERY_OPTIONS])
+
+  const writeQuery = useCallback((partial) => {
+    setSearchParams((prev) => applyNewsListQuery(prev, partial, SHARE_QUERY_OPTIONS), { replace: true })
+  }, [setSearchParams, SHARE_QUERY_OPTIONS])
+
+  const fetchNews = useCallback(async () => {
     setLoading(true)
     try {
       const params = {
@@ -190,8 +215,8 @@ function ShareNewsPage() {
         timeRange: activeTab,
         enterpriseFilter
       }
-      if (currentSearchTags.length > 0) {
-        params.searchTags = currentSearchTags.join(',')
+      if (searchTags.length > 0) {
+        params.searchTags = searchTags.join(',')
       } else if (search) {
         params.search = search
       }
@@ -265,7 +290,7 @@ function ShareNewsPage() {
     } finally {
       setLoading(false)
     }
-  }, [token, activeTab, search, enterpriseFilter])
+  }, [token, activeTab, search, enterpriseFilter, searchTags])
 
   // 当verified为true时获取数据
   useEffect(() => {
@@ -287,100 +312,46 @@ function ShareNewsPage() {
     setNewsList(paginatedData)
   }, [currentPage, pageSize, allFilteredNews])
 
-  // 搜索处理
-  const handleSearchChange = (e) => {
-    setSearch(e.target.value)
-  }
-
-  const handleSearch = (e) => {
-    e.preventDefault()
+  const commitSearchTag = () => {
+    const value = searchInputValue.trim()
+    if (!value) return
+    if (searchTags.includes(value)) {
+      setSearchInputValue('')
+      return
+    }
+    const nextTags = [...searchTags, value]
+    setSearchTags(nextTags)
+    setSearchInputValue('')
     setCurrentPage(1)
-    fetchNews()
+    writeQuery({ tags: nextTags, page: 1 })
   }
 
-  // 处理搜索标签输入
   const handleSearchInputKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault()
-      const value = searchInputValue.trim()
-      if (value && !searchTags.includes(value)) {
-        const newTags = [...searchTags, value]
-        setSearchTags(newTags)
-        setSearchInputValue('')
-        setCurrentPage(1)
-        // 使用新的标签列表立即触发搜索
-        fetchNews(newTags)
-      }
+      commitSearchTag()
     }
   }
 
-  // 删除搜索标签
   const handleRemoveSearchTag = (tagToRemove) => {
-    const newTags = searchTags.filter(tag => tag !== tagToRemove)
-    setSearchTags(newTags)
+    const nextTags = searchTags.filter(tag => tag !== tagToRemove)
+    setSearchTags(nextTags)
     setCurrentPage(1)
-    // 使用新的标签列表立即触发搜索
-    fetchNews(newTags)
+    writeQuery({ tags: nextTags, page: 1 })
   }
 
-  // 清空所有搜索标签
   const handleClearSearchTags = () => {
     setSearchTags([])
     setSearchInputValue('')
     setCurrentPage(1)
-    // 使用空的标签列表立即触发搜索
-    fetchNews([])
+    writeQuery({ tags: [], page: 1 })
   }
 
-  // Tab切换
   const handleTabChange = (tab) => {
     setActiveTab(tab)
     setCurrentPage(1)
-    setSelectedNewsIds([])
-    setSelectAll(false)
+    writeQuery({ range: tab, page: 1 })
   }
-
-  // 当分页或筛选变化时，清除选择
-  useEffect(() => {
-    setSelectedNewsIds([])
-    setSelectAll(false)
-  }, [currentPage, activeTab, enterpriseFilter, search, searchTags])
-
-  // 处理单个新闻选择
-  const handleSelectNews = (newsId) => {
-    setSelectedNewsIds(prev => {
-      if (prev.includes(newsId)) {
-        return prev.filter(id => id !== newsId)
-      } else {
-        return [...prev, newsId]
-      }
-    })
-  }
-
-  // 处理全选/取消全选
-  const handleSelectAll = () => {
-    if (selectAll) {
-      setSelectedNewsIds([])
-    } else {
-      const currentPageNewsIds = newsList.map(news => news.id).filter(id => id)
-      setSelectedNewsIds(currentPageNewsIds)
-    }
-    setSelectAll(!selectAll)
-  }
-
-  // 检查当前页是否全选
-  useEffect(() => {
-    if (newsList.length === 0) {
-      setSelectAll(false)
-      return
-    }
-    
-    const currentPageNewsIds = newsList.map(news => news.id).filter(id => id)
-    const allCurrentPageSelected = currentPageNewsIds.length > 0 && 
-      currentPageNewsIds.every(id => selectedNewsIds.includes(id))
-    
-    setSelectAll(allCurrentPageSelected)
-  }, [newsList, selectedNewsIds])
 
   // 分页计算
   const totalPages = Math.ceil(total / pageSize) || 1
@@ -458,66 +429,15 @@ function ShareNewsPage() {
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
       
-      alert('导出成功')
+      setNotice('导出成功')
     } catch (error) {
       console.error('导出失败:', error)
-      alert('导出失败：' + (error.response?.data?.message || '请稍后重试'))
+      setNotice('导出失败：' + (error.response?.data?.message || '请稍后重试'))
     } finally {
       setExportLoading(false)
     }
   }
 
-  // 清理无效关联（仅清理选中的数据）
-  const handleCleanInvalidAssociations = async () => {
-    if (selectedNewsIds.length === 0) {
-      alert('请先选择要清理的新闻')
-      return
-    }
-
-    if (!confirm(`此操作将检查选中的 ${selectedNewsIds.length} 条新闻的企业关联，并清理不在被投企业数据库中的关联。\n\n是否继续？`)) {
-      return
-    }
-
-    setCleanLoading(true)
-    try {
-      // 调用批量清理接口，传入选中的新闻ID
-      const response = await axios.post('/api/news-analysis/clean-invalid-associations-selected', {
-        newsIds: selectedNewsIds
-      }, {
-        headers: {
-          'share-token': token
-        }
-      })
-      
-      if (response.data.success) {
-        const result = response.data.data
-        let resultMessage = `清理完成！\n\n` +
-          `检查了 ${result.totalChecked || selectedNewsIds.length} 条新闻\n` +
-          `清理了 ${result.cleanedCount || 0} 个无效企业关联\n\n`
-        
-        if (result.invalidEnterprises && result.invalidEnterprises.length > 0) {
-          resultMessage += `清理的无效企业示例：\n`
-          result.invalidEnterprises.slice(0, 5).forEach(item => {
-            resultMessage += `• ${item.invalidEnterprise || item}\n`
-          })
-          if (result.invalidEnterprises.length > 5) {
-            resultMessage += `... 还有 ${result.invalidEnterprises.length - 5} 个\n`
-          }
-        }
-        alert(resultMessage)
-        setSelectedNewsIds([])
-        setSelectAll(false)
-        fetchNews()
-      } else {
-        alert('清理失败：' + response.data.message)
-      }
-    } catch (error) {
-      console.error('清理无效关联失败:', error)
-      alert('清理失败：' + (error.response?.data?.message || error.message || '请稍后重试'))
-    } finally {
-      setCleanLoading(false)
-    }
-  }
 
   // 刷新功能
   const handleRefresh = async () => {
@@ -528,7 +448,7 @@ function ShareNewsPage() {
       await fetchNews()
     } catch (error) {
       console.error('刷新新闻列表失败:', error)
-      alert('刷新失败，请稍后重试')
+      setNotice('刷新失败，请稍后重试')
     } finally {
       setTimeout(() => {
         setIsRefreshing(false)
@@ -536,56 +456,6 @@ function ShareNewsPage() {
     }
   }
 
-  // AI重新分析（仅分析选中的数据）
-  const handleAiReanalyze = async () => {
-    if (selectedNewsIds.length === 0) {
-      alert('请先选择要分析的新闻')
-      return
-    }
-
-    if (!confirm(`确定要对选中的 ${selectedNewsIds.length} 条新闻进行AI重新分析吗？\n\n分析过程可能需要一些时间，请耐心等待。`)) {
-      return
-    }
-
-    setAiAnalysisLoading(true)
-    try {
-      const response = await axios.post('/api/news-analysis/batch-analyze-selected', {
-        newsIds: selectedNewsIds
-      }, {
-        headers: {
-          'share-token': token
-        }
-      })
-      
-      if (response.data.success) {
-        if (response.data.status === 'processing') {
-          alert(`AI分析已开始！正在后台处理 ${response.data.data.total} 条新闻\n\n请稍后刷新页面查看结果`)
-        } else {
-          alert(`AI分析完成！处理了 ${response.data.processed || selectedNewsIds.length} 条新闻`)
-          setSelectedNewsIds([])
-          setSelectAll(false)
-          fetchNews()
-        }
-      } else {
-        alert('分析失败：' + (response.data.message || '未知错误'))
-      }
-    } catch (error) {
-      console.error('AI重新分析失败:', error)
-      let errorMessage = '分析失败：'
-      if (error.code === 'ECONNABORTED') {
-        errorMessage += '请求超时。如果您看到此消息，AI分析可能仍在后台进行中，请等待几分钟后刷新页面查看结果'
-      } else if (error.response) {
-        errorMessage += `服务器错误 (${error.response.status}): ${error.response.data?.message || error.response.statusText}`
-      } else if (error.request) {
-        errorMessage += '网络连接超时或服务器无响应。分析可能仍在后台进行，请稍后刷新页面查看结果'
-      } else {
-        errorMessage += error.message || '未知错误'
-      }
-      alert(errorMessage)
-    } finally {
-      setAiAnalysisLoading(false)
-    }
-  }
 
   // 调试信息：显示当前状态
   useEffect(() => {
@@ -695,7 +565,8 @@ function ShareNewsPage() {
             ))}
             <input
               type="text"
-              placeholder={searchTags.length === 0 ? "搜索标题、公众号名称或微信号，回车添加..." : "继续输入..."}
+              placeholder={searchTags.length === 0 ? '搜索标题、企业或公众号…' : '继续输入…'}
+              aria-label="搜索舆情"
               value={searchInputValue}
               onChange={(e) => setSearchInputValue(e.target.value)}
               onKeyDown={handleSearchInputKeyDown}
@@ -714,14 +585,12 @@ function ShareNewsPage() {
           <button
             type="button"
             className="search-button"
-            onClick={() => {
-              setCurrentPage(1)
-              fetchNews()
-            }}
+            onClick={commitSearchTag}
           >
-            搜索
+            添加
           </button>
         </div>
+        <div className="search-hint">多个关键词匹配任一结果</div>
       </div>
 
       {/* 统计信息 */}
@@ -750,6 +619,12 @@ function ShareNewsPage() {
       {/* Tab页签 */}
       <div className="news-tabs">
         <div className="tabs-left">
+          <button
+            className={`tab-button ${activeTab === 'today' ? 'active' : ''}`}
+            onClick={() => handleTabChange('today')}
+          >
+            今日舆情
+          </button>
           <button
             className={`tab-button ${activeTab === 'yesterday' ? 'active' : ''}`}
             onClick={() => handleTabChange('yesterday')}
@@ -790,32 +665,19 @@ function ShareNewsPage() {
           onClick={handleExport}
           disabled={exportLoading}
         >
-          {exportLoading ? '导出中...' : '导出'}
-        </button>
-        <button
-          className="action-btn clean-btn"
-          onClick={handleCleanInvalidAssociations}
-          disabled={cleanLoading || selectedNewsIds.length === 0}
-          title={selectedNewsIds.length === 0 ? '请先选择要清理的新闻' : ''}
-        >
-          {cleanLoading ? '清理中...' : `清理无效关联${selectedNewsIds.length > 0 ? `(${selectedNewsIds.length})` : ''}`}
+          {exportLoading ? '导出中…' : '导出'}
         </button>
         <button
           className="action-btn refresh-btn"
           onClick={handleRefresh}
           disabled={isRefreshing}
         >
-          {isRefreshing ? '刷新中...' : '刷新'}
-        </button>
-        <button
-          className="action-btn ai-btn"
-          onClick={handleAiReanalyze}
-          disabled={aiAnalysisLoading || selectedNewsIds.length === 0}
-          title={selectedNewsIds.length === 0 ? '请先选择要分析的新闻' : ''}
-        >
-          {aiAnalysisLoading ? '分析中...' : `AI重新分析${selectedNewsIds.length > 0 ? `(${selectedNewsIds.length})` : ''}`}
+          {isRefreshing ? '刷新中…' : '刷新'}
         </button>
       </div>
+      {notice ? (
+        <div className="share-notice" role="status">{notice}</div>
+      ) : null}
 
       {/* 企业相关/全部过滤按钮 */}
       <div className="enterprise-filter-buttons">
@@ -824,8 +686,7 @@ function ShareNewsPage() {
           onClick={() => {
             setEnterpriseFilter('enterprise')
             setCurrentPage(1)
-            setSelectedNewsIds([])
-            setSelectAll(false)
+            writeQuery({ entity: 'enterprise', page: 1 })
           }}
         >
           企业相关
@@ -835,8 +696,7 @@ function ShareNewsPage() {
           onClick={() => {
             setEnterpriseFilter('fund')
             setCurrentPage(1)
-            setSelectedNewsIds([])
-            setSelectAll(false)
+            writeQuery({ entity: 'fund', page: 1 })
           }}
         >
           基金相关主体
@@ -846,8 +706,7 @@ function ShareNewsPage() {
           onClick={() => {
             setEnterpriseFilter('sub_fund')
             setCurrentPage(1)
-            setSelectedNewsIds([])
-            setSelectAll(false)
+            writeQuery({ entity: 'sub_fund', page: 1 })
           }}
         >
           子基金
@@ -857,8 +716,7 @@ function ShareNewsPage() {
           onClick={() => {
             setEnterpriseFilter('third_party')
             setCurrentPage(1)
-            setSelectedNewsIds([])
-            setSelectAll(false)
+            writeQuery({ entity: 'third_party', page: 1 })
           }}
         >
           第三方公众号
@@ -868,8 +726,7 @@ function ShareNewsPage() {
           onClick={() => {
             setEnterpriseFilter('all')
             setCurrentPage(1)
-            setSelectedNewsIds([])
-            setSelectAll(false)
+            writeQuery({ entity: 'all', page: 1 })
           }}
         >
           全部
@@ -883,119 +740,56 @@ function ShareNewsPage() {
           <table className="news-table" style={{ borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                <th className="checkbox-cell">
-                  <input
-                    type="checkbox"
-                    checked={selectAll && newsList.length > 0}
-                    onChange={handleSelectAll}
-                    title={selectAll ? '取消全选' : '全选'}
-                  />
-                </th>
-                <th className="sequence-number-cell">序号</th>
-                <th className="entity-type-cell">企业类型</th>
-                <th className="enterprise-abbreviation-cell">企业简称</th>
-                <th className="fund-cell">基金相关主体</th>
-                <th className="sub-fund-cell">关联子基金</th>
-                <th className="keywords-cell">关键词</th>
-                <th className="publish-time-cell">发布时间</th>
-                <th className="title-cell">标题</th>
+                <th>情绪</th>
+                <th>企业</th>
+                <th>发布时间</th>
+                <th>标题</th>
                 <th className="abstract-cell">新闻摘要</th>
-                <th className="article-link-cell">文章链接</th>
-                <th className="account-name-cell">公众号名称</th>
-                <th className="wechat-account-cell">微信账号</th>
-                <th className="enterprise-name-cell">企业全称</th>
+                <th>原文</th>
               </tr>
             </thead>
             <tbody>
               {newsList.length === 0 ? (
                 <tr>
-                  <td colSpan="14" className="empty-data">
-                    {search ? '未找到相关数据' : '暂无数据'}
+                  <td colSpan="6" className="empty-data">
+                    <div>
+                      {searchTags.length > 0
+                        ? `${NEWS_RANGE_LABEL[activeTab] || ''}没有匹配这些关键词的舆情`
+                        : `${NEWS_RANGE_LABEL[activeTab] || ''}暂无舆情`}
+                    </div>
+                    {activeTab !== 'thisWeek' && activeTab !== 'all' ? (
+                      <button type="button" className="link-button" onClick={() => handleTabChange('thisWeek')}>
+                        查看本周
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ) : (
-                newsList.map((news, index) => (
-                  <tr key={news.id || index}>
-                    <td className="checkbox-cell">
-                      <input
-                        type="checkbox"
-                        checked={selectedNewsIds.includes(news.id)}
-                        onChange={() => handleSelectNews(news.id)}
-                        disabled={!news.id}
-                      />
-                    </td>
-                    <td className="sequence-number-cell">
-                      {(currentPage - 1) * pageSize + index + 1}
-                    </td>
-                    <td className="entity-type-cell" title={news.entity_type || ''}>
-                      {news.entity_type || '-'}
-                    </td>
-                    <td className="enterprise-abbreviation-cell" title={news.enterprise_abbreviation || ''}>
-                      {news.enterprise_abbreviation || '-'}
-                    </td>
-                    <td className="fund-cell" title={news.fund || ''}>
-                      {news.fund || '-'}
-                    </td>
-                    <td className="sub-fund-cell" title={news.sub_fund || ''}>
-                      {news.sub_fund || '-'}
-                    </td>
-                    <td className="keywords-cell">
-                      {(() => {
-                        let keywords = []
-                        if (news.keywords) {
-                          if (Array.isArray(news.keywords)) {
-                            keywords = news.keywords
-                          } else if (typeof news.keywords === 'string') {
-                            try {
-                              keywords = JSON.parse(news.keywords)
-                            } catch (e) {
-                              keywords = news.keywords.trim() ? [news.keywords] : []
-                            }
-                          }
-                        }
-                        
-                        return keywords.length > 0 ? (
-                          <div className="keywords-list">
-                            {keywords.map((keyword, idx) => (
-                              <span key={idx} className="keyword-tag" title={keyword}>
-                                {keyword}
-                              </span>
-                            ))}
-                          </div>
-                        ) : '-'
-                      })()}
-                    </td>
-                    <td className="publish-time-cell" style={{ whiteSpace: 'pre-line' }}>
-                      {formatDateWithLineBreak(news.public_time)}
-                    </td>
-                    <td className="title-cell" title={news.title || ''}>
-                      {news.title || '-'}
-                    </td>
-                    <td className="abstract-cell" title={news.news_abstract || ''}>
-                      {news.news_abstract || '-'}
-                    </td>
-                    <td className="article-link-cell">
-                      {(() => {
-                        const url = news.source_url;
-                        const hasValidUrl = url && String(url).trim() !== '' && url !== '无';
-                        return hasValidUrl ? (
-                          <a href={url} target="_blank" rel="noopener noreferrer">
-                            查看
-                          </a>
-                        ) : '-';
-                      })()}
-                    </td>
-                    <td className="account-name-cell" title={news.account_name || ''}>
-                      {news.account_name || '-'}
-                    </td>
-                    <td className="wechat-account-cell" title={news.wechat_account || ''}>
-                      {news.wechat_account || '-'}
-                    </td>
-                    <td className="enterprise-name-cell" title={news.enterprise_full_name || ''}>
-                      {news.enterprise_full_name || '-'}
-                    </td>
-                  </tr>
-                ))
+                newsList.map((news, index) => {
+                  const sentiment = formatNewsSentiment(news)
+                  return (
+                    <tr key={news.id || index}>
+                      <td>
+                        <span className={`news-senti news-senti--${sentiment.tone}`}>{sentiment.text}</span>
+                      </td>
+                      <td>{news.enterprise_abbreviation || news.enterprise_full_name || news.account_name || '-'}</td>
+                      <td className="publish-time-cell">{formatDateWithLineBreak(news.public_time)}</td>
+                      <td className="title-cell">
+                        <button type="button" className="title-link" onClick={() => setDetailNews(news)}>
+                          {news.title || '无标题'}
+                        </button>
+                      </td>
+                      <td className="abstract-cell">
+                        <div className="abstract-clamp">{news.news_abstract || '-'}</div>
+                      </td>
+                      <td className="article-link-cell">
+                        {hasArticleUrl(news.source_url) ? (
+                          <a href={news.source_url} target="_blank" rel="noopener noreferrer">查看原文</a>
+                        ) : '-'}
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>
@@ -1009,8 +803,10 @@ function ShareNewsPage() {
           <select
             value={pageSize}
             onChange={(e) => {
-              setPageSize(Number(e.target.value))
+              const nextSize = Number(e.target.value)
+              setPageSize(nextSize)
               setCurrentPage(1)
+              writeQuery({ pageSize: nextSize, page: 1 })
             }}
           >
             <option value={10}>10条</option>
@@ -1024,13 +820,53 @@ function ShareNewsPage() {
         <Pagination
           currentPage={currentPage}
           totalPages={totalPages}
-          onPageChange={setCurrentPage}
+          onPageChange={(page) => {
+            setCurrentPage(page)
+            writeQuery({ page })
+          }}
         />
 
         <div className="total-info">
           共 {total} 条记录
         </div>
       </div>
+
+      {detailNews ? (
+        <div className="modal-overlay" role="presentation" onMouseDown={() => setDetailNews(null)}>
+          <div
+            className="modal-content detail-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="舆情详情"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3>舆情详情</h3>
+              <button type="button" className="close-button" aria-label="关闭" onClick={() => setDetailNews(null)}>
+                ×
+              </button>
+            </div>
+            <div className="modal-body detail-body">
+              <p><strong>情绪：</strong>{formatNewsSentiment(detailNews).text}</p>
+              <p><strong>企业：</strong>{detailNews.enterprise_abbreviation || '-'}{detailNews.enterprise_full_name ? ` · ${detailNews.enterprise_full_name}` : ''}</p>
+              <p><strong>类型：</strong>{detailNews.entity_type || '-'}</p>
+              <p><strong>时间：</strong>{formatDate(detailNews.public_time)}</p>
+              <p><strong>标题：</strong>{detailNews.title || '-'}</p>
+              <p><strong>摘要：</strong>{detailNews.news_abstract || '-'}</p>
+              <p><strong>基金：</strong>{detailNews.fund || '-'}</p>
+              <p><strong>子基金：</strong>{detailNews.sub_fund || '-'}</p>
+              <p><strong>公众号：</strong>{detailNews.account_name || '-'}</p>
+              <p><strong>微信账号：</strong>{detailNews.wechat_account || '-'}</p>
+              <p>
+                <strong>原文：</strong>
+                {hasArticleUrl(detailNews.source_url) ? (
+                  <a href={detailNews.source_url} target="_blank" rel="noopener noreferrer">查看原文</a>
+                ) : '-'}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

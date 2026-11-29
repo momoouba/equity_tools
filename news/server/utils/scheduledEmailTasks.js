@@ -3218,101 +3218,94 @@ async function executeEmailTask(recipientId) {
       console.log(`用户 ${recipient.user_id} 今天没有获取到可见的舆情信息，将发送空数据通知邮件`);
     }
     
-    // ========== 邮件发送前AI重新分析 ==========
-    logWithTimestamp(`[邮件发送] ========== 检查是否需要AI重新分析 ==========`);
+    // ========== 邮件发送前：摘要完整性按需检查/修复（不再整包重跑情绪与企业关联） ==========
+    logWithTimestamp(`[邮件发送] ========== 检查是否需要摘要完整性修复 ==========`);
     logWithTimestamp(`[邮件发送] 当前新闻数量: ${newsList.length}`);
     if (newsList.length > 0) {
-      // 检查当前新闻列表的 entity_type 分布（重新分析前）
+      // 检查当前新闻列表的 entity_type 分布（修复前）
       const beforeReanalyzeStats = {};
       newsList.forEach(n => {
         const et = n.entity_type || '(NULL)';
         beforeReanalyzeStats[et] = (beforeReanalyzeStats[et] || 0) + 1;
       });
-      logWithTimestamp(`[邮件发送] 重新分析前的 entity_type 分布:`, JSON.stringify(beforeReanalyzeStats, null, 2));
+      logWithTimestamp(`[邮件发送] 摘要检查前的 entity_type 分布:`, JSON.stringify(beforeReanalyzeStats, null, 2));
       
-      logWithTimestamp(`[邮件发送] ========== 开始AI重新分析 ==========`);
-      logWithTimestamp(`[邮件发送] 需要重新分析的新闻数量: ${newsList.length}`);
+      logWithTimestamp(`[邮件发送] ========== 开始摘要完整性检查/修复 ==========`);
+      logWithTimestamp(`[邮件发送] 待检查新闻数量: ${newsList.length}`);
       
       const newsAnalysis = require('./newsAnalysis');
-      
-      let reanalyzeSuccessCount = 0;
-      let reanalyzeErrorCount = 0;
-      
-      // 导入AI分析缓存工具
       const aiAnalysisCache = require('./aiAnalysisCache');
       
-      // 批量重新分析新闻
+      let abstractOkCount = 0;
+      let abstractFixedCount = 0;
+      let abstractFailedCount = 0;
       let skippedCount = 0;
+
+      const skipReanalyzeAccountNames = ['裁判文书', '法院公告', '送达公告', '开庭公告', '立案信息', '破产重整', '被执行人', '失信被执行人', '限制高消费', '行政处罚', '终本案件'];
+
       for (const news of newsList) {
         try {
-          // 检查是否在2小时内已分析过
+          // 2小时内刚处理过（含摘要修复）则跳过，避免多封邮件重复调模型
           if (await aiAnalysisCache.isRecentlyAnalyzed(news.id)) {
             skippedCount++;
-            logWithTimestamp(`[邮件发送] ⏭️ 新闻 ${news.id} 在2小时内已分析过，跳过重新分析`);
+            logWithTimestamp(`[邮件发送] ⏭️ 新闻 ${news.id} 在2小时内已处理过，跳过摘要检查`);
             continue;
           }
 
-          // 裁判文书、法院公告、送达公告、开庭公告、立案信息、破产重整、被执行人、失信被执行人、限制高消费、行政处罚、终本案件等仅拼接入库的数据不做 AI 重新分析
-          const skipReanalyzeAccountNames = ['裁判文书', '法院公告', '送达公告', '开庭公告', '立案信息', '破产重整', '被执行人', '失信被执行人', '限制高消费', '行政处罚', '终本案件'];
+          // 上海国际诉讼类仅拼接入库：不调 AI
           if (skipReanalyzeAccountNames.includes(news.account_name) && (news.APItype === '上海国际' || news.APItype === '上海国际集团')) {
             skippedCount++;
-            logWithTimestamp(`[邮件发送] ⏭️ 新闻 ${news.id} 为仅拼接入库数据(${news.account_name})，跳过AI重新分析`);
+            logWithTimestamp(`[邮件发送] ⏭️ 新闻 ${news.id} 为仅拼接入库数据(${news.account_name})，跳过摘要检查`);
             continue;
           }
           
-          logWithTimestamp(`[邮件发送] 正在重新分析新闻 ${news.id}: ${news.title?.substring(0, 50)}`);
+          logWithTimestamp(`[邮件发送] 正在检查摘要: ${news.id} - ${news.title?.substring(0, 50)}`);
           
-          // 获取完整的新闻数据（包括content）
           const fullNewsItems = await db.query(
-            'SELECT F_Id, title, content, source_url, enterprise_full_name, wechat_account, account_name, news_abstract, news_sentiment, keywords, APItype FROM news_detail WHERE F_Id = ?',
+            'SELECT F_Id, title, content, source_url, enterprise_full_name, wechat_account, account_name, news_abstract, summary, news_sentiment, keywords, APItype FROM news_detail WHERE F_Id = ?',
             [news.id]
           );
           
           if (fullNewsItems.length === 0) {
-            logWithTimestamp(`[邮件发送] ⚠️ 新闻 ${news.id} 不存在，跳过重新分析`);
+            logWithTimestamp(`[邮件发送] ⚠️ 新闻 ${news.id} 不存在，跳过摘要检查`);
             continue;
           }
           
           const newsItem = fullNewsItems[0];
-          
-          // 根据是否有企业关联选择不同的处理方式
-          let reanalyzeResult;
-          if (newsItem.enterprise_full_name) {
-            // 有企业关联，使用processNewsWithEnterprise（会保护来自invested_enterprises的企业关联）
-            logWithTimestamp(`[邮件发送] 新闻 ${news.id} 有企业关联，使用processNewsWithEnterprise`);
-            reanalyzeResult = await newsAnalysis.processNewsWithEnterprise(newsItem);
-          } else {
-            // 无企业关联，使用processNewsWithoutEnterprise
-            logWithTimestamp(`[邮件发送] 新闻 ${news.id} 无企业关联，使用processNewsWithoutEnterprise`);
-            reanalyzeResult = await newsAnalysis.processNewsWithoutEnterprise(newsItem);
-          }
-          
-          if (reanalyzeResult) {
-            reanalyzeSuccessCount++;
-            // 记录分析时间戳到缓存
+          const result = await newsAnalysis.ensureAbstractCompleteForEmail(newsItem);
+
+          if (result.action === 'ok') {
+            abstractOkCount++;
             await aiAnalysisCache.recordAnalysis(news.id);
-            logWithTimestamp(`[邮件发送] ✓ 新闻 ${news.id} 重新分析成功`);
+            logWithTimestamp(`[邮件发送] ✓ 新闻 ${news.id} 摘要完整，无需修复 (${result.reason})`);
+          } else if (result.action === 'fixed') {
+            abstractFixedCount++;
+            await aiAnalysisCache.recordAnalysis(news.id);
+            if (result.abstract) {
+              news.news_abstract = result.abstract;
+            }
+            logWithTimestamp(`[邮件发送] ✓ 新闻 ${news.id} 摘要已修复 (${result.reason})`);
           } else {
-            reanalyzeErrorCount++;
-            logWithTimestamp(`[邮件发送] ✗ 新闻 ${news.id} 重新分析失败`);
+            abstractFailedCount++;
+            logWithTimestamp(`[邮件发送] ✗ 新闻 ${news.id} 摘要处理失败: ${result.reason}`);
           }
           
-          // 添加延迟避免API频率限制
-          await new Promise(resolve => setTimeout(resolve, 500));
+          // 轻量路径仍控制频率，避免判定+修复连打
+          await new Promise(resolve => setTimeout(resolve, 300));
         } catch (error) {
-          reanalyzeErrorCount++;
-          errorWithTimestamp(`[邮件发送] ✗ 新闻 ${news.id} 重新分析出错: ${error.message}`);
+          abstractFailedCount++;
+          errorWithTimestamp(`[邮件发送] ✗ 新闻 ${news.id} 摘要检查出错: ${error.message}`);
         }
       }
       
       if (skippedCount > 0) {
-        logWithTimestamp(`[邮件发送] ⏭️ 跳过 ${skippedCount} 条在2小时内已分析过的新闻`);
+        logWithTimestamp(`[邮件发送] ⏭️ 跳过 ${skippedCount} 条（缓存或仅拼接入库）`);
       }
       
-      logWithTimestamp(`[邮件发送] AI重新分析完成: 成功 ${reanalyzeSuccessCount} 条, 失败 ${reanalyzeErrorCount} 条, 跳过 ${skippedCount || 0} 条`);
-      logWithTimestamp(`[邮件发送] ========== AI重新分析结束 ==========`);
+      logWithTimestamp(`[邮件发送] 摘要检查完成: 完整 ${abstractOkCount} 条, 已修复 ${abstractFixedCount} 条, 失败 ${abstractFailedCount} 条, 跳过 ${skippedCount} 条`);
+      logWithTimestamp(`[邮件发送] ========== 摘要完整性检查结束 ==========`);
       
-      // 重新分析完成后，从数据库重新获取最新的新闻数据（包含entity_type）
+      // 摘要修复完成后，从数据库重新获取最新的新闻数据（包含entity_type、news_abstract）
       logWithTimestamp(`[邮件发送] 从数据库重新获取最新的新闻数据...`);
       normalizeNewsListIds(newsList);
       const newsIds = newsList.map(n => n.id || n.F_Id).filter(Boolean);
@@ -3463,8 +3456,8 @@ async function executeEmailTask(recipientId) {
     const emailConfig = await getEmailConfigForRecipient(recipient);
     
     // 过滤新闻：根据收件配置的企查查类别编码进行过滤
-    logWithTimestamp(`[邮件发送] ========== AI重新分析后，重新应用企查查类别过滤 ==========`);
-    logWithTimestamp(`[邮件发送] 重新分析后的新闻数量: ${newsList.length}`);
+    logWithTimestamp(`[邮件发送] ========== 摘要检查后，重新应用企查查类别过滤 ==========`);
+    logWithTimestamp(`[邮件发送] 摘要检查后的新闻数量: ${newsList.length}`);
     
     // 检查过滤前的 entity_type 分布
     if (newsList.length > 0) {
@@ -3555,7 +3548,7 @@ async function executeEmailTask(recipientId) {
     
     // 重新应用最终过滤逻辑（过滤掉不满足发送邮件条件的数据）
     logWithTimestamp(`[邮件发送] ========== 重新应用最终过滤逻辑 ==========`);
-    logWithTimestamp(`[邮件发送] AI重新分析后新闻数: ${newsList.length}, 企查查类别过滤后: ${filteredNewsList.length}`);
+    logWithTimestamp(`[邮件发送] 摘要检查后新闻数: ${newsList.length}, 企查查类别过滤后: ${filteredNewsList.length}`);
     
     // 使用finalNewsList的过滤逻辑再次过滤
     const beforeFinalFilterCount = filteredNewsList.length;

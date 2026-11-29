@@ -99,7 +99,6 @@
   overflow-x: auto;
 }
 
-/* 确保表格容器和内容区域正确对齐 */
 .news-info .arco-table-container {
   width: 100%;
   box-sizing: border-box;
@@ -117,13 +116,11 @@
   overflow-x: auto;
 }
 
-/* 确保表格的最后一列（操作列）与表格内容区域的最右侧对齐 */
 .news-info .arco-table {
   min-width: 100%;
   box-sizing: border-box;
 }
 
-/* 确保表格内容区域的table元素使用固定布局，让列宽设置生效 */
 .news-info .arco-table-content-inner table {
   table-layout: fixed !important;
   box-sizing: border-box;
@@ -182,6 +179,111 @@
   padding: 8px 0;
 }
 
+.news-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.news-search-box {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  width: min(520px, 70vw);
+  background: #fff;
+}
+
+.news-search-box:focus-within {
+  border-color: #165dff;
+}
+
+.news-search-hint {
+  font-size: 12px;
+  color: #86909c;
+}
+
+.news-title-btn {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #165dff;
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.news-title-btn:hover {
+  text-decoration: underline;
+}
+
+.news-title-btn:focus-visible {
+  outline: 2px solid #165dff;
+  outline-offset: 2px;
+}
+
+.news-wrap {
+  display: block;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.5;
+}
+
+.news-time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.news-empty {
+  padding: 28px 12px;
+  color: #86909c;
+  text-align: center;
+}
+
+.news-senti {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.news-senti--pos {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+.news-senti--neg {
+  background: #ffebee;
+  color: #c62828;
+}
+
+.news-senti--neu {
+  background: #f5f5f5;
+  color: #616161;
+}
+
+.news-senti--attention {
+  background: #fff8e1;
+  color: #f57f17;
+}
+
 /* 操作按钮样式优化 */
 .news-info .arco-btn {
   min-width: 64px;
@@ -210,7 +312,6 @@
   border-color: currentColor;
 }
 
-/* 表格单元格样式 - 默认不换行，只有特定列换行 */
 .news-info .arco-table-cell {
   vertical-align: top;
   white-space: nowrap !important;
@@ -219,7 +320,6 @@
   line-height: 1.5 !important;
 }
 
-/* 被投企业全称、标题、新闻摘要列支持换行显示 */
 .news-info .arco-table-cell[data-col-key="enterprise_full_name"],
 .news-info .arco-table-cell[data-col-key="title"],
 .news-info .arco-table-cell[data-col-key="news_abstract"] {

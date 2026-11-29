@@ -9272,6 +9272,240 @@ ${enterpriseList}
   }
 
   /**
+   * 极轻规则：仅识别「明显坏摘要」，不把「短但完整」判为不合格。
+   * @param {string|null|undefined} abstract
+   * @returns {boolean}
+   */
+  isAbstractObviouslyBroken(abstract) {
+    if (abstract == null) return true;
+    const t = String(abstract).trim();
+    if (!t) return true;
+    // 纯省略号或句末被省略号截断（无正常句末标点收束）
+    if (/^(\.{2,}|…+)$/.test(t)) return true;
+    if (/\.{2,}$/.test(t) || /…+$/.test(t)) return true;
+    // 常见半截截断：以「还背着27.」一类未说完数字结尾且无完整句意收束
+    if (/[还只仅].{0,6}[\d.]+[。.!]?$/.test(t) && t.length < 80) return true;
+    return false;
+  }
+
+  /**
+   * 用大模型判断摘要是否为一段正常、完整、可独立阅读的内容。
+   * 短摘要只要通顺完整也应判 complete=true。
+   * @param {string} title
+   * @param {string} abstract
+   * @returns {Promise<{ complete: boolean, reason: string }>}
+   */
+  async judgeAbstractCompleteness(title, abstract) {
+    const abs = (abstract && String(abstract).trim()) || '';
+    if (!abs) {
+      return { complete: false, reason: '摘要为空' };
+    }
+    if (this.isAbstractObviouslyBroken(abs)) {
+      return { complete: false, reason: '摘要明显不完整（规则预检）' };
+    }
+
+    const prompt = `你是新闻编辑质检员。请判断下面「新闻摘要」是否为一段正常、完整、可独立阅读的中文内容。
+
+判定标准：
+1. 完整：意思说完，不以省略号、半截短语、明显截断结尾；短也可以，只要通顺完整。
+2. 正常：像一句/一段人话摘要，不是乱码、错误提示、导航/来源碎片。
+3. 不要因为「偏短」就判不完整；也不要因为「偏长」就判完整。
+4. 只根据标题与摘要本身判断，不要臆造正文。
+
+标题：${(title && String(title).trim()) || '（无）'}
+摘要：${abs}
+
+只输出一行 JSON（不要 markdown）：{"complete":true或false,"reason":"不超过30字原因"}`;
+
+    try {
+      const raw = await this.callAIModel(prompt);
+      const text = (raw && String(raw).trim()) || '';
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[0]);
+          const complete = parsed.complete === true || parsed.complete === 'true' || parsed.complete === 1;
+          const reason = (parsed.reason && String(parsed.reason).trim()) || (complete ? '完整' : '不完整');
+          return { complete: !!complete, reason };
+        } catch (_) {
+          // fall through
+        }
+      }
+      // 兜底：从文本猜
+      if (/["']?complete["']?\s*:\s*true/i.test(text) || /完整|合格|通过/.test(text)) {
+        if (/["']?complete["']?\s*:\s*false/i.test(text) || /不完整|不合格|截断/.test(text)) {
+          return { complete: false, reason: '模型判定不完整(解析兜底)' };
+        }
+        return { complete: true, reason: '模型判定完整(解析兜底)' };
+      }
+      if (/["']?complete["']?\s*:\s*false/i.test(text) || /不完整|不合格|截断/.test(text)) {
+        return { complete: false, reason: '模型判定不完整(解析兜底)' };
+      }
+      // 解析失败时偏保守：交给后续修复，避免漏修
+      console.warn(`[judgeAbstractCompleteness] 无法解析模型输出: ${text.substring(0, 120)}`);
+      return { complete: false, reason: '判定结果无法解析，按不完整处理' };
+    } catch (err) {
+      console.warn(`[judgeAbstractCompleteness] 调用失败: ${err.message}`);
+      // 调用失败时不误伤：保留原文摘要，视为暂可发送
+      return { complete: true, reason: `判定调用失败，保留原摘要: ${err.message}` };
+    }
+  }
+
+  /**
+   * 仅重写 news_abstract（不重跑企业关联/情绪/关键词），供邮件发信前轻量修复。
+   * @param {Object} newsItem - 至少含 F_Id/id、title；建议含 content、source_url、APItype、wechat_account
+   * @returns {Promise<{ success: boolean, abstract: string|null, reason?: string }>}
+   */
+  async regenerateAbstractOnly(newsItem) {
+    const newsId = newsItem.F_Id ?? newsItem.id;
+    if (!newsId) {
+      return { success: false, abstract: null, reason: '新闻ID缺失' };
+    }
+    newsItem.F_Id = newsId;
+    newsItem.id = newsId;
+
+    const title = (newsItem.title && String(newsItem.title).trim()) || '';
+    const interfaceType = newsItem.APItype || '新榜';
+    const isXinbang = interfaceType === '新榜' || interfaceType === '新榜接口';
+
+    try {
+      const hasValidContent =
+        newsItem.content &&
+        String(newsItem.content).trim() !== '' &&
+        String(newsItem.content).length > 50 &&
+        !String(newsItem.content).includes('无法提取正文内容') &&
+        !String(newsItem.content).includes('正文无文字');
+      const isContaminated =
+        newsItem.content && typeof this.isContentContaminated === 'function'
+          ? this.isContentContaminated(newsItem.content)
+          : false;
+      const shouldForceRefetch = !(isXinbang && hasValidContent && !isContaminated);
+
+      const actualContent = await this.ensureNewsContent(newsItem, shouldForceRefetch);
+      let contentForAnalysis = (actualContent || newsItem.content || '').trim();
+
+      const isAntiCrawlerBlocked =
+        newsItem._antiCrawlerBlocked ||
+        (!contentForAnalysis && newsItem.source_url) ||
+        (/toutiao\.com/i.test(newsItem.source_url || '') && !contentForAnalysis);
+
+      let newAbstract = '';
+      if (isAntiCrawlerBlocked) {
+        newAbstract = '由于新闻链接中有反爬虫程序，请直接查看原文';
+      } else if (!contentForAnalysis || contentForAnalysis.length < 20) {
+        // 无正文：用标题兜底生成完整一句
+        newAbstract = title
+          ? `${title.replace(/[。.!！？?]+$/g, '')}。`
+          : '暂无可用正文，请查看原文。';
+      } else {
+        // 截断过长正文，控制 token
+        let body = this.cleanContentForAnalysis
+          ? this.cleanContentForAnalysis(contentForAnalysis)
+          : contentForAnalysis;
+        if (!body || body.length < 30) body = contentForAnalysis;
+        if (body.length > 3000) {
+          body = this.truncateContentToLength
+            ? this.truncateContentToLength(body, 3000)
+            : body.substring(0, 3000);
+        }
+
+        const prompt = `请根据标题与正文，重写一条新闻摘要。
+
+硬性要求：
+1. 必须是完整、通顺、可独立阅读的一段中文（一两句即可），意思说完。
+2. 绝对不能以省略号（...或…）结尾，不能半截截断，不能以未说完的数字/短语结尾。
+3. 约 80～170 字为宜；短也可以，但必须完整。
+4. 只提炼新闻事实，不要写来源、媒体名、网址、发布时间、导航面包屑。
+5. 不要直接复制正文首段；要总结核心事实。
+6. 只输出摘要正文本身，不要 JSON、不要引号、不要前缀说明。
+
+标题：${title || '（无）'}
+正文：
+${body}`;
+
+        const raw = await this.callAIModel(prompt);
+        newAbstract = (raw && String(raw).trim()) || '';
+        // 去掉可能的 markdown/引号包裹
+        newAbstract = newAbstract
+          .replace(/^```[\s\S]*?\n/, '')
+          .replace(/```$/, '')
+          .replace(/^["「『]|["」』]$/g, '')
+          .trim();
+        newAbstract = newAbstract
+          .replace(/\.{2,}$/, '')
+          .replace(/…+$/, '')
+          .trim();
+        if (newAbstract && !/[。！？.!?]$/.test(newAbstract)) {
+          newAbstract += '。';
+        }
+      }
+
+      if (!newAbstract) {
+        // 最后兜底：规则提取
+        newAbstract = this.extractCompleteAbstract(title, contentForAnalysis, newsItem.news_abstract || '');
+      }
+      if (!newAbstract) {
+        return { success: false, abstract: null, reason: '未能生成摘要' };
+      }
+
+      await db.execute(
+        `UPDATE news_detail SET news_abstract = ? WHERE F_Id = ?`,
+        [newAbstract, newsId]
+      );
+      newsItem.news_abstract = newAbstract;
+      logWithTag('[regenerateAbstractOnly]', `✓ 已更新摘要 newsId=${newsId} len=${newAbstract.length}`);
+      return { success: true, abstract: newAbstract };
+    } catch (err) {
+      errorWithTag('[regenerateAbstractOnly]', `失败 newsId=${newsId}: ${err.message}`);
+      return { success: false, abstract: null, reason: err.message };
+    }
+  }
+
+  /**
+   * 邮件发信前：按需检查/修复摘要完整性（不全量重跑情绪与企业关联）。
+   * @param {Object} newsItem
+   * @returns {Promise<{ action: 'ok'|'fixed'|'failed'|'skipped', reason: string, abstract?: string|null }>}
+   */
+  async ensureAbstractCompleteForEmail(newsItem) {
+    const newsId = newsItem.F_Id ?? newsItem.id;
+    const title = newsItem.title || '';
+    const current =
+      (newsItem.news_abstract && String(newsItem.news_abstract).trim()) ||
+      (newsItem.summary && String(newsItem.summary).trim()) ||
+      '';
+
+    // 空或明显坏 → 直接修复，不浪费一次判定调用
+    if (!current || this.isAbstractObviouslyBroken(current)) {
+      const fix = await this.regenerateAbstractOnly({
+        ...newsItem,
+        news_abstract: current || newsItem.news_abstract
+      });
+      if (fix.success) {
+        return { action: 'fixed', reason: current ? '明显不完整，已重写摘要' : '摘要为空，已生成', abstract: fix.abstract };
+      }
+      return { action: 'failed', reason: fix.reason || '摘要修复失败', abstract: current || null };
+    }
+
+    const judgment = await this.judgeAbstractCompleteness(title, current);
+    if (judgment.complete) {
+      return { action: 'ok', reason: judgment.reason || '摘要完整', abstract: current };
+    }
+
+    const fix = await this.regenerateAbstractOnly({
+      ...newsItem,
+      news_abstract: current
+    });
+    if (fix.success) {
+      return { action: 'fixed', reason: `模型判定不完整(${judgment.reason})，已重写`, abstract: fix.abstract };
+    }
+    return {
+      action: 'failed',
+      reason: `判定不完整但修复失败: ${fix.reason || judgment.reason}`,
+      abstract: current
+    };
+  }
+
+  /**
    * 对两条新闻做语义相似度分析（标题与标题、摘要与摘要），用于邮件发送前去重。
    * @param {Object} newsA - 新闻A，需含 title、摘要用 news_abstract 或 summary
    * @param {Object} newsB - 新闻B

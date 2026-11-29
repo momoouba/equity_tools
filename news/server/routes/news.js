@@ -2254,7 +2254,7 @@ router.get('/user-news', async (req, res) => {
     const page = parseInt(req.query.page, 10) || 1;
     const pageSize = parseInt(req.query.pageSize, 10) || 10;
     const search = req.query.search || '';
-    const timeRange = req.query.timeRange || 'all'; // yesterday, thisWeek, thisMonth, all
+    const timeRange = req.query.timeRange || 'all'; // today, yesterday, thisWeek, thisMonth, all
     const enterpriseFilter = req.query.enterpriseFilter || 'all'; // enterprise, fund, sub_fund, third_party, all
     // H5 分类：全部 / 企业 / 半导体 / 生物医疗 / 人工智能 / 其他（第三方行业标签）
     const h5Category = String(req.query.h5Category || req.query.category || '').trim();
@@ -2268,7 +2268,15 @@ router.get('/user-news', async (req, res) => {
     const now = new Date();
     const beijingNow = createShanghaiDate(now);
     
-    if (timeRange === 'yesterday') {
+    if (timeRange === 'today') {
+      // 今日：发布时间落在今天（北京时区）
+      const todayStart = new Date(beijingNow);
+      todayStart.setHours(0, 0, 0, 0);
+      const todayEnd = new Date(beijingNow);
+      todayEnd.setHours(23, 59, 59, 999);
+      timeCondition = ' AND public_time >= ? AND public_time <= ?';
+      timeParams = [todayStart, todayEnd];
+    } else if (timeRange === 'yesterday') {
       // 昨日舆情：显示今天创建的数据（created_at是今天，北京时区）
       const todayStart = new Date(beijingNow);
       todayStart.setHours(0, 0, 0, 0);
@@ -2779,7 +2787,14 @@ router.get('/', async (req, res) => {
     const now = new Date();
     const beijingNow = createShanghaiDate(now);
     
-    if (timeRange === 'yesterday') {
+    if (timeRange === 'today') {
+      const todayStart = new Date(beijingNow);
+      todayStart.setHours(0, 0, 0, 0);
+      const todayEnd = new Date(beijingNow);
+      todayEnd.setHours(23, 59, 59, 999);
+      whereCondition += ' AND nd.public_time >= ? AND nd.public_time <= ?';
+      params.push(todayStart, todayEnd);
+    } else if (timeRange === 'yesterday') {
       // 昨日舆情：显示今天创建的数据（created_at是今天，北京时区）
       const todayStart = new Date(beijingNow);
       todayStart.setHours(0, 0, 0, 0);
@@ -2990,7 +3005,15 @@ router.post('/export', async (req, res) => {
     
     // 如果是全部舆情tab且指定了导出时间范围
     if (timeRange === 'all' && exportTimeRange) {
-      if (exportTimeRange === 'thisWeek') {
+      if (exportTimeRange === 'today') {
+        const todayStart = new Date(beijingNow);
+        todayStart.setHours(0, 0, 0, 0);
+        const todayEnd = new Date(beijingNow);
+        todayEnd.setHours(23, 59, 59, 999);
+        timeCondition = ' AND public_time >= ? AND public_time <= ?';
+        timeParams = [todayStart, todayEnd];
+        fileNameSuffix = `${formatDateForFileName(todayStart)}舆情信息`;
+      } else if (exportTimeRange === 'thisWeek') {
         // 本周：本周一00:00:00到现在（北京时区）
         const beijingDateStr = beijingNow.toLocaleString('zh-CN', { 
           timeZone: 'Asia/Shanghai',
@@ -3047,7 +3070,15 @@ router.post('/export', async (req, res) => {
       }
     } else {
       // 使用当前tab的时间范围（北京时区）
-      if (timeRange === 'yesterday') {
+      if (timeRange === 'today') {
+        const todayStart = new Date(beijingNow);
+        todayStart.setHours(0, 0, 0, 0);
+        const todayEnd = new Date(beijingNow);
+        todayEnd.setHours(23, 59, 59, 999);
+        timeCondition = ' AND public_time >= ? AND public_time <= ?';
+        timeParams = [todayStart, todayEnd];
+        fileNameSuffix = `${formatDateForFileName(todayStart)}舆情信息`;
+      } else if (timeRange === 'yesterday') {
         // 昨日：前一天00:00:00到23:59:59（北京时区）
         const yesterday = new Date(beijingNow);
         yesterday.setDate(yesterday.getDate() - 1);

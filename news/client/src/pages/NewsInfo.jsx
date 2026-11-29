@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
-import { Table, Button, Space, Pagination, Modal, Message, Skeleton, Card, Tabs, Input, Select, Tag, Progress, Checkbox, Radio, Divider, Icon } from '@arco-design/web-react'
+import { useSearchParams } from 'react-router-dom'
+import { Table, Button, Space, Pagination, Modal, Message, Skeleton, Card, Tabs, Input, Select, Tag, Progress, Checkbox, Radio, Divider, Icon, Switch } from '@arco-design/web-react'
 import axios from '../utils/axios'
 import { getUser } from '../utils/auth'
+import { formatNewsSentiment } from '../utils/newsSentiment'
+import { NEWS_RANGE_LABEL, applyNewsListQuery, readNewsListQuery } from '../utils/newsListQuery'
 import AdditionalAccounts from './AdditionalAccounts'
 import RecipientManagement from './RecipientManagement'
 import UserEmailRecords from './UserEmailRecords'
@@ -15,13 +18,23 @@ const TabPane = Tabs.TabPane
 const InputSearch = Input.Search
 const RadioGroup = Radio.Group
 
+function hasArticleUrl(url) {
+  return Boolean(url && String(url).trim() !== '' && url !== '无')
+}
+
+function SentimentTag({ news }) {
+  const { text, tone } = formatNewsSentiment(news)
+  return <span className={`news-senti news-senti--${tone}`}>{text}</span>
+}
+
 function NewsInfo() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [newsList, setNewsList] = useState([])
   const [loading, setLoading] = useState(false)
-  const [currentPage, setCurrentPage] = useState(1)
+  const [currentPage, setCurrentPage] = useState(() => readNewsListQuery(searchParams).page)
   const [total, setTotal] = useState(0)
   const [search, setSearch] = useState('')
-  const [searchTags, setSearchTags] = useState([])  // 多标签搜索
+  const [searchTags, setSearchTags] = useState(() => readNewsListQuery(searchParams).tags)
   const [searchInputValue, setSearchInputValue] = useState('')  // 搜索输入框值
   const [user, setUser] = useState(null)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -29,20 +42,19 @@ function NewsInfo() {
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [showContentModal, setShowContentModal] = useState(false)
   const [userStats, setUserStats] = useState(null)
-  const [activeTab, setActiveTab] = useState('yesterday')
+  const [activeTab, setActiveTab] = useState(() => readNewsListQuery(searchParams).range)
   const [showExportModal, setShowExportModal] = useState(false)
   const [exportLoading, setExportLoading] = useState(false)
   const [adminActiveTab, setAdminActiveTab] = useState('news')
   const [recipientTab, setRecipientTab] = useState('recipients')
   const [selectedNewsIds, setSelectedNewsIds] = useState([])
-  const [selectAll, setSelectAll] = useState(false)
   const [batchAnalysisLoading, setBatchAnalysisLoading] = useState(false)
-  const [pageSize, setPageSize] = useState(100) // 默认100条
+  const [pageSize, setPageSize] = useState(() => readNewsListQuery(searchParams).pageSize)
   const [analysisStatus, setAnalysisStatus] = useState(null)
   const [analysisProgress, setAnalysisProgress] = useState(null)
   const [currentTaskId, setCurrentTaskId] = useState(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [enterpriseFilter, setEnterpriseFilter] = useState('enterprise')
+  const [enterpriseFilter, setEnterpriseFilter] = useState(() => readNewsListQuery(searchParams).entity)
   const [showShareModal, setShowShareModal] = useState(false)
   const [shareConfig, setShareConfig] = useState({
     enabled: false,
@@ -62,6 +74,24 @@ function NewsInfo() {
       setIsAdmin(userInfo.role === 'admin')
     }
   }, [])
+
+  const listQueryKey = searchParams.toString()
+  useEffect(() => {
+    const query = readNewsListQuery(searchParams)
+    setActiveTab((prev) => (prev === query.range ? prev : query.range))
+    setEnterpriseFilter((prev) => (prev === query.entity ? prev : query.entity))
+    setCurrentPage((prev) => (prev === query.page ? prev : query.page))
+    setPageSize((prev) => (prev === query.pageSize ? prev : query.pageSize))
+    setSearchTags((prev) => (
+      prev.length === query.tags.length && prev.every((tag, index) => tag === query.tags[index])
+        ? prev
+        : query.tags
+    ))
+  }, [listQueryKey, searchParams])
+
+  const writeQuery = useCallback((partial) => {
+    setSearchParams((prev) => applyNewsListQuery(prev, partial), { replace: true })
+  }, [setSearchParams])
 
   const fetchUserStats = async () => {
     if (!isAdmin) {
@@ -215,7 +245,7 @@ function NewsInfo() {
     setActiveTab(tab)
     setCurrentPage(1)
     setSelectedNewsIds([])
-    setSelectAll(false)
+    writeQuery({ range: tab, page: 1 })
   }
 
 
@@ -223,7 +253,7 @@ function NewsInfo() {
     setPageSize(newPageSize)
     setCurrentPage(1)
     setSelectedNewsIds([])
-    setSelectAll(false)
+    writeQuery({ pageSize: newPageSize, page: 1 })
   }
 
   const checkAnalysisStatus = async () => {
@@ -296,7 +326,6 @@ function NewsInfo() {
             }
             Message.success(resultMessage)
             setSelectedNewsIds([])
-            setSelectAll(false)
             fetchNews()
           } else {
             Message.error('清理失败：' + response.data.message)
@@ -342,23 +371,34 @@ function NewsInfo() {
   }
 
   // 处理搜索标签输入
+  const commitSearchTag = () => {
+    const value = searchInputValue.trim()
+    if (!value) return
+    if (searchTags.includes(value)) {
+      setSearchInputValue('')
+      return
+    }
+    const nextTags = [...searchTags, value]
+    setSearchTags(nextTags)
+    setSearchInputValue('')
+    setSearch('')
+    setCurrentPage(1)
+    writeQuery({ tags: nextTags, page: 1 })
+  }
+
   const handleSearchInputKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault()
-      const value = searchInputValue.trim()
-      if (value && !searchTags.includes(value)) {
-        setSearchTags([...searchTags, value])
-        setSearchInputValue('')
-        setSearch('') // 清空单次搜索状态
-        setCurrentPage(1)
-      }
+      commitSearchTag()
     }
   }
 
   // 删除搜索标签
   const handleRemoveSearchTag = (tagToRemove) => {
-    setSearchTags(searchTags.filter(tag => tag !== tagToRemove))
+    const nextTags = searchTags.filter(tag => tag !== tagToRemove)
+    setSearchTags(nextTags)
     setCurrentPage(1)
+    writeQuery({ tags: nextTags, page: 1 })
   }
 
   // 清空所有搜索标签
@@ -366,6 +406,7 @@ function NewsInfo() {
     setSearchTags([])
     setSearchInputValue('')
     setCurrentPage(1)
+    writeQuery({ tags: [], page: 1 })
   }
 
   const totalPages = Math.ceil(total / pageSize)
@@ -429,6 +470,8 @@ function NewsInfo() {
           })
           if (response.data.success) {
             Message.success('删除成功')
+            setShowDetailModal(false)
+            setSelectedNews(null)
             fetchNews()
           } else {
             Message.error('删除失败：' + (response.data.message || '未知错误'))
@@ -500,27 +543,19 @@ function NewsInfo() {
     })
   }
 
-  const handleSelectAll = () => {
-    if (selectAll) {
-      setSelectedNewsIds([])
-    } else {
-      setSelectedNewsIds(newsList.map(news => news.id))
-    }
-    setSelectAll(!selectAll)
+  const handleSelectAll = (checked) => {
+    const pageIds = newsList.map(news => news.id).filter(Boolean)
+    setSelectedNewsIds((prev) => {
+      if (checked) return Array.from(new Set([...prev, ...pageIds]))
+      const drop = new Set(pageIds)
+      return prev.filter((id) => !drop.has(id))
+    })
   }
 
-  useEffect(() => {
-    if (newsList.length === 0) {
-      setSelectAll(false)
-      return
-    }
-    
-    const currentPageNewsIds = newsList.map(news => news.id)
-    const allCurrentPageSelected = currentPageNewsIds.length > 0 && 
-      currentPageNewsIds.every(id => selectedNewsIds.includes(id))
-    
-    setSelectAll(allCurrentPageSelected)
-  }, [newsList, selectedNewsIds])
+  const pageIds = newsList.map((news) => news.id).filter(Boolean)
+  const selectedOnPage = pageIds.filter((id) => selectedNewsIds.includes(id)).length
+  const allPageSelected = pageIds.length > 0 && selectedOnPage === pageIds.length
+  const pageSelectionIndeterminate = selectedOnPage > 0 && !allPageSelected
 
   // 加载当前用户的分享链接
   const loadCurrentShareLink = async () => {
@@ -557,6 +592,10 @@ function NewsInfo() {
       setCurrentShareLinkId(null)
     }
   }
+
+  useEffect(() => {
+    if (user) loadCurrentShareLink()
+  }, [user])
 
   // 创建或更新分享链接
   const handleCreateShareLink = async () => {
@@ -668,14 +707,12 @@ function NewsInfo() {
               Message.success(`AI分析已开始！正在后台处理 ${response.data.data.total} 条新闻`)
               
               setSelectedNewsIds([])
-              setSelectAll(false)
               
               setTimeout(() => checkAnalysisProgress(taskId), 1000)
             } else {
               Message.success(`AI分析完成！处理了 ${response.data.processed || selectedNewsIds.length} 条新闻，成功: ${response.data.successCount || 0} 条，失败: ${response.data.errorCount || 0} 条`)
               fetchNews()
               setSelectedNewsIds([])
-              setSelectAll(false)
             }
           } else {
             Message.error('分析失败：' + (response.data.message || '未知错误'))
@@ -704,7 +741,8 @@ function NewsInfo() {
     ...(shouldShowCheckbox() ? [{
       title: (
         <Checkbox
-          checked={selectAll && newsList.length > 0}
+          checked={allPageSelected}
+          indeterminate={pageSelectionIndeterminate}
           onChange={handleSelectAll}
         />
       ),
@@ -729,12 +767,7 @@ function NewsInfo() {
       ellipsis: false,
       tooltip: true,
       render: (text) => (
-        <div style={{ 
-          whiteSpace: 'normal', 
-          wordWrap: 'break-word', 
-          wordBreak: 'break-word',
-          lineHeight: '1.5'
-        }}>
+        <div style={{ whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: '1.5' }}>
           {text || '-'}
         </div>
       )
@@ -746,12 +779,7 @@ function NewsInfo() {
       ellipsis: false,
       tooltip: true,
       render: (text) => (
-        <div style={{ 
-          whiteSpace: 'normal', 
-          wordWrap: 'break-word', 
-          wordBreak: 'break-word',
-          lineHeight: '1.5'
-        }}>
+        <div style={{ whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: '1.5' }}>
           {text || '-'}
         </div>
       )
@@ -792,12 +820,7 @@ function NewsInfo() {
       width: 250,
       ellipsis: false,
       render: (text) => (
-        <div style={{ 
-          whiteSpace: 'normal', 
-          wordWrap: 'break-word', 
-          wordBreak: 'break-word',
-          lineHeight: '1.5'
-        }}>
+        <div style={{ whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: '1.5' }}>
           {text || '-'}
         </div>
       )
@@ -808,12 +831,7 @@ function NewsInfo() {
       width: 400,
       ellipsis: false,
       render: (text) => (
-        <div style={{ 
-          whiteSpace: 'normal', 
-          wordWrap: 'break-word', 
-          wordBreak: 'break-word',
-          lineHeight: '1.5'
-        }}>
+        <div style={{ whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: '1.5' }}>
           {text || '-'}
         </div>
       )
@@ -824,14 +842,13 @@ function NewsInfo() {
       width: 120,
       ellipsis: true,
       tooltip: true,
-      render: (text) => {
-        const hasValidUrl = text && String(text).trim() !== '' && text !== '无';
-        return hasValidUrl ? (
+      render: (text) => (
+        hasArticleUrl(text) ? (
           <Button type="text" size="small" onClick={() => window.open(text, '_blank')}>
             查看文章
           </Button>
-        ) : '-';
-      }
+        ) : '-'
+      )
     },
     {
       title: '基金相关主体',
@@ -855,12 +872,7 @@ function NewsInfo() {
       width: 200,
       ellipsis: false,
       render: (text) => (
-        <div style={{ 
-          whiteSpace: 'normal', 
-          wordWrap: 'break-word', 
-          wordBreak: 'break-word',
-          lineHeight: '1.5'
-        }}>
+        <div style={{ whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: '1.5' }}>
           {text || '-'}
         </div>
       )
@@ -923,18 +935,8 @@ function NewsInfo() {
                 {!isAdmin && <Tag color="blue" style={{ marginLeft: '8px' }}>（我的企业相关）</Tag>}
               </h2>
               <Space align="start">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    gap: '8px',
-                    minHeight: '32px',
-                    padding: '4px 8px',
-                    border: '1px solid #d9d9d9',
-                    borderRadius: '4px',
-                    width: '500px',
-                    backgroundColor: '#fff'
-                  }}>
+                <div className="news-search">
+                  <div className="news-search-box">
                     {searchTags.map((tag, index) => (
                       <Tag
                         key={index}
@@ -949,18 +951,18 @@ function NewsInfo() {
                       value={searchInputValue}
                       onChange={(value) => setSearchInputValue(value)}
                       onKeyDown={handleSearchInputKeyDown}
-                      placeholder={searchTags.length === 0 ? "搜索标题、公众号名称或微信号，回车添加搜索条件..." : "继续输入..."}
-                      style={{ 
+                      placeholder={searchTags.length === 0 ? '搜索标题、企业或公众号…' : '继续输入…'}
+                      aria-label="搜索舆情"
+                      style={{
                         flex: 1,
-                        minWidth: '100px',
+                        minWidth: '120px',
                         border: 'none',
                         boxShadow: 'none'
                       }}
-                      onFocus={(e) => {
-                        e.target.style.boxShadow = 'none'
-                        e.target.style.border = 'none'
-                      }}
                     />
+                    <Button type="text" size="small" onClick={commitSearchTag}>
+                      添加
+                    </Button>
                     {searchTags.length > 0 && (
                       <Button
                         type="text"
@@ -972,20 +974,15 @@ function NewsInfo() {
                       </Button>
                     )}
                   </div>
-                  {searchTags.length > 0 && (
-                    <div style={{ fontSize: '12px', color: '#86909c' }}>
-                      已添加 {searchTags.length} 个搜索条件，按回车继续添加
-                    </div>
-                  )}
+                  <div className="news-search-hint">多个关键词匹配任一结果</div>
                 </div>
                 <Button
-                  type="primary"
-                  status="danger"
+                  type="outline"
                   onClick={() => {
                     setShowShareModal(true)
                   }}
                 >
-                  发布
+                  分享链接{currentShareLinkId ? ' · 已开启' : ''}
                 </Button>
               </Space>
             </div>
@@ -1034,6 +1031,10 @@ function NewsInfo() {
               type="line"
               className="time-range-tabs"
             >
+              <TabPane
+                key="today"
+                title="今日舆情"
+              />
               <TabPane 
                 key="yesterday" 
                 title="昨日舆情"
@@ -1087,37 +1088,6 @@ function NewsInfo() {
                   </Button>
                 )}
 
-                {(analysisProgress && analysisProgress.status === 'processing') && (
-                  <Card className="progress-card" style={{ padding: '12px', marginTop: '16px' }}>
-                    <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontWeight: 600 }}>AI分析进行中</span>
-                      <span style={{ fontSize: '14px', color: '#4e5969' }}>
-                        {analysisProgress?.processed || 0}/{analysisProgress?.total || 0} ({analysisProgress?.percentage || 0}%)
-                      </span>
-                    </div>
-                    <Progress
-                      percent={analysisProgress?.percentage || 0}
-                      status="normal"
-                      style={{ marginBottom: '8px' }}
-                    />
-                    <div style={{ fontSize: '12px', color: '#86909c', display: 'flex', justifyContent: 'space-between' }}>
-                      <span>成功: {analysisProgress?.successCount || 0} 失败: {analysisProgress?.errorCount || 0}</span>
-                      <Button type="text" size="mini" onClick={cancelAnalysis}>取消</Button>
-                    </div>
-                  </Card>
-                )}
-
-                {analysisProgress && analysisProgress.status === 'completed' && (
-                  <Card className="completed-card" style={{ padding: '12px', marginTop: '16px', background: '#f0f9ff' }}>
-                    <Space>
-                      <Tag color="green">✅</Tag>
-                      <span>
-                        分析完成！处理了 {analysisProgress.total} 条新闻，成功 {analysisProgress.successCount} 条，失败 {analysisProgress.errorCount} 条
-                      </span>
-                    </Space>
-                  </Card>
-                )}
-
                 {isAdmin && (
                   <Button
                     type="outline"
@@ -1138,13 +1108,41 @@ function NewsInfo() {
               </Space>
             </div>
 
+            {analysisProgress && analysisProgress.status === 'processing' && (
+              <Card className="progress-card" style={{ padding: '12px', marginBottom: '16px' }}>
+                <div style={{ marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontWeight: 600 }}>AI分析进行中</span>
+                  <span style={{ fontSize: '14px', color: '#4e5969' }}>
+                    {analysisProgress?.processed || 0}/{analysisProgress?.total || 0} ({analysisProgress?.percentage || 0}%)
+                  </span>
+                </div>
+                <Progress
+                  percent={analysisProgress?.percentage || 0}
+                  status="normal"
+                  style={{ marginBottom: '8px' }}
+                />
+                <div style={{ fontSize: '12px', color: '#86909c', display: 'flex', justifyContent: 'space-between' }}>
+                  <span>成功: {analysisProgress?.successCount || 0} 失败: {analysisProgress?.errorCount || 0}</span>
+                  <Button type="text" size="mini" onClick={cancelAnalysis}>取消</Button>
+                </div>
+              </Card>
+            )}
+
+            {analysisProgress && analysisProgress.status === 'completed' && (
+              <Card className="completed-card" style={{ padding: '12px', marginBottom: '16px' }}>
+                <span>
+                  分析完成。处理了 {analysisProgress.total} 条新闻，成功 {analysisProgress.successCount} 条，失败 {analysisProgress.errorCount} 条
+                </span>
+              </Card>
+            )}
+
             <RadioGroup
               value={enterpriseFilter}
               onChange={(value) => {
                 setEnterpriseFilter(value)
                 setCurrentPage(1)
                 setSelectedNewsIds([])
-                setSelectAll(false)
+                writeQuery({ entity: value, page: 1 })
               }}
               type="button"
               style={{ marginBottom: '16px' }}
@@ -1176,6 +1174,18 @@ function NewsInfo() {
                     cell: true
                   }}
                   stripe
+                  noDataElement={(
+                    <div className="news-empty">
+                      <div>
+                        {searchTags.length > 0
+                          ? `${NEWS_RANGE_LABEL[activeTab] || ''}没有匹配这些关键词的舆情`
+                          : `${NEWS_RANGE_LABEL[activeTab] || ''}暂无舆情`}
+                      </div>
+                      {activeTab !== 'thisWeek' && activeTab !== 'all' ? (
+                        <Button type="text" onClick={() => handleTabChange('thisWeek')}>查看本周</Button>
+                      ) : null}
+                    </div>
+                  )}
                   scroll={{
                     x: 'max-content'
                   }}
@@ -1205,14 +1215,11 @@ function NewsInfo() {
                   total={Number(total)}
                   pageSize={Number(pageSize)}
                   onChange={(page) => {
-                    console.log('[分页] 切换到页码:', page, '总数据量:', total, '每页:', pageSize, '总页数:', Math.ceil(total / pageSize))
-                    setCurrentPage(Number(page))
+                    const nextPage = Number(page)
+                    setCurrentPage(nextPage)
+                    writeQuery({ page: nextPage })
                   }}
-                  showTotal={(total, range) => {
-                    const totalPages = Math.ceil(total / pageSize)
-                    console.log('[分页显示] total:', total, 'range:', range, '总页数:', totalPages, '当前页:', currentPage, 'pageSize:', pageSize)
-                    return `共 ${total} 条，显示 ${range[0]}-${range[1]} 条`
-                  }}
+                  showTotal={(totalCount, range) => `共 ${totalCount} 条，显示 ${range[0]}-${range[1]} 条`}
                   showJumper
                   sizeCanChange={false}
                   simple={false}
@@ -1255,15 +1262,7 @@ function NewsInfo() {
         title="公共链接分享"
         onClose={() => {
           setShowShareModal(false)
-          setShareConfig({
-            enabled: false,
-            hasExpiry: false,
-            expiryTime: '',
-            hasPassword: false,
-            password: ''
-          })
-          setShareLink(null)
-          setCurrentShareLinkId(null)
+          loadCurrentShareLink()
         }}
       >
         <div className="enterprise-form enterprise-form--sheet">
@@ -1271,21 +1270,19 @@ function NewsInfo() {
           {/* 开启/关闭开关 */}
           <div style={{ marginBottom: '24px', paddingBottom: '20px', borderBottom: '1px solid #e0e0e0' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <span style={{ fontSize: '16px', fontWeight: 500 }}>公共链接分享</span>
-              <Checkbox
+              <span style={{ fontSize: '16px', fontWeight: 500 }}>分享这份舆情</span>
+              <Switch
                 checked={shareConfig.enabled}
                 onChange={(checked) => {
                   setShareConfig({
                     ...shareConfig,
                     enabled: checked
                   })
-                  // 关闭开关时不删除链接信息，只是隐藏，这样再次打开时可以恢复
-                  // 如果用户真的想删除，可以通过其他方式（如删除链接功能）
                 }}
               />
             </div>
             <div style={{ fontSize: '14px', color: '#666', marginTop: '8px' }}>
-              开启后,用户可以通过该链接访问仪表板
+              开启后，他人可以通过该链接查看这份舆情。
             </div>
           </div>
 
@@ -1399,15 +1396,7 @@ function NewsInfo() {
           <SheetActions
             onCancel={() => {
               setShowShareModal(false)
-              setShareConfig({
-                enabled: false,
-                hasExpiry: false,
-                expiryTime: '',
-                hasPassword: false,
-                password: ''
-              })
-              setShareLink(null)
-              setCurrentShareLinkId(null)
+              loadCurrentShareLink()
             }}
             submitLabel={shareConfig.enabled ? (currentShareLinkId ? '更新链接' : '创建链接') : ''}
             submitType="button"
@@ -1426,7 +1415,48 @@ function NewsInfo() {
         {selectedNews && (
           <div className="detail-content">
             <div className="detail-row">
-              <label>公众号名称：</label>
+              <label>情绪：</label>
+              <span><SentimentTag news={selectedNews} /></span>
+            </div>
+            <div className="detail-row">
+              <label>企业：</label>
+              <span>
+                {selectedNews.enterprise_abbreviation || '-'}
+                {selectedNews.enterprise_full_name ? ` · ${selectedNews.enterprise_full_name}` : ''}
+              </span>
+            </div>
+            <div className="detail-row">
+              <label>企业类型：</label>
+              <span>{selectedNews.entity_type || '-'}</span>
+            </div>
+            <div className="detail-row">
+              <label>发布时间：</label>
+              <span>{formatDate(selectedNews.public_time)}</span>
+            </div>
+            {selectedNews.created_at ? (
+              <div className="detail-row">
+                <label>创建时间：</label>
+                <span>{formatDate(selectedNews.created_at)}</span>
+              </div>
+            ) : null}
+            <div className="detail-row">
+              <label>标题：</label>
+              <span>{selectedNews.title || '-'}</span>
+            </div>
+            <div className="detail-row">
+              <label>摘要：</label>
+              <span>{String(selectedNews.news_abstract || selectedNews.summary || '').trim() || '-'}</span>
+            </div>
+            <div className="detail-row">
+              <label>基金相关主体：</label>
+              <span>{selectedNews.fund || '-'}</span>
+            </div>
+            <div className="detail-row">
+              <label>关联子基金：</label>
+              <span>{selectedNews.sub_fund || '-'}</span>
+            </div>
+            <div className="detail-row">
+              <label>公众号：</label>
               <span>{selectedNews.account_name || '-'}</span>
             </div>
             <div className="detail-row">
@@ -1434,35 +1464,13 @@ function NewsInfo() {
               <span>{selectedNews.wechat_account || '-'}</span>
             </div>
             <div className="detail-row">
-              <label>发布时间：</label>
-              <span>{formatDate(selectedNews.public_time)}</span>
-            </div>
-            <div className="detail-row">
-              <label>创建时间：</label>
-              <span>{formatDate(selectedNews.created_at)}</span>
-            </div>
-            <div className="detail-row">
-              <label>文章标题：</label>
-              <span>{selectedNews.title || '-'}</span>
-            </div>
-            {selectedNews.summary && (
-              <div className="detail-row">
-                <label>文章摘要：</label>
-                <span>{selectedNews.summary}</span>
-              </div>
-            )}
-            <div className="detail-row">
-              <label>原文链接：</label>
+              <label>原文：</label>
               <span>
-                {(() => {
-                  const url = selectedNews.source_url;
-                  const hasValidUrl = url && String(url).trim() !== '' && url !== '无';
-                  return hasValidUrl ? (
-                    <a href={url} target="_blank" rel="noopener noreferrer">
-                      {url}
-                    </a>
-                  ) : '-';
-                })()}
+                {hasArticleUrl(selectedNews.source_url) ? (
+                  <a href={selectedNews.source_url} target="_blank" rel="noopener noreferrer">
+                    查看原文
+                  </a>
+                ) : '-'}
               </span>
             </div>
             {selectedNews.keywords && selectedNews.keywords.length > 0 && (
@@ -1475,11 +1483,22 @@ function NewsInfo() {
                 </Space>
               </div>
             )}
+            {selectedNews.content ? (
+              <div className="detail-row">
+                <label>正文：</label>
+                <div dangerouslySetInnerHTML={{ __html: selectedNews.content }} />
+              </div>
+            ) : null}
+            {isAdmin ? (
+              <div className="detail-row">
+                <label>操作：</label>
+                <Button status="danger" onClick={() => handleDelete(selectedNews.id)}>删除</Button>
+              </div>
+            ) : null}
           </div>
         )}
       </SheetViewer>
 
-      {/* 正文模态框 */}
       <SheetViewer
         visible={showContentModal}
         title="文章正文"
@@ -1513,6 +1532,17 @@ function NewsInfo() {
       >
         <div className="export-options">
           <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            <Button
+              type="outline"
+              long
+              onClick={() => handleExport('today')}
+              loading={exportLoading}
+            >
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontWeight: 600, marginBottom: '4px' }}>今日舆情</div>
+                <div style={{ fontSize: '12px', color: '#86909c' }}>导出今天发布的舆情信息</div>
+              </div>
+            </Button>
             <Button
               type="outline"
               long
