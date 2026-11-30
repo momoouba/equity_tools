@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Table, Button, Space, Pagination, Modal, Message, Skeleton, Card, Collapse, Select, Input, Form, Upload, Tag } from '@arco-design/web-react'
+import { Table, Button, Space, Pagination, Modal, Message, Skeleton, Card, Collapse, Select, Input, Form, Upload, Tag, Switch } from '@arco-design/web-react'
 import axios from '../utils/axios'
 import { getUser } from '../utils/auth'
 import LogModal from './LogModal'
@@ -31,6 +31,7 @@ function AdditionalAccounts() {
     account_name: '',
     wechat_account_id: '',
     status: 'active',
+    send_email: true,
     industry_tag_code: undefined
   })
   const [industryTagOptions, setIndustryTagOptions] = useState([])
@@ -173,6 +174,7 @@ function AdditionalAccounts() {
       account_name: '',
       wechat_account_id: '',
       status: 'active',
+      send_email: true,
       industry_tag_code: undefined
     })
     setShowAddModal(true)
@@ -184,6 +186,9 @@ function AdditionalAccounts() {
       account_name: account.account_name,
       wechat_account_id: account.wechat_account_id,
       status: account.status,
+      send_email: account.send_email === undefined || account.send_email === null
+        ? true
+        : Number(account.send_email) === 1,
       industry_tag_code: account.industry_tag_code || undefined
     })
     setShowEditModal(true)
@@ -213,13 +218,13 @@ function AdditionalAccounts() {
     })
   }
 
-  /** 管理员：把全部「失效」一次性改为「生效」（专队同步只收生效） */
+  /** 管理员：把全部「不获取」一次性改为「获取」（新榜拉取 / 专队同步只收获取中的账号） */
   const handleActivateAllInactive = () => {
     Modal.confirm({
-      title: '全部设为生效',
+      title: '全部开启新榜获取',
       content:
-        '将把第三方公众号中所有「失效」记录改为「生效」。专队「从监控同步」默认只收生效账号；改完后再去专队同步即可。',
-      okText: '全部设为生效',
+        '将把第三方公众号中所有「不获取」改为「获取」。新榜接口与专队「从监控同步」默认只收「获取」账号；是否进邮件请看「是否发送邮件」开关。',
+      okText: '全部开启获取',
       cancelText: '取消',
       onOk: async () => {
         setBatchStatusLoading(true)
@@ -229,14 +234,14 @@ function AdditionalAccounts() {
             allInactive: true
           })
           if (response.data?.success) {
-            Message.success(response.data.message || '已设为生效')
+            Message.success(response.data.message || '已开启新榜获取')
             fetchAccounts(new AbortController().signal)
           } else {
             Message.error(response.data?.message || '操作失败')
           }
         } catch (error) {
-          console.error('批量设为生效失败:', error)
-          Message.error(error.response?.data?.message || '批量设为生效失败')
+          console.error('批量开启新榜获取失败:', error)
+          Message.error(error.response?.data?.message || '批量开启新榜获取失败')
         } finally {
           setBatchStatusLoading(false)
         }
@@ -246,11 +251,15 @@ function AdditionalAccounts() {
 
   const handleSubmit = async (values) => {
     try {
+      const payload = {
+        ...values,
+        send_email: values.send_email === false || values.send_email === 0 ? 0 : 1
+      }
       let response
       if (showEditModal) {
-        response = await axios.put(`/api/additional-accounts/${selectedAccount.id}`, values)
+        response = await axios.put(`/api/additional-accounts/${selectedAccount.id}`, payload)
       } else {
-        response = await axios.post('/api/additional-accounts', values)
+        response = await axios.post('/api/additional-accounts', payload)
       }
 
       if (response.data.success) {
@@ -485,12 +494,22 @@ function AdditionalAccounts() {
       }
     },
     {
-      title: '状态',
+      title: '新榜获取',
       dataIndex: 'status',
-      width: 100,
+      width: 110,
       render: (status) => (
         <Tag color={status === 'active' ? 'green' : 'red'}>
-          {status === 'active' ? '生效' : '失效'}
+          {status === 'active' ? '获取' : '不获取'}
+        </Tag>
+      )
+    },
+    {
+      title: '发送邮件',
+      dataIndex: 'send_email',
+      width: 100,
+      render: (val) => (
+        <Tag color={Number(val) === 1 || val === true ? 'arcoblue' : 'gray'}>
+          {Number(val) === 1 || val === true || val === undefined || val === null ? '是' : '否'}
         </Tag>
       )
     },
@@ -557,7 +576,7 @@ function AdditionalAccounts() {
                 loading={batchStatusLoading}
                 onClick={handleActivateAllInactive}
               >
-                全部设为生效
+                全部开启新榜获取
               </Button>
             )}
             <Button
@@ -616,19 +635,19 @@ function AdditionalAccounts() {
                   />
                 </div>
                 <div className="filter-item">
-                  <label>状态</label>
+                  <label>新榜获取</label>
                   <Select
                     value={statusFilter}
                     onChange={(value) => {
                       setStatusFilter(value)
                       setCurrentPage(1)
                     }}
-                    placeholder="全部状态"
+                    placeholder="全部"
                     style={{ width: 150 }}
                     allowClear
                   >
-                    <Option value="active">生效</Option>
-                    <Option value="inactive">失效</Option>
+                    <Option value="active">获取</Option>
+                    <Option value="inactive">不获取</Option>
                   </Select>
                 </div>
                 <div className="filter-actions">
@@ -716,11 +735,23 @@ function AdditionalAccounts() {
             >
               <Input placeholder="请输入微信账号ID" />
             </FormItem>
-            <FormItem label="状态" field="status">
+            <FormItem
+              label="新榜获取状态"
+              field="status"
+              extra="控制是否用新榜接口拉取该公众号；与是否进邮件无关"
+            >
               <Select getPopupContainer={sheetPopupContainer}>
-                <Option value="active">生效</Option>
-                <Option value="inactive">失效</Option>
+                <Option value="active">获取</Option>
+                <Option value="inactive">不获取</Option>
               </Select>
+            </FormItem>
+            <FormItem
+              label="是否发送邮件"
+              field="send_email"
+              triggerPropName="checked"
+              extra="关闭后，已入库的该公众号新闻也不会进入舆情邮件"
+            >
+              <Switch />
             </FormItem>
             <FormItem
               label="标签"

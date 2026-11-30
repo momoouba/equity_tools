@@ -204,10 +204,10 @@ function polishJudicialEmailAbstract(text) {
 }
 
 /** 邮件/导出中可按「申请人/上诉人」回退为关注的司法账号名 */
-const JUDICIAL_ATTENTION_ACCOUNT_NAMES = ['破产重整', '破产重组', '开庭公告'];
+const JUDICIAL_ATTENTION_ACCOUNT_NAMES = ['破产重整', '破产重组', '开庭公告', '法院公告', '送达公告'];
 
 /**
- * 解析邮件展示用情绪：破产重整/开庭公告等正文标明「申请人」「上诉人」时，历史 negative 也按关注展示
+ * 解析邮件展示用情绪：破产重整/开庭公告/法院公告等正文标明「申请人」「上诉人」时，历史 negative 也按关注展示
  */
 function resolveEmailSentiment(news) {
   const raw = news && news.news_sentiment;
@@ -404,8 +404,11 @@ function getEntityTypeDisplayName(entityType) {
  * @param {Object} newsData - 按企业类型和企业分组的新闻数据，格式：{ entityType: { enterpriseName: [news...] } }
  *                            或旧格式：{ enterpriseName: [news...] }（兼容）
  * @param {string} timeRangeFrom - 时间范围开始时间（可选）
+ * @param {{ emptyTitle?: string, emptyBody?: string }} [options] - 空数据时的标题/正文（默认沿用旧文案）
  */
-function generateEmailContent(newsData, timeRangeFrom = null) {
+function generateEmailContent(newsData, timeRangeFrom = null, options = {}) {
+  const emptyTitle = (options && options.emptyTitle) || '【企业新闻】未获取到企业相关信息';
+  const emptyBody = (options && options.emptyBody) || '昨日未获取到企业相关信息';
   // 如果没有提供时间范围，使用默认的昨天（兼容旧代码）
   const dateStr = timeRangeFrom || (() => {
     const { from } = getYesterdayTimeRange();
@@ -436,13 +439,13 @@ function generateEmailContent(newsData, timeRangeFrom = null) {
     return `
       <div style="font-family: Arial, sans-serif; padding: 20px; line-height: 1.6;">
         <h2 style="color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px;">
-          【企业新闻】未获取到企业相关信息
+          ${emptyTitle}
         </h2>
         <p style="color: #666; margin-bottom: 30px;">
           日期：${formatReportDate(dateStr)}
         </p>
         <p style="color: #555; font-size: 16px; padding: 20px; background-color: #f9f9f9; border-radius: 5px;">
-          昨日未获取到企业相关信息
+          ${emptyBody}
         </p>
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         <p style="color: #999; font-size: 12px; text-align: center;">
@@ -637,8 +640,11 @@ function generateEmailContent(newsData, timeRangeFrom = null) {
  * @param {Object} newsData - 按企业类型和企业分组的新闻数据，格式：{ entityType: { enterpriseName: [news...] } }
  *                            或旧格式：{ enterpriseName: [news...] }（兼容）
  * @param {string} timeRangeFrom - 时间范围开始时间（可选）
+ * @param {{ emptyTitle?: string, emptyBody?: string }} [options] - 空数据时的标题/正文
  */
-function generateEmailTextContent(newsData, timeRangeFrom = null) {
+function generateEmailTextContent(newsData, timeRangeFrom = null, options = {}) {
+  const emptyTitle = (options && options.emptyTitle) || '【企业新闻】未获取到企业相关信息';
+  const emptyBody = (options && options.emptyBody) || '昨日未获取到企业相关信息';
   // 如果没有提供时间范围，使用默认的昨天（兼容旧代码）
   const dateStr = timeRangeFrom || (() => {
     const { from } = getYesterdayTimeRange();
@@ -665,7 +671,7 @@ function generateEmailTextContent(newsData, timeRangeFrom = null) {
   );
   
   if (!hasData) {
-    return `【企业新闻】未获取到企业相关信息\n\n日期：${formatReportDate(dateStr)}\n\n未获取到企业相关信息\n`;
+    return `${emptyTitle}\n\n日期：${formatReportDate(dateStr)}\n\n${emptyBody}\n`;
   }
   
   // 显示顺序：先企业端（被投企业、基金、子基金等），最后第三方公众号
@@ -983,7 +989,7 @@ async function buildNewsByEntityTypeAndEnterprise(newsList, recipient) {
   const additionalRows = await db.query(
     `SELECT DISTINCT wechat_account_id, account_name
      FROM additional_wechat_accounts
-     WHERE status = 'active'
+     WHERE send_email = 1
        AND F_DeleteMark = 0
        AND (
          (wechat_account_id IS NOT NULL AND wechat_account_id != '')

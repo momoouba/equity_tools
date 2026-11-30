@@ -184,7 +184,7 @@ router.get('/', checkAuth, async (req, res) => {
     // 查询数据，包含创建人信息、行业标签名称（数据字典 industry）
     const data = await db.query(
       `SELECT 
-        a.F_Id AS id, a.account_name, a.wechat_account_id, a.status, a.industry_tag_code,
+        a.F_Id AS id, a.account_name, a.wechat_account_id, a.status, a.send_email, a.industry_tag_code,
         tag.item_name AS industry_tag_name,
         a.F_CreatorUserId, a.F_CreatorTime, a.F_LastModifyUserId, a.F_LastModifyTime,
         u.account as creator_account
@@ -269,6 +269,9 @@ router.get('/industry-tag-options', checkAuth, async (req, res) => {
 router.post('/', checkAuth, async (req, res) => {
   try {
     const { account_name, wechat_account_id, status = 'active', industry_tag_code } = req.body;
+    const sendEmailRaw = req.body.send_email;
+    const send_email =
+      sendEmailRaw === false || sendEmailRaw === 0 || sendEmailRaw === '0' ? 0 : 1;
 
     if (!account_name || !wechat_account_id) {
       return res.status(400).json({ 
@@ -318,9 +321,9 @@ router.post('/', checkAuth, async (req, res) => {
     const accountId = await generateId('additional_wechat_accounts');
     await db.execute(
       `INSERT INTO additional_wechat_accounts 
-       (F_Id, account_name, wechat_account_id, status, industry_tag_code, F_CreatorUserId) 
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [accountId, account_name, wechat_account_id, status, tagNorm.value, req.currentUserId]
+       (F_Id, account_name, wechat_account_id, status, send_email, industry_tag_code, F_CreatorUserId) 
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [accountId, account_name, wechat_account_id, status, send_email, tagNorm.value, req.currentUserId]
     );
 
     // 记录新增日志（新增时旧数据为空）
@@ -328,6 +331,7 @@ router.post('/', checkAuth, async (req, res) => {
       account_name,
       wechat_account_id,
       status,
+      send_email,
       industry_tag_code: tagNorm.value
     };
     await logDataChange('additional_wechat_accounts', accountId, {}, newData, req.currentUserId);
@@ -348,6 +352,9 @@ router.put('/:id', checkAuth, async (req, res) => {
   try {
     const { id } = req.params;
     const { account_name, wechat_account_id, status, industry_tag_code } = req.body;
+    const sendEmailRaw = req.body.send_email;
+    const send_email =
+      sendEmailRaw === false || sendEmailRaw === 0 || sendEmailRaw === '0' ? 0 : 1;
 
     if (!account_name || !wechat_account_id) {
       return res.status(400).json({ 
@@ -401,9 +408,9 @@ router.put('/:id', checkAuth, async (req, res) => {
 
     await db.execute(
       `UPDATE additional_wechat_accounts 
-       SET account_name = ?, wechat_account_id = ?, status = ?, industry_tag_code = ?, F_LastModifyUserId = ?
+       SET account_name = ?, wechat_account_id = ?, status = ?, send_email = ?, industry_tag_code = ?, F_LastModifyUserId = ?
        WHERE F_Id = ?`,
-      [account_name, wechat_account_id, status, tagNorm.value, req.currentUserId, id]
+      [account_name, wechat_account_id, status, send_email, tagNorm.value, req.currentUserId, id]
     );
 
     // 记录变更日志
@@ -411,6 +418,7 @@ router.put('/:id', checkAuth, async (req, res) => {
       account_name,
       wechat_account_id,
       status,
+      send_email,
       industry_tag_code: tagNorm.value
     };
     await logDataChange('additional_wechat_accounts', id, oldData, newData, req.currentUserId);
@@ -426,14 +434,14 @@ router.put('/:id', checkAuth, async (req, res) => {
 });
 
 /**
- * 批量改状态：body.status = active|inactive
- * - ids: string[] 指定行；或 allInactive=true 把全部失效改为生效（管理员）
+ * 批量改新榜获取状态：body.status = active|inactive
+ * - ids: string[] 指定行；或 allInactive=true 把全部「不获取」改为「获取」（管理员）
  */
 router.post('/batch-status', checkAuth, async (req, res) => {
   try {
     const status = String(req.body.status || '').trim();
     if (status !== 'active' && status !== 'inactive') {
-      return res.status(400).json({ success: false, message: 'status 须为 active 或 inactive' });
+      return res.status(400).json({ success: false, message: 'status 须为 active 或 inactive（新榜获取状态）' });
     }
 
     const allInactive = req.body.allInactive === true || req.body.all_inactive === true;
@@ -450,7 +458,7 @@ router.post('/batch-status', checkAuth, async (req, res) => {
       return res.status(400).json({ success: false, message: '请提供 ids，或 allInactive=true' });
     }
     if (allInactive && !req.isAdmin) {
-      return res.status(403).json({ success: false, message: '仅管理员可将全部失效设为生效' });
+      return res.status(403).json({ success: false, message: '仅管理员可将全部「不获取」设为「获取」' });
     }
     if (ids.length > 500) {
       return res.status(400).json({ success: false, message: '单次最多 500 条' });
@@ -483,13 +491,13 @@ router.post('/batch-status', checkAuth, async (req, res) => {
       success: true,
       message:
         status === 'active'
-          ? `已设为生效 ${affected} 条`
-          : `已设为失效 ${affected} 条`,
+          ? `已开启新榜获取 ${affected} 条`
+          : `已关闭新榜获取 ${affected} 条`,
       affected
     });
   } catch (error) {
-    console.error('批量改第三方公众号状态失败：', error);
-    res.status(500).json({ success: false, message: '批量改状态失败：' + error.message });
+    console.error('批量改第三方公众号新榜获取状态失败：', error);
+    res.status(500).json({ success: false, message: '批量改新榜获取状态失败：' + error.message });
   }
 });
 
@@ -649,8 +657,8 @@ router.post('/batch-import', checkAuth, upload.single('file'), async (req, res) 
         const accountId = await generateId('additional_wechat_accounts');
         await db.execute(
           `INSERT INTO additional_wechat_accounts 
-           (F_Id, account_name, wechat_account_id, status, industry_tag_code, F_CreatorUserId) 
-           VALUES (?, ?, ?, 'active', ?, ?)`,
+           (F_Id, account_name, wechat_account_id, status, send_email, industry_tag_code, F_CreatorUserId) 
+           VALUES (?, ?, ?, 'active', 1, ?, ?)`,
           [accountId, account_name, wechat_account_id, tagNorm.value, req.currentUserId]
         );
 
@@ -811,7 +819,8 @@ router.get('/export', checkAuth, async (req, res) => {
         a.wechat_account_id,
         a.industry_tag_code,
         tag.item_name AS industry_tag_name,
-        a.status
+        a.status,
+        a.send_email
        FROM additional_wechat_accounts a
        LEFT JOIN base_dictionary ind_parent ON ind_parent.F_DeleteMark = 0
          AND ind_parent.parent_id IS NULL AND ind_parent.dict_code = ?
@@ -826,7 +835,8 @@ router.get('/export', checkAuth, async (req, res) => {
       '公众号名称': item.account_name || '',
       '账号ID': item.wechat_account_id || '',
       '标签': item.industry_tag_name || item.industry_tag_code || '',
-      '状态': item.status === 'active' ? '生效' : '失效'
+      '新榜获取状态': item.status === 'active' ? '获取' : '不获取',
+      '是否发送邮件': Number(item.send_email) === 1 ? '是' : '否'
     }));
 
     const wb = XLSX.utils.book_new();
@@ -835,7 +845,8 @@ router.get('/export', checkAuth, async (req, res) => {
       { wch: 28 },
       { wch: 28 },
       { wch: 20 },
-      { wch: 12 }
+      { wch: 14 },
+      { wch: 14 }
     ];
     XLSX.utils.book_append_sheet(wb, ws, '第三方公众号');
     const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });

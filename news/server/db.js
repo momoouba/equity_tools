@@ -3363,7 +3363,8 @@ async function initializeTables(dbPool) {
       F_Id VARCHAR(19) PRIMARY KEY COMMENT '数据ID：年月日时分秒+5位自增序列',
       account_name VARCHAR(255) NOT NULL COMMENT '公众号名称',
       wechat_account_id VARCHAR(255) NOT NULL COMMENT '微信账号ID',
-      status ENUM('active', 'inactive') DEFAULT 'active' COMMENT '状态：active-生效，inactive-失效',
+      status ENUM('active', 'inactive') DEFAULT 'active' COMMENT '新榜获取状态：active-获取，inactive-不获取',
+      send_email TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否发送邮件：1-发送，0-不发送',
       industry_tag_code VARCHAR(100) NULL COMMENT '行业标签：数据字典 industry 的 item_code',
       F_CreatorUserId VARCHAR(19) COMMENT '创建用户ID',
       F_CreatorTime TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -3421,6 +3422,32 @@ async function initializeTables(dbPool) {
     }
   } catch (migrateIndustryTagErr) {
     console.warn('  迁移 additional_wechat_accounts.industry_tag_code 时出现警告:', migrateIndustryTagErr.message);
+  }
+
+  // additional_wechat_accounts.send_email：与「新榜获取状态 status」拆分，单独控制是否进邮件
+  try {
+    const [colSendEmail] = await dbPool.query(`
+      SELECT COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'additional_wechat_accounts'
+        AND COLUMN_NAME = 'send_email'
+    `);
+    if (!colSendEmail || colSendEmail.length === 0) {
+      await dbPool.query(`
+        ALTER TABLE additional_wechat_accounts
+        ADD COLUMN send_email TINYINT(1) NOT NULL DEFAULT 1
+          COMMENT '是否发送邮件：1-发送，0-不发送'
+        AFTER status
+      `);
+      console.log('  additional_wechat_accounts: 已添加 send_email');
+    }
+    // 同步 status 字段注释为「新榜获取状态」
+    await dbPool.query(`
+      ALTER TABLE additional_wechat_accounts
+      MODIFY COLUMN status ENUM('active', 'inactive') DEFAULT 'active'
+        COMMENT '新榜获取状态：active-获取，inactive-不获取'
+    `);
+  } catch (migrateSendEmailErr) {
+    console.warn('  迁移 additional_wechat_accounts.send_email 时出现警告:', migrateSendEmailErr.message);
   }
 
   // ai_model_config 表：AI模型配置
@@ -5393,12 +5420,12 @@ async function initializeTables(dbPool) {
     console.warn('检查/添加 news_sentiment 字段时出现警告:', err.message);
   }
 
-  // 破产重整/开庭公告：主体身份为「申请人」「上诉人」的历史数据从负面回填为关注
+  // 破产重整/开庭公告/法院公告/送达公告：主体身份为「申请人」「上诉人」的历史数据从负面回填为关注
   try {
     const [backfillResult] = await dbPool.query(`
       UPDATE news_detail
       SET news_sentiment = 'attention'
-      WHERE account_name IN ('破产重整', '开庭公告')
+      WHERE account_name IN ('破产重整', '开庭公告', '法院公告', '送达公告')
         AND news_sentiment = 'negative'
         AND (
           news_abstract LIKE '%主体身份为申请人%'

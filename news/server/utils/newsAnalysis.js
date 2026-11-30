@@ -9289,6 +9289,22 @@ ${enterpriseList}
   }
 
   /**
+   * 已确认反爬/无法取正文的终态摘要：发信时不再重试抓取或重分析。
+   * @param {string|null|undefined} abstract
+   * @returns {boolean}
+   */
+  isAntiCrawlerTerminalAbstract(abstract) {
+    if (!abstract) return false;
+    const t = String(abstract);
+    // 仅明确反爬类终态；「正文未充分解析」等可再用库内 wewe 全文重写，不算反爬
+    return (
+      /反爬虫/.test(t) ||
+      (/请直接查看原文/.test(t) && /反爬|无法获取正文/.test(t)) ||
+      /由于新闻链接中有反爬虫程序/.test(t)
+    );
+  }
+
+  /**
    * 用大模型判断摘要是否为一段正常、完整、可独立阅读的内容。
    * 短摘要只要通顺完整也应判 complete=true。
    * @param {string} title
@@ -9354,9 +9370,12 @@ ${enterpriseList}
   /**
    * 仅重写 news_abstract（不重跑企业关联/情绪/关键词），供邮件发信前轻量修复。
    * @param {Object} newsItem - 至少含 F_Id/id、title；建议含 content、source_url、APItype、wechat_account
+   * @param {{ allowRefetch?: boolean }} [options]
+   *   - allowRefetch=false：禁止 URL 重爬，只用库内已有正文（第三方/wewe 入库场景）
    * @returns {Promise<{ success: boolean, abstract: string|null, reason?: string }>}
    */
-  async regenerateAbstractOnly(newsItem) {
+  async regenerateAbstractOnly(newsItem, options = {}) {
+    const allowRefetch = options.allowRefetch !== false;
     const newsId = newsItem.F_Id ?? newsItem.id;
     if (!newsId) {
       return { success: false, abstract: null, reason: '新闻ID缺失' };
@@ -9369,44 +9388,56 @@ ${enterpriseList}
     const isXinbang = interfaceType === '新榜' || interfaceType === '新榜接口';
 
     try {
-      const hasValidContent =
-        newsItem.content &&
-        String(newsItem.content).trim() !== '' &&
-        String(newsItem.content).length > 50 &&
-        !String(newsItem.content).includes('无法提取正文内容') &&
-        !String(newsItem.content).includes('正文无文字');
-      const isContaminated =
-        newsItem.content && typeof this.isContentContaminated === 'function'
-          ? this.isContentContaminated(newsItem.content)
-          : false;
-      const shouldForceRefetch = !(isXinbang && hasValidContent && !isContaminated);
+      let contentForAnalysis = '';
 
-      const actualContent = await this.ensureNewsContent(newsItem, shouldForceRefetch);
-      let contentForAnalysis = (actualContent || newsItem.content || '').trim();
+      if (!allowRefetch) {
+        // 第三方：正文应来自 wewe 入库的 content，禁止发信时再爬
+        contentForAnalysis = (newsItem.content && String(newsItem.content).trim()) || '';
+        logWithTag(
+          '[regenerateAbstractOnly]',
+          `禁止重爬，使用库内正文 newsId=${newsId} len=${contentForAnalysis.length}`
+        );
+      } else {
+        const hasValidContent =
+          newsItem.content &&
+          String(newsItem.content).trim() !== '' &&
+          String(newsItem.content).length > 50 &&
+          !String(newsItem.content).includes('无法提取正文内容') &&
+          !String(newsItem.content).includes('正文无文字');
+        const isContaminated =
+          newsItem.content && typeof this.isContentContaminated === 'function'
+            ? this.isContentContaminated(newsItem.content)
+            : false;
+        const shouldForceRefetch = !(isXinbang && hasValidContent && !isContaminated);
 
-      const isAntiCrawlerBlocked =
-        newsItem._antiCrawlerBlocked ||
-        (!contentForAnalysis && newsItem.source_url) ||
-        (/toutiao\.com/i.test(newsItem.source_url || '') && !contentForAnalysis);
+        const actualContent = await this.ensureNewsContent(newsItem, shouldForceRefetch);
+        contentForAnalysis = (actualContent || newsItem.content || '').trim();
+      }
+
+      if (newsItem._antiCrawlerBlocked) {
+        const newAbstract = '由于新闻链接中有反爬虫程序，请直接查看原文';
+        await db.execute(`UPDATE news_detail SET news_abstract = ? WHERE F_Id = ?`, [newAbstract, newsId]);
+        newsItem.news_abstract = newAbstract;
+        return { success: true, abstract: newAbstract, reason: '反爬终态' };
+      }
 
       let newAbstract = '';
-      if (isAntiCrawlerBlocked) {
-        newAbstract = '由于新闻链接中有反爬虫程序，请直接查看原文';
-      } else if (!contentForAnalysis || contentForAnalysis.length < 20) {
-        // 无正文：用标题兜底生成完整一句
+      if (!contentForAnalysis || contentForAnalysis.length < 20) {
+        // 无库内正文：不重爬；用标题兜底完整一句
         newAbstract = title
           ? `${title.replace(/[。.!！？?]+$/g, '')}。`
           : '暂无可用正文，请查看原文。';
+        logWithTag('[regenerateAbstractOnly]', `库内正文不足，标题兜底 newsId=${newsId}`);
       } else {
-        // 截断过长正文，控制 token
+        // 截断过长正文，控制 token（全文送模型分析，但不超限）
         let body = this.cleanContentForAnalysis
           ? this.cleanContentForAnalysis(contentForAnalysis)
           : contentForAnalysis;
         if (!body || body.length < 30) body = contentForAnalysis;
-        if (body.length > 3000) {
+        if (body.length > 6000) {
           body = this.truncateContentToLength
-            ? this.truncateContentToLength(body, 3000)
-            : body.substring(0, 3000);
+            ? this.truncateContentToLength(body, 6000)
+            : body.substring(0, 6000);
         }
 
         const prompt = `请根据标题与正文，重写一条新闻摘要。
@@ -9425,7 +9456,6 @@ ${body}`;
 
         const raw = await this.callAIModel(prompt);
         newAbstract = (raw && String(raw).trim()) || '';
-        // 去掉可能的 markdown/引号包裹
         newAbstract = newAbstract
           .replace(/^```[\s\S]*?\n/, '')
           .replace(/```$/, '')
@@ -9441,7 +9471,6 @@ ${body}`;
       }
 
       if (!newAbstract) {
-        // 最后兜底：规则提取
         newAbstract = this.extractCompleteAbstract(title, contentForAnalysis, newsItem.news_abstract || '');
       }
       if (!newAbstract) {
@@ -9464,24 +9493,43 @@ ${body}`;
   /**
    * 邮件发信前：按需检查/修复摘要完整性（不全量重跑情绪与企业关联）。
    * @param {Object} newsItem
+   * @param {{ allowRefetch?: boolean, isThirdParty?: boolean }} [options]
+   *   - isThirdParty / allowRefetch=false：第三方公众号用库内 wewe 全文重写，禁止 URL 重爬
    * @returns {Promise<{ action: 'ok'|'fixed'|'failed'|'skipped', reason: string, abstract?: string|null }>}
    */
-  async ensureAbstractCompleteForEmail(newsItem) {
-    const newsId = newsItem.F_Id ?? newsItem.id;
+  async ensureAbstractCompleteForEmail(newsItem, options = {}) {
+    const allowRefetch = options.allowRefetch !== false && !options.isThirdParty;
     const title = newsItem.title || '';
     const current =
       (newsItem.news_abstract && String(newsItem.news_abstract).trim()) ||
       (newsItem.summary && String(newsItem.summary).trim()) ||
       '';
 
-    // 空或明显坏 → 直接修复，不浪费一次判定调用
+    // 反爬/正文不足终态：不再重试抓取或重分析
+    if (this.isAntiCrawlerTerminalAbstract(current) || newsItem._antiCrawlerBlocked) {
+      return {
+        action: 'skipped',
+        reason: '反爬或正文不足终态，跳过重试',
+        abstract: current || null
+      };
+    }
+
+    const fixOpts = { allowRefetch };
+
+    // 空或明显坏 → 直接用全文（库内）重写
     if (!current || this.isAbstractObviouslyBroken(current)) {
-      const fix = await this.regenerateAbstractOnly({
-        ...newsItem,
-        news_abstract: current || newsItem.news_abstract
-      });
+      const fix = await this.regenerateAbstractOnly(
+        { ...newsItem, news_abstract: current || newsItem.news_abstract },
+        fixOpts
+      );
       if (fix.success) {
-        return { action: 'fixed', reason: current ? '明显不完整，已重写摘要' : '摘要为空，已生成', abstract: fix.abstract };
+        return {
+          action: 'fixed',
+          reason: current
+            ? `明显不完整，已用${allowRefetch ? '' : '库内'}全文重写摘要`
+            : `摘要为空，已用${allowRefetch ? '' : '库内'}全文生成`,
+          abstract: fix.abstract
+        };
       }
       return { action: 'failed', reason: fix.reason || '摘要修复失败', abstract: current || null };
     }
@@ -9491,12 +9539,16 @@ ${body}`;
       return { action: 'ok', reason: judgment.reason || '摘要完整', abstract: current };
     }
 
-    const fix = await this.regenerateAbstractOnly({
-      ...newsItem,
-      news_abstract: current
-    });
+    const fix = await this.regenerateAbstractOnly(
+      { ...newsItem, news_abstract: current },
+      fixOpts
+    );
     if (fix.success) {
-      return { action: 'fixed', reason: `模型判定不完整(${judgment.reason})，已重写`, abstract: fix.abstract };
+      return {
+        action: 'fixed',
+        reason: `模型判定不完整(${judgment.reason})，已用${allowRefetch ? '' : '库内'}全文重写`,
+        abstract: fix.abstract
+      };
     }
     return {
       action: 'failed',

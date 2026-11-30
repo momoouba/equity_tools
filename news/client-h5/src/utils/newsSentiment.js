@@ -2,7 +2,7 @@
  * 与邮件 emailSender.formatNewsSentiment / resolveEmailSentiment 对齐的中文情绪展示
  */
 
-const JUDICIAL_ATTENTION_ACCOUNTS = ['破产重整', '破产重组', '开庭公告']
+const JUDICIAL_ATTENTION_ACCOUNTS = ['破产重整', '破产重组', '开庭公告', '法院公告', '送达公告']
 
 const SENTIMENT_MAP = {
   positive: { text: '正面', tone: 'pos' },
@@ -15,7 +15,7 @@ const SENTIMENT_MAP = {
   关注: { text: '关注', tone: 'attention' }
 }
 
-/** 破产重整/开庭公告：申请人/上诉人历史 negative → 关注 */
+/** 破产重整/开庭公告/法院公告/送达公告：申请人/上诉人历史 negative → 关注 */
 export function resolveNewsSentiment(news) {
   const raw = news && news.news_sentiment
   if (raw && raw !== 'negative' && raw !== '负面') return raw

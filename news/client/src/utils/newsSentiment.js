@@ -1,9 +1,9 @@
 /**
  * 与邮件、手机端一致的情绪展示。
- * 破产重整 / 开庭公告里，申请人、上诉人一侧的历史 negative 显示为「关注」。
+ * 破产重整 / 开庭公告 / 法院公告 / 送达公告里，申请人、上诉人一侧的历史 negative 显示为「关注」。
  */
 
-const JUDICIAL_ATTENTION_ACCOUNTS = ['破产重整', '破产重组', '开庭公告']
+const JUDICIAL_ATTENTION_ACCOUNTS = ['破产重整', '破产重组', '开庭公告', '法院公告', '送达公告']
 
 const SENTIMENT_MAP = {
   positive: { text: '正面', tone: 'pos' },

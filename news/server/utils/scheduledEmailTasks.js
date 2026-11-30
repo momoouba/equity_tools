@@ -82,10 +82,11 @@ async function applyRecipientAdditionalAccountTagFilter(newsList, recipientConfi
   let accountRows;
   try {
     // 全库 active：管理员发信会捞全库额外号，空标签排除必须覆盖全部，不能仅限当前 user
+    // 邮件侧只认「是否发送邮件」；新榜获取状态(status)不影响已入库新闻是否入信
     accountRows = await db.query(
       `SELECT wechat_account_id, account_name, industry_tag_code
        FROM additional_wechat_accounts
-       WHERE status = 'active' AND F_DeleteMark = 0
+       WHERE send_email = 1 AND F_DeleteMark = 0
          AND (
            (wechat_account_id IS NOT NULL AND wechat_account_id != '')
            OR (account_name IS NOT NULL AND TRIM(account_name) != '')
@@ -1253,7 +1254,7 @@ async function getUserVisibleYesterdayNews(userId, recipientConfig = null, skipF
           AND nd.wechat_account IN (
             SELECT wechat_account_id 
             FROM additional_wechat_accounts 
-            WHERE status = 'active' 
+            WHERE send_email = 1 
             AND F_DeleteMark = 0
           )
           AND (
@@ -1778,7 +1779,7 @@ async function getUserVisibleYesterdayNews(userId, recipientConfig = null, skipF
       `SELECT DISTINCT wechat_account_id 
        FROM additional_wechat_accounts 
        WHERE F_CreatorUserId = ? 
-       AND status = 'active' 
+       AND send_email = 1 
        AND wechat_account_id IS NOT NULL 
        AND wechat_account_id != ''
        AND F_DeleteMark = 0`,
@@ -1939,7 +1940,7 @@ async function getUserVisibleYesterdayNews(userId, recipientConfig = null, skipF
     const additionalAccounts = await db.query(
       `SELECT DISTINCT wechat_account_id 
        FROM additional_wechat_accounts 
-       WHERE status = 'active' 
+       WHERE send_email = 1 
        AND wechat_account_id IS NOT NULL 
        AND wechat_account_id != ''
        AND F_DeleteMark = 0`
@@ -1949,7 +1950,7 @@ async function getUserVisibleYesterdayNews(userId, recipientConfig = null, skipF
         additionalAccountIdsSet.add(acc.wechat_account_id);
       }
     });
-    console.log(`[邮件发送] 预先获取额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
+    console.log(`[邮件发送] 预先获取可发信额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
   } catch (err) {
     console.warn(`[邮件发送] 获取额外公众号列表失败: ${err.message}`);
   }
@@ -2752,13 +2753,13 @@ async function sendNewsEmailWithExcel(recipientConfig, emailConfig, newsList) {
       const additionalAccounts = await db.query(
         `SELECT wechat_account_id 
          FROM additional_wechat_accounts 
-         WHERE status = 'active' 
+         WHERE send_email = 1 
          AND F_DeleteMark = 0
          AND wechat_account_id IS NOT NULL 
          AND wechat_account_id != ''`
       );
       additionalAccountIds = additionalAccounts.map(a => a.wechat_account_id);
-      console.log(`[邮件发送] 查询到 ${additionalAccountIds.length} 个额外公众号ID`);
+      console.log(`[邮件发送] 查询到 ${additionalAccountIds.length} 个可发信额外公众号ID`);
     } catch (e) {
       console.error('[邮件发送] 查询额外公众号列表失败:', e.message);
     }
@@ -2912,8 +2913,34 @@ async function sendNewsEmailWithExcel(recipientConfig, emailConfig, newsList) {
     });
     console.log(`[邮件发送] ========== 分组统计结束 ==========`);
     
-    const htmlContent = generateEmailContent(newsByEntityTypeAndEnterprise);
-    const textContent = generateEmailTextContent(newsByEntityTypeAndEnterprise);
+    // 获取时间范围（用于邮件主题）
+    const timeRange = await getEmailTimeRange();
+    const configuredSubject =
+      (recipientConfig.email_subject && String(recipientConfig.email_subject).trim()) || '';
+    const formatPublicTime = (timeStr) => {
+      if (!timeStr) return '未知时间';
+      try {
+        const date = new Date(timeStr);
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      } catch (e) {
+        return timeStr;
+      }
+    };
+    const fallbackSubject = `舆情信息日报 - ${formatPublicTime(timeRange.from)}`;
+    // 空列表：保留收件配置主题，仅追加未获取说明（不再写死「企业新闻」）
+    const emptySubject = `${configuredSubject || '舆情信息日报'}（昨日未获取到相关信息）`;
+
+    const htmlContent = generateEmailContent(newsByEntityTypeAndEnterprise, timeRange.from, {
+      emptyTitle: emptySubject,
+      emptyBody: '昨日未获取到相关信息'
+    });
+    const textContent = generateEmailTextContent(newsByEntityTypeAndEnterprise, timeRange.from, {
+      emptyTitle: emptySubject,
+      emptyBody: '昨日未获取到相关信息'
+    });
     
     // 生成Excel附件（使用过滤后的列表，与邮件正文保持一致）
     let excelBuffer = null;
@@ -2923,29 +2950,9 @@ async function sendNewsEmailWithExcel(recipientConfig, emailConfig, newsList) {
       fileName = `舆情信息日报_${new Date().toISOString().split('T')[0]}.xlsx`;
     }
     
-    // 获取时间范围（用于邮件主题）
-    const timeRange = await getEmailTimeRange();
-    
-    // 邮件主题 - 如果没有新闻，使用特定主题
-    let subject;
-    if (newsList.length === 0) {
-      subject = '【企业新闻】未获取到企业相关信息';
-    } else {
-      const formatPublicTime = (timeStr) => {
-        if (!timeStr) return '未知时间';
-        try {
-          const date = new Date(timeStr);
-          const year = date.getFullYear();
-          const month = String(date.getMonth() + 1).padStart(2, '0');
-          const day = String(date.getDate()).padStart(2, '0');
-          return `${year}-${month}-${day}`;
-        } catch (e) {
-          return timeStr;
-        }
-      };
-      subject = recipientConfig.email_subject || 
-                `舆情信息日报 - ${formatPublicTime(timeRange.from)}`;
-    }
+    const subject = newsList.length === 0
+      ? emptySubject
+      : (configuredSubject || fallbackSubject);
     
     // 解析收件人邮箱
     const recipientEmails = recipientConfig.recipient_email
@@ -3243,6 +3250,29 @@ async function executeEmailTask(recipientId) {
 
       const skipReanalyzeAccountNames = ['裁判文书', '法院公告', '送达公告', '开庭公告', '立案信息', '破产重整', '被执行人', '失信被执行人', '限制高消费', '行政处罚', '终本案件'];
 
+      // 预加载额外公众号 ID/名称，用于识别第三方（发信时用库内 wewe 正文，禁止重爬）
+      const additionalIdSet = new Set();
+      const additionalNameSet = new Set();
+      try {
+        const addRows = await db.query(
+          `SELECT wechat_account_id, account_name
+           FROM additional_wechat_accounts
+           WHERE F_DeleteMark = 0
+             AND (
+               (wechat_account_id IS NOT NULL AND wechat_account_id != '')
+               OR (account_name IS NOT NULL AND TRIM(account_name) != '')
+             )`
+        );
+        for (const r of addRows || []) {
+          const id = r.wechat_account_id != null ? String(r.wechat_account_id).trim() : '';
+          const name = r.account_name != null ? String(r.account_name).trim() : '';
+          if (id) additionalIdSet.add(id);
+          if (name) additionalNameSet.add(name);
+        }
+      } catch (e) {
+        warnWithTimestamp(`[邮件发送] 预加载额外公众号失败: ${e.message}`);
+      }
+
       for (const news of newsList) {
         try {
           // 2小时内刚处理过（含摘要修复）则跳过，避免多封邮件重复调模型
@@ -3272,19 +3302,34 @@ async function executeEmailTask(recipientId) {
           }
           
           const newsItem = fullNewsItems[0];
-          const result = await newsAnalysis.ensureAbstractCompleteForEmail(newsItem);
+          const wid = newsItem.wechat_account != null ? String(newsItem.wechat_account).trim() : '';
+          const an = newsItem.account_name != null ? String(newsItem.account_name).trim() : '';
+          const isAdditionalAccount = (wid && additionalIdSet.has(wid)) || (an && additionalNameSet.has(an));
+          // 第三方：额外号且未挂企业 → 用库内 wewe 全文重写，禁止 URL 重爬
+          const isThirdParty =
+            isAdditionalAccount &&
+            !(newsItem.enterprise_full_name && String(newsItem.enterprise_full_name).trim());
+
+          const result = await newsAnalysis.ensureAbstractCompleteForEmail(newsItem, {
+            isThirdParty,
+            allowRefetch: !isThirdParty
+          });
 
           if (result.action === 'ok') {
             abstractOkCount++;
             await aiAnalysisCache.recordAnalysis(news.id);
-            logWithTimestamp(`[邮件发送] ✓ 新闻 ${news.id} 摘要完整，无需修复 (${result.reason})`);
+            logWithTimestamp(`[邮件发送] ✓ 新闻 ${news.id} 摘要完整，无需修复 (${result.reason})${isThirdParty ? ' [第三方]' : ''}`);
           } else if (result.action === 'fixed') {
             abstractFixedCount++;
             await aiAnalysisCache.recordAnalysis(news.id);
             if (result.abstract) {
               news.news_abstract = result.abstract;
             }
-            logWithTimestamp(`[邮件发送] ✓ 新闻 ${news.id} 摘要已修复 (${result.reason})`);
+            logWithTimestamp(`[邮件发送] ✓ 新闻 ${news.id} 摘要已修复 (${result.reason})${isThirdParty ? ' [第三方·库内全文]' : ''}`);
+          } else if (result.action === 'skipped') {
+            skippedCount++;
+            await aiAnalysisCache.recordAnalysis(news.id);
+            logWithTimestamp(`[邮件发送] ⏭️ 新闻 ${news.id} ${result.reason}`);
           } else {
             abstractFailedCount++;
             logWithTimestamp(`[邮件发送] ✗ 新闻 ${news.id} 摘要处理失败: ${result.reason}`);
@@ -3299,7 +3344,7 @@ async function executeEmailTask(recipientId) {
       }
       
       if (skippedCount > 0) {
-        logWithTimestamp(`[邮件发送] ⏭️ 跳过 ${skippedCount} 条（缓存或仅拼接入库）`);
+        logWithTimestamp(`[邮件发送] ⏭️ 跳过 ${skippedCount} 条（缓存/诉讼类/反爬终态）`);
       }
       
       logWithTimestamp(`[邮件发送] 摘要检查完成: 完整 ${abstractOkCount} 条, 已修复 ${abstractFixedCount} 条, 失败 ${abstractFailedCount} 条, 跳过 ${skippedCount} 条`);
@@ -3531,7 +3576,7 @@ async function executeEmailTask(recipientId) {
       const additionalAccounts = await db.query(
         `SELECT DISTINCT wechat_account_id 
          FROM additional_wechat_accounts 
-         WHERE status = 'active' 
+         WHERE send_email = 1 
          AND wechat_account_id IS NOT NULL 
          AND wechat_account_id != ''
          AND F_DeleteMark = 0`
@@ -3541,7 +3586,7 @@ async function executeEmailTask(recipientId) {
           additionalAccountIdsSet.add(acc.wechat_account_id);
         }
       });
-      logWithTimestamp(`[邮件发送] 预先获取额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
+      logWithTimestamp(`[邮件发送] 预先获取可发信额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
     } catch (err) {
       warnWithTimestamp(`[邮件发送] 获取额外公众号列表失败: ${err.message}`);
     }

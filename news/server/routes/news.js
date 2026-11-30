@@ -4401,7 +4401,7 @@ router.post('/recipients/:id/send-email', async (req, res) => {
       const additionalAccounts = await db.query(
         `SELECT DISTINCT wechat_account_id 
          FROM additional_wechat_accounts 
-         WHERE status = 'active' 
+         WHERE send_email = 1 
          AND wechat_account_id IS NOT NULL 
          AND wechat_account_id != ''
          AND F_DeleteMark = 0`
@@ -4411,7 +4411,7 @@ router.post('/recipients/:id/send-email', async (req, res) => {
           additionalAccountIdsSet.add(acc.wechat_account_id);
         }
       });
-      logWithTag('[手动发送邮件]', `预先获取额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
+      logWithTag('[手动发送邮件]', `预先获取可发信额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
     } catch (err) {
       warnWithTag('[手动发送邮件]', `获取额外公众号列表失败: ${err.message}`);
     }
@@ -4612,7 +4612,7 @@ router.post('/recipients/:id/send-email', async (req, res) => {
         const additionalAccounts = await db.query(
           `SELECT DISTINCT wechat_account_id 
            FROM additional_wechat_accounts 
-           WHERE status = 'active' 
+           WHERE send_email = 1 
            AND wechat_account_id IS NOT NULL 
            AND wechat_account_id != ''
            AND F_DeleteMark = 0`
@@ -4622,7 +4622,7 @@ router.post('/recipients/:id/send-email', async (req, res) => {
             additionalAccountIdsSet.add(acc.wechat_account_id);
           }
         });
-        logWithTag('[手动发送邮件]', `预先获取额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
+        logWithTag('[手动发送邮件]', `预先获取可发信额外公众号ID列表，共 ${additionalAccountIdsSet.size} 个`);
       } catch (err) {
         warnWithTag('[手动发送邮件]', `获取额外公众号列表失败: ${err.message}`);
       }
@@ -8045,6 +8045,8 @@ async function syncShanghaiInternationalGroupCourtAnnouncementData(configId = nu
           const summary = buildCourtAnnouncementSummary(item);
           const content = buildCourtAnnouncementContent(item);
           const APItype = '上海国际';
+          // 被投企业为主体「申请人」「上诉人」→ 关注；其余角色 → 负面
+          const newsSentiment = resolveJudicialRoleSentiment(item.subj_role);
 
           const { fund, sub_fund } = await getFundAndSubFundFromEnterprise(
             enterpriseFullName || item.subj_instn_nm,
@@ -8069,7 +8071,7 @@ async function syncShanghaiInternationalGroupCourtAnnouncementData(configId = nu
               summary,
               publicTime,
               content,
-              'negative',
+              newsSentiment,
               APItype,
               content,
               keywords,
@@ -8942,6 +8944,8 @@ async function syncShanghaiInternationalGroupDeliveryAnnouncementData(configId =
           const summary = buildDeliveryAnnouncementSummary(item);
           const content = buildDeliveryAnnouncementContent(item);
           const APItype = '上海国际';
+          // 被投企业为主体「申请人」「上诉人」→ 关注；其余角色 → 负面
+          const newsSentiment = resolveJudicialRoleSentiment(item.subj_role);
 
           const { fund, sub_fund } = await getFundAndSubFundFromEnterprise(
             enterpriseFullName || item.subj_instn_nm,
@@ -8966,7 +8970,7 @@ async function syncShanghaiInternationalGroupDeliveryAnnouncementData(configId =
               summary,
               publicTime,
               content,
-              'negative',
+              newsSentiment,
               APItype,
               content,
               keywords,
