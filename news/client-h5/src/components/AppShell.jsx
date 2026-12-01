@@ -1,17 +1,14 @@
 import { TabBar } from 'antd-mobile'
-import { AppOutline, FileOutline, UserOutline } from 'antd-mobile-icons'
+import { AppOutline, UserOutline } from 'antd-mobile-icons'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { getUser, hasNewsPermission } from '../utils/auth'
 
 export default function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  // 只有首页、舆情、我的会高亮。其它页面不高亮「首页」，再点底栏「首页」会回到 /
-  const canNews = hasNewsPermission(getUser())
+  // 底栏仅首页 / 我的；其它业务页不从底栏进入，点「首页」回到 /
   const tabs = [
     { key: '/', title: '首页', icon: <AppOutline /> },
-    ...(canNews ? [{ key: '/news', title: '舆情', icon: <FileOutline /> }] : []),
     { key: '/me', title: '我的', icon: <UserOutline /> }
   ]
   const active =
@@ -19,9 +16,7 @@ export default function AppShell() {
       ? '/'
       : location.pathname.startsWith('/me')
         ? '/me'
-        : location.pathname.startsWith('/news')
-          ? '/news'
-          : null
+        : null
 
   return (
     <div className="h5-page">

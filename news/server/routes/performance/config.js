@@ -203,6 +203,7 @@ router.get('/indicators', async (req, res) => {
         paidInAmountDesc: config.paid_in_amount_desc,
         disAmountDesc: config.dis_amount_desc,
         spvNumDesc: config.spv_num_desc,
+        spvNumFDesc: config.spv_num_f_desc,
         lpSubDesc: config.lp_sub_desc,
         paidinDesc: config.paidin_desc,
         distributionDesc: config.distribution_desc,
@@ -258,7 +259,7 @@ router.put('/indicators', async (req, res) => {
     const userId = req.currentUserId;
     const {
       systemName, manualUrl, redirectUrl,
-      fofNumDesc, directNumDesc, subAmountDesc, paidInAmountDesc, disAmountDesc, spvNumDesc,
+      fofNumDesc, directNumDesc, subAmountDesc, paidInAmountDesc, disAmountDesc, spvNumDesc, spvNumFDesc,
       lpSubDesc, paidinDesc, distributionDesc, tvpiDesc, dpiDesc, rvpiDesc, nirrDesc,
       subAmountInvDesc, invAmountDesc, exitAmountDesc, girrDesc, mocDesc,
       fundInvExitDesc, fundSubExitDesc, fundPaidinReceiveDesc,
@@ -285,7 +286,7 @@ router.put('/indicators', async (req, res) => {
       await conn.execute(
         `UPDATE b_indicator_describe SET
           system_name = ?, manual_url = ?, redirect_url = ?,
-          fof_num_desc = ?, direct_num_desc = ?, sub_amount_desc = ?, paid_in_amount_desc = ?, dis_amount_desc = ?, spv_num_desc = ?,
+          fof_num_desc = ?, direct_num_desc = ?, sub_amount_desc = ?, paid_in_amount_desc = ?, dis_amount_desc = ?, spv_num_desc = ?, spv_num_f_desc = ?,
           lp_sub_desc = ?, paidin_desc = ?, distribution_desc = ?, tvpi_desc = ?, dpi_desc = ?, rvpi_desc = ?, nirr_desc = ?,
           sub_amount_inv_desc = ?, inv_amount_desc = ?, exit_amount_desc = ?, girr_desc = ?, moc_desc = ?,
           fund_inv_exit_desc = ?, fund_sub_exit_desc = ?, fund_paidin_receive_desc = ?,
@@ -301,7 +302,7 @@ router.put('/indicators', async (req, res) => {
          WHERE F_Id = ?`,
         [
           systemName, manualUrl, redirectUrl,
-          fofNumDesc, directNumDesc, subAmountDesc, paidInAmountDesc, disAmountDesc, spvNumDesc,
+          fofNumDesc, directNumDesc, subAmountDesc, paidInAmountDesc, disAmountDesc, spvNumDesc, spvNumFDesc,
           lpSubDesc, paidinDesc, distributionDesc, tvpiDesc, dpiDesc, rvpiDesc, nirrDesc,
           subAmountInvDesc, invAmountDesc, exitAmountDesc, girrDesc, mocDesc,
           fundInvExitDesc, fundSubExitDesc, fundPaidinReceiveDesc,
@@ -322,7 +323,7 @@ router.put('/indicators', async (req, res) => {
       await conn.execute(
         `INSERT INTO b_indicator_describe
          (F_Id, system_name, manual_url, redirect_url,
-          fof_num_desc, direct_num_desc, sub_amount_desc, paid_in_amount_desc, dis_amount_desc, spv_num_desc,
+          fof_num_desc, direct_num_desc, sub_amount_desc, paid_in_amount_desc, dis_amount_desc, spv_num_desc, spv_num_f_desc,
           lp_sub_desc, paidin_desc, distribution_desc, tvpi_desc, dpi_desc, rvpi_desc, nirr_desc,
           sub_amount_inv_desc, inv_amount_desc, exit_amount_desc, girr_desc, moc_desc,
           fund_inv_exit_desc, fund_sub_exit_desc, fund_paidin_receive_desc,
@@ -335,10 +336,10 @@ router.put('/indicators', async (req, res) => {
           project_num_a_desc, total_amount_a_desc, ipo_num_a_desc, sh_num_a_desc,
           project_num_desc, total_amount_desc, ipo_num_desc, sh_num_desc,
           F_CreatorUserId, F_CreatorTime, F_LastModifyUserId, F_LastModifyTime, F_DeleteMark)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, NOW(), 0)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, NOW(), 0)`,
         [
           id, systemName, manualUrl, redirectUrl,
-          fofNumDesc, directNumDesc, subAmountDesc, paidInAmountDesc, disAmountDesc, spvNumDesc,
+          fofNumDesc, directNumDesc, subAmountDesc, paidInAmountDesc, disAmountDesc, spvNumDesc, spvNumFDesc,
           lpSubDesc, paidinDesc, distributionDesc, tvpiDesc, dpiDesc, rvpiDesc, nirrDesc,
           subAmountInvDesc, invAmountDesc, exitAmountDesc, girrDesc, mocDesc,
           fundInvExitDesc, fundSubExitDesc, fundPaidinReceiveDesc,

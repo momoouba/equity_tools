@@ -17,6 +17,7 @@ const { normalizeSourceType, buildTaskKey } = require('./listingSourceType');
 const { executeWithRetry } = require('./listingRetry');
 const { createExecutionLog, finishExecutionLog, appendExecutionLogProgress } = require('./listingSyncExecutionLog');
 const { cleanupIpoProgress, cleanupIpoNewShare, cleanupOrphanedProgressLinks } = require('./cleanupTraditionalDuplicates');
+const { clampSyncWindow, parseCrawlExchanges } = require('./listingCrawlScope');
 
 const scheduledTasks = new Map();
 const sqlSyncScheduledTasks = new Map();
@@ -301,18 +302,28 @@ async function executeListingSyncTask(configId) {
     console.warn(`[上市进展定时] 配置「${cfg.name || configId}」日期区间无效，跳过`);
     return { ok: true, skipped: true };
   }
-  startDate = maxYmd(startDate, minSyncDate);
-  if (startDate > endDate) {
-    console.log(`[上市进展定时] 配置「${cfg.name || configId}」区间早于最早同步日期(${minSyncDate})，跳过`);
+  const maxSyncDate = sourceType === 'new_share' ? null : normalizeYmd(cfg.max_sync_date);
+  const clamped = clampSyncWindow({
+    startDate,
+    endDate,
+    minSyncDate,
+    maxSyncDate,
+  });
+  if (clamped.error) {
+    console.log(`[上市进展定时] 配置「${cfg.name || configId}」${clamped.error}，跳过`);
     return { ok: true, skipped: true };
   }
+  startDate = clamped.start;
+  endDate = clamped.end;
+  const crawlExchanges =
+    sourceType === 'exchange_crawler' ? parseCrawlExchanges(cfg.crawl_exchanges) : null;
 
   console.log(
     sourceType === 'new_share'
       ? `[上市进展定时] 配置「${cfg.name || configId}」打新日历：A股申购日/港股上市日 > ${newShareIssueAfterExclusive}（昨日本地日，不含）且 ≤ ${endDate}；A股补抓 UP_DATE >= ${newShareUpdateAfterExclusive}（北京时间；入库按 stock_code+exchange 插入或更新）interface=${cfg.interface_type || '-'}`
       : sourceType === 'overseas_filing'
         ? `[上市进展定时] 配置「${cfg.name || configId}」境外备案区间 ${startDate} ~ ${endDate}（策略=全量快照比对：Excel 为截至发布日的累计表，接收日期早于发布日的行靠入库去重幂等跳过，minSyncDate=${minSyncDate}，北京时间闭区间）interface=${cfg.interface_type || '-'}`
-      : `[上市进展定时] 配置「${cfg.name || configId}」同步区间 ${startDate} ~ ${endDate}（minSyncDate=${minSyncDate}，北京时间闭区间；入库按 exchange+公司+更新时间去重，重复则跳过）interface=${cfg.interface_type || '-'}`
+      : `[上市进展定时] 配置「${cfg.name || configId}」同步区间 ${startDate} ~ ${endDate}（minSyncDate=${minSyncDate}${maxSyncDate ? ` maxSyncDate=${maxSyncDate}` : ''}，北京时间闭区间；入库按 exchange+公司+更新时间去重，重复则跳过）${crawlExchanges ? ` exchanges=${crawlExchanges.join(',')}` : ''} interface=${cfg.interface_type || '-'}`
   );
   const taskKey = buildTaskKey(cfg, startDate, endDate);
   // #13: 使用 DB 持久化锁替代内存 Set，避免 PM2 重启后丢失互斥状态
@@ -390,6 +401,7 @@ async function executeListingSyncTask(configId) {
           endDate,
           logTag: `[上市进展定时][${cfg.name || configId}][交易所爬虫]`,
           config: cfg,
+          exchanges: crawlExchanges,
           progressReporter: async (msg) => {
             await appendExecutionLogProgress(logId, msg);
           },

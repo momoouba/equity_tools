@@ -1004,6 +1004,80 @@ router.post('/', async (req, res) => {
 });
 
 /**
+ * 查询版本创建进度（创建中也可查；失败软删后仍可读日志）
+ * GET /api/performance/versions/:version/progress
+ */
+router.get('/:version/progress', async (req, res) => {
+  try {
+    const { version } = req.params;
+    if (!version) {
+      return res.status(400).json({ success: false, message: '版本号不能为空' });
+    }
+
+    const rows = await db.query(
+      `SELECT version, status, status_message, failed_layer, F_DeleteMark, b_date
+       FROM b_version
+       WHERE version = ?
+       ORDER BY F_DeleteMark ASC, F_CreatorTime DESC
+       LIMIT 1`,
+      [version]
+    );
+    const row = rows[0] || null;
+    const logs = await listVersionRunLogs(version);
+
+    const sqlCountRows = await db.query(
+      `SELECT COUNT(*) AS cnt FROM b_sql WHERE F_DeleteMark = 0`
+    );
+    const expectedSteps = Math.max(1, Number(sqlCountRows[0]?.cnt) || 1);
+    const doneSteps = logs.filter((l) => l.event === 'success' || l.event === 'skip').length;
+    const failSteps = logs.filter((l) => l.event === 'fail').length;
+    const status = row?.status || (failSteps ? 'failed' : (logs.length ? 'running' : 'pending'));
+    const deleted = row ? Number(row.F_DeleteMark) === 1 : false;
+
+    let percent = 0;
+    let phaseLabel = '等待开始';
+    if (status === 'ready' && !deleted) {
+      percent = 100;
+      phaseLabel = '已完成';
+    } else if (status === 'failed' || (deleted && failSteps > 0)) {
+      percent = Math.min(99, Math.round((doneSteps / expectedSteps) * 100));
+      phaseLabel = '失败';
+    } else if (status === 'washing') {
+      percent = Math.min(25, Math.max(3, Math.round((doneSteps / expectedSteps) * 30)));
+      phaseLabel = '洗数中';
+    } else if (status === 'extracting') {
+      percent = Math.min(45, Math.max(8, Math.round((doneSteps / expectedSteps) * 45)));
+      phaseLabel = '抽取中';
+    } else if (status === 'generating') {
+      percent = Math.min(95, Math.max(50, Math.round(50 + (doneSteps / expectedSteps) * 45)));
+      phaseLabel = '生成看板数据';
+    } else if (logs.length > 0) {
+      percent = Math.min(95, Math.max(5, Math.round((doneSteps / expectedSteps) * 100)));
+      phaseLabel = '处理中';
+    }
+
+    res.json({
+      success: true,
+      data: {
+        version,
+        status,
+        statusMessage: row?.status_message || null,
+        failedLayer: row?.failed_layer || null,
+        deleted,
+        percent,
+        phaseLabel,
+        doneSteps,
+        expectedSteps,
+        logs
+      }
+    });
+  } catch (error) {
+    console.error('获取版本创建进度失败:', error);
+    res.status(500).json({ success: false, message: '获取版本创建进度失败' });
+  }
+});
+
+/**
  * 查询版本创建执行日志（失败回滚后仍可查）
  * GET /api/performance/versions/:version/logs
  */

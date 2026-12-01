@@ -88,16 +88,17 @@ function ManagerCard({ data, config }) {
   const items = [
     { label: '母基金数量', value: formatNumber(data?.fofNum), sub: (data?.fofSinceYear != null && data?.fofSinceYear !== '') ? `自${data.fofSinceYear}年起` : (config?.fofNumDesc || ''), descKey: 'fofNumDesc' },
     { label: '直投基金数量', value: formatNumber(data?.directNum), sub: (data?.directSinceYear != null && data?.directSinceYear !== '') ? `自${data.directSinceYear}年起` : (config?.directNumDesc || ''), descKey: 'directNumDesc' },
-    { label: 'SPV数量（备案）', value: formatNumber(data?.spvNum), sub: config?.spvNumDesc || '', descKey: 'spvNumDesc' },
-    { label: '认缴管理规模', value: formatAmount(data?.subAmount), change: data?.subAdd, subLabel: '较上月增加', valueRed: true, descKey: 'subAmountDesc' },
-    { label: '实缴管理规模', value: formatAmount(data?.paidInAmount), change: data?.paidInAdd, subLabel: '较上月增加', valueRed: true, descKey: 'paidInAmountDesc' },
-    { label: '累计分配总额', value: formatAmount(data?.disAmount), change: data?.disAdd, subLabel: '较上月增加', valueRed: true, descKey: 'disAmountDesc' },
+    { label: '备案SPV数量', value: formatNumber(data?.spvNum), sub: config?.spvNumDesc || '', descKey: 'spvNumDesc' },
+    { label: '非备案SPV数量', value: formatNumber(data?.spvNumF), sub: config?.spvNumFDesc || '', descKey: 'spvNumFDesc' },
+    { label: '认缴管理规模', value: formatAmount(data?.subAmount), change: data?.subAdd, subLabel: '较上年度增加', valueRed: true, descKey: 'subAmountDesc' },
+    { label: '实缴管理规模', value: formatAmount(data?.paidInAmount), change: data?.paidInAdd, subLabel: '较上年度增加', valueRed: true, descKey: 'paidInAmountDesc' },
+    { label: '累计分配总额', value: formatAmount(data?.disAmount), change: data?.disAdd, subLabel: '较上年度增加', valueRed: true, descKey: 'disAmountDesc' },
   ]
 
   return (
     <div className="perf-section">
       <div className="perf-section-title">管理人指标</div>
-      <div className="perf-indicator-grid perf-indicator-grid-6">
+      <div className="perf-indicator-grid perf-indicator-grid-7">
         {items.map((item, idx) => (
           <div key={idx} className="perf-indicator-item">
             <div className="perf-indicator-label">
@@ -112,7 +113,7 @@ function ManagerCard({ data, config }) {
             </div>
             {(item.subLabel || item.sub) && (
               <div className="perf-indicator-sub">
-                {item.subLabel ? `较上月增加: ${item.change != null && item.change !== 0 ? formatAmount(item.change) : '-'}` : item.sub}
+                {item.subLabel ? `${item.subLabel}: ${item.change != null && item.change !== 0 ? formatAmount(item.change) : '-'}` : item.sub}
               </div>
             )}
           </div>
@@ -122,9 +123,12 @@ function ManagerCard({ data, config }) {
   )
 }
 
-// 投资组合板块
+// 投资组合板块（布局与主看板一致：分基金表 → 直投项目 → 子基金组合）
 function PortfolioSection({ funds, portfolioFunds, overall, config }) {
   const fundMap = (portfolioFunds || []).reduce((acc, r) => { acc[r.fund] = r; return acc }, {})
+  const portfolioFundNames = (portfolioFunds && portfolioFunds.length > 0)
+    ? portfolioFunds.map((r) => r.fund)
+    : (funds || [])
 
   const subFundRows = [
     { label: '投/退数量', keyInvest: 'fund_inv', keyExit: 'fund_exit', fmt: formatNumber, descKey: 'fundInvExitDesc' },
@@ -139,19 +143,18 @@ function PortfolioSection({ funds, portfolioFunds, overall, config }) {
   return (
     <div className="perf-section">
       <div className="perf-section-title">投资组合</div>
-      {/* 各基金：左侧子基金/直投项目标签区隔，每基金投/退两列 */}
-      {funds && funds.length > 0 && (
+      {portfolioFundNames.length > 0 && (
         <div className="perf-fund-table-wrap perf-portfolio-wrap" style={{ marginBottom: 24 }}>
           <table className="perf-fund-table perf-portfolio-table">
             <thead>
               <tr>
                 <th className="perf-portfolio-label-col perf-sticky-col" rowSpan={2}>指标</th>
-                {funds.map(fund => (
+                {portfolioFundNames.map(fund => (
                   <th key={fund} colSpan={2} className="perf-portfolio-fund-th">{fund}</th>
                 ))}
               </tr>
               <tr>
-                {funds.flatMap(fund => [
+                {portfolioFundNames.flatMap(fund => [
                   <th key={`${fund}-投`} className="perf-portfolio-invest-th">投</th>,
                   <th key={`${fund}-退`} className="perf-portfolio-exit-th">退</th>,
                 ])}
@@ -160,14 +163,14 @@ function PortfolioSection({ funds, portfolioFunds, overall, config }) {
             <tbody>
               <tr className="perf-portfolio-group-row">
                 <td className="perf-portfolio-group-label perf-sticky-col">子基金</td>
-                {funds.map((f, i) => <td key={`empty-sf-${i}`} className="perf-portfolio-empty" colSpan={2} />)}
+                {portfolioFundNames.map((f, i) => <td key={`empty-sf-${i}`} className="perf-portfolio-empty" colSpan={2} />)}
               </tr>
               {subFundRows.map((s, ri) => (
                 <tr key={`sf-${ri}`}>
                   <td className="perf-portfolio-metric-label perf-sticky-col">
                     <IndicatorLabel label={s.label} desc={config?.[s.descKey]} />
                   </td>
-                  {funds.flatMap(fund => {
+                  {portfolioFundNames.flatMap(fund => {
                     const row = fundMap[fund]
                     return [
                       <td key={`${fund}-投`} className="perf-invest-cell">{row ? s.fmt(row[s.keyInvest]) : '-'}</td>,
@@ -178,14 +181,14 @@ function PortfolioSection({ funds, portfolioFunds, overall, config }) {
               ))}
               <tr className="perf-portfolio-group-row">
                 <td className="perf-portfolio-group-label perf-sticky-col">直投项目</td>
-                {funds.flatMap((f, i) => [<td key={`e2-${f}-${i}`} className="perf-portfolio-empty" colSpan={2} />])}
+                {portfolioFundNames.flatMap((f, i) => [<td key={`e2-${f}-${i}`} className="perf-portfolio-empty" colSpan={2} />])}
               </tr>
               {directRows.map((s, ri) => (
                 <tr key={`dp-${ri}`}>
                   <td className="perf-portfolio-metric-label perf-sticky-col">
                     <IndicatorLabel label={s.label} desc={config?.[s.descKey]} />
                   </td>
-                  {funds.flatMap(fund => {
+                  {portfolioFundNames.flatMap(fund => {
                     const row = fundMap[fund]
                     return [
                       <td key={`${fund}-投`} className="perf-invest-cell">{row ? s.fmt(row[s.keyInvest]) : '-'}</td>,
@@ -198,132 +201,170 @@ function PortfolioSection({ funds, portfolioFunds, overall, config }) {
           </table>
         </div>
       )}
-      {/* 整体组合：左侧色块 + 子基金/直投项目标签区隔指标块 */}
+
       {overall && (
-        <div className="perf-portfolio-overall-block">
-          <div className="perf-portfolio-overall-bar">
-            <div className="perf-portfolio-overall-bar-text">
-              {'整体组合'.split('').map((char, i) => <span key={i}>{char}</span>)}
+        <div className="perf-portfolio-overall-section">
+          <div className="perf-section-title">直投项目</div>
+          <div className="perf-direct-board">
+            <div className="perf-direct-scopes">
+              <div className="perf-scope-card">
+                <div className="perf-scope-card-title">整体项目</div>
+                {[
+                  { label: '项目数量', value: formatNumber(overall.project_inv), change: overall.project_inv_change, isCount: true, descKey: 'projectInvAccDesc' },
+                  { label: '退出数量', value: formatNumber(overall.project_exit), change: overall.project_exit_change, isCount: true, descKey: 'projectExitAccDesc' },
+                  { label: '在持数量', value: formatNumber(overall.project_h), change: overall.project_h_change, isCount: true },
+                  { label: 'SPV累计投资金额', value: formatAmount(overall.spv_paidin), change: overall.spv_paidin_change, descKey: 'spvPaidinAccDesc' },
+                ].map((item) => (
+                  <div key={item.label} className="perf-scope-metric">
+                    <div className="perf-scope-metric-label">
+                      <IndicatorLabel label={item.label} desc={config?.[item.descKey]} />
+                    </div>
+                    <div className="perf-scope-metric-value">{item.value}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(item.change, item.isCount)}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="perf-scope-card">
+                <div className="perf-scope-card-title">全口径 (含SPV)</div>
+                <div className="perf-scope-metric">
+                  <div className="perf-scope-metric-label"><IndicatorLabel label="投资金额" desc={config?.projectPaidinAccDesc} /></div>
+                  <div className="perf-scope-metric-value">{formatAmount(overall.project_paidin)}</div>
+                  <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_paidin_change)}</div>
+                </div>
+                <div className="perf-scope-metric">
+                  <div className="perf-scope-metric-label">MOC</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.q_moc)}</div>
+                </div>
+                <div className="perf-scope-metric">
+                  <div className="perf-scope-metric-label">DPI</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.q_dpi)}</div>
+                </div>
+                <div className="perf-scope-metric-row">
+                  <div className="perf-scope-metric">
+                    <div className="perf-scope-metric-label">总价值</div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.q_total_value)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.q_total_value_change)}</div>
+                  </div>
+                  <div className="perf-scope-metric">
+                    <div className="perf-scope-metric-label"><IndicatorLabel label="回款金额" desc={config?.projectReceiveAccDesc} /></div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.project_receive)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_receive_change)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="perf-scope-card">
+                <div className="perf-scope-card-title">穿透口径</div>
+                <div className="perf-scope-metric">
+                  <div className="perf-scope-metric-label">投资金额</div>
+                  <div className="perf-scope-metric-value">{formatAmount(overall.project_paidin_ct)}</div>
+                  <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_paidin_change_ct)}</div>
+                </div>
+                <div className="perf-scope-metric">
+                  <div className="perf-scope-metric-label">MOC</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.c_moc)}</div>
+                </div>
+                <div className="perf-scope-metric">
+                  <div className="perf-scope-metric-label">DPI</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.c_dpi)}</div>
+                </div>
+                <div className="perf-scope-metric-row">
+                  <div className="perf-scope-metric">
+                    <div className="perf-scope-metric-label">总价值</div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.c_total_value)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.c_total_value_change)}</div>
+                  </div>
+                  <div className="perf-scope-metric">
+                    <div className="perf-scope-metric-label">回款金额</div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.project_receive_ct)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_receive_change_ct)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="perf-status-bars">
+              {[
+                { key: 'ipo', label: '已上市', nested: false, num: overall.ipo_num, costA: overall.ipo_cost_a, valueA: overall.ipo_valuation_a, mocA: overall.ipo_moc_a, cost: overall.ipo_cost, value: overall.ipo_valuation, moc: overall.ipo_moc },
+                { key: 'ipo_h', label: '其中：在持上市', nested: true, num: overall.ipo_num_h, costA: overall.ipo_cost_h_a, valueA: overall.ipo_value_h_a, mocA: overall.ipo_moc_h_a, cost: overall.ipo_cost_h, value: overall.ipo_value_h, moc: overall.ipo_moc_h },
+                { key: 'sl', label: '已受理', nested: false, num: overall.sl_num, costA: overall.sl_cost_a, valueA: overall.sl_valuation_a, mocA: overall.sl_moc_a, cost: overall.sl_cost, value: overall.sl_valuation, moc: overall.sl_moc },
+                { key: 'fd', label: '已辅导', nested: false, num: overall.fd_num, costA: overall.fd_cost_a, valueA: overall.fd_valuation_a, mocA: overall.fd_moc_a, cost: overall.fd_cost, value: overall.fd_valuation, moc: overall.fd_moc },
+                { key: 'o', label: '其他', nested: false, num: overall.o_num, costA: overall.o_cost_a, valueA: overall.o_valuation_a, mocA: overall.o_moc_a, cost: overall.o_cost, value: overall.o_valuation, moc: overall.o_moc },
+              ].map((row) => (
+                <div key={row.key} className={`perf-status-bar${row.nested ? ' nested' : ''}`}>
+                  <div className="perf-status-bar-name">{row.label}</div>
+                  <div className="perf-status-bar-metrics">
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">数量</span>
+                      <span className="perf-status-num">{formatNumber(row.num)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">成本</span>
+                      <span className="perf-status-num">{formatAmount(row.costA)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">总价值</span>
+                      <span className="perf-status-num">{formatAmount(row.valueA)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">MOC</span>
+                      <span className="perf-status-num">{formatRatio(row.mocA)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">成本(穿透)</span>
+                      <span className="perf-status-num">{formatAmount(row.cost)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">总价值(穿透)</span>
+                      <span className="perf-status-num">{formatAmount(row.value)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">MOC(穿透)</span>
+                      <span className="perf-status-num">{formatRatio(row.moc)}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-          <div className="perf-portfolio-overall-content">
-            <div className="perf-portfolio-block">
-              <div className="perf-portfolio-block-title">子基金</div>
-              <div className="perf-portfolio-block-cards">
-              <div className="perf-indicator-grid perf-indicator-grid-6">
-                {[
-                  { label: '累计投资数量', value: formatNumber(overall.fund_inv), change: overall.fund_inv_change, descKey: 'fundInvAccDesc' },
-                  { label: '累计认缴金额', value: formatAmount(overall.fund_sub), change: overall.fund_sub_change, descKey: 'fundSubAccDesc' },
-                  { label: '累计实缴金额', value: formatAmount(overall.fund_paidin), change: overall.fund_paidin_change, descKey: 'fundPaidinAccDesc' },
-                  { label: '累计退出数量', value: formatNumber(overall.fund_exit), change: overall.fund_exit_change, isExit: true, descKey: 'fundExitAccDesc' },
-                  { label: '累计退出金额', value: formatAmount(overall.fund_exit_amount), change: overall.fund_exit_amount_change, isExit: true, descKey: 'fundExitAmountAccDesc' },
-                  { label: '累计回款金额', value: formatAmount(overall.fund_receive), change: overall.fund_receive_change, isExit: true, descKey: 'fundReceiveAccDesc' },
-                ].map((item, idx) => (
-                  <div key={idx} className="perf-indicator-item">
-                    <div className="perf-indicator-label">
-                      <IndicatorLabel label={item.label} desc={config?.[item.descKey]} />
-                    </div>
-                    <div className={`perf-indicator-value ${item.isExit ? 'perf-exit-value' : ''}`}>{item.value}</div>
-                    <div className="perf-indicator-sub">较上月末{item.change != null && toNum(item.change) !== 0 ? (toNum(item.change) > 0 ? '+' : '') + formatAmount(item.change) : '-'}</div>
-                  </div>
-                ))}
-              </div>
-              <div className="perf-indicator-grid perf-indicator-grid-6" style={{ marginTop: 12 }}>
-                {[
-                  { label: '累计投资数量（外部）', value: formatNumber(overall.fund_inv_w), change: overall.fund_inv_change_w, descKey: 'fundInvAccDesc' },
-                  { label: '累计认缴金额（外部）', value: formatAmount(overall.fund_sub_w), change: overall.fund_sub_change_w, descKey: 'fundSubAccDesc' },
-                  { label: '累计实缴金额（外部）', value: formatAmount(overall.fund_paidin_w), change: overall.fund_paidin_change_w, descKey: 'fundPaidinAccDesc' },
-                  { label: '累计退出数量（外部）', value: formatNumber(overall.fund_exit_w), change: overall.fund_exit_change_w, isExit: true, descKey: 'fundExitAccDesc' },
-                  { label: '累计退出金额（外部）', value: formatAmount(overall.fund_exit_amount_w), change: overall.fund_exit_amount_change_w, isExit: true, descKey: 'fundExitAmountAccDesc' },
-                  { label: '累计回款金额（外部）', value: formatAmount(overall.fund_receive_w), change: overall.fund_receive_change_w, isExit: true, descKey: 'fundReceiveAccDesc' },
-                ].map((item, idx) => (
-                  <div key={`sf-${idx}`} className="perf-indicator-item">
-                    <div className="perf-indicator-label">
-                      <IndicatorLabel label={item.label} desc={config?.[item.descKey]} />
-                    </div>
-                    <div className={`perf-indicator-value ${item.isExit ? 'perf-exit-value' : ''}`}>{item.value}</div>
-                    <div className="perf-indicator-sub">较上月末{item.change != null && toNum(item.change) !== 0 ? (toNum(item.change) > 0 ? '+' : '') + formatAmount(item.change) : '-'}</div>
-                  </div>
-                ))}
-              </div>
-              </div>
-            </div>
-            <div className="perf-portfolio-block">
-              <div className="perf-portfolio-block-title">直投项目</div>
-              <div className="perf-direct-layout">
-                <div className="perf-direct-left">
-                  <div className="perf-indicator-grid perf-direct-grid">
-                    {[
-                      { label: '累计投资数量', value: formatNumber(overall.project_inv), change: overall.project_inv_change, descKey: 'projectInvAccDesc', isCount: true },
-                      { label: '累计投资金额', value: formatAmount(overall.project_paidin), change: overall.project_paidin_change, descKey: 'projectPaidinAccDesc' },
-                      { label: 'SPV累计投资金额', value: formatAmount(overall.spv_paidin), change: overall.spv_paidin_change, descKey: 'spvPaidinAccDesc' },
-                      { label: '累计退出数量', value: formatNumber(overall.project_exit), change: overall.project_exit_change, descKey: 'projectExitAccDesc', isCount: true },
-                      { label: '累计回款金额', value: formatAmount(overall.project_receive), change: overall.project_receive_change, descKey: 'projectReceiveAccDesc' },
-                      { label: 'SPV累计回款金额', value: formatAmount(overall.spv_receive), change: overall.spv_receive_change, descKey: 'spvReceiveAccDesc' },
-                      { label: '在持投资数量', value: formatNumber(overall.project_h), change: overall.project_h_change, isCount: true },
-                      { label: '在持剩余成本', value: formatAmount(overall.rest_cost_h), change: overall.rest_cost_h_change },
-                      { label: '在持剩余价值', value: formatAmount(overall.unrealized_h), change: overall.unrealized_h_change },
-                    ].map((item, idx) => (
-                      <div key={idx} className="perf-indicator-item">
-                        <div className="perf-indicator-label">
-                          <IndicatorLabel label={item.label} desc={config?.[item.descKey]} />
-                        </div>
-                        <div className="perf-indicator-value">{item.value}</div>
-                        <div className="perf-indicator-sub">较上月末{formatSignedChange(item.change, item.isCount)}</div>
-                      </div>
-                    ))}
-                  </div>
+
+          <div className="perf-section-title" style={{ marginTop: 20 }}>子基金组合</div>
+          <div className="perf-indicator-grid perf-indicator-grid-6">
+            {[
+              { label: '累计投资数量', value: formatNumber(overall.fund_inv), change: overall.fund_inv_change, descKey: 'fundInvAccDesc' },
+              { label: '累计认缴金额', value: formatAmount(overall.fund_sub), change: overall.fund_sub_change, descKey: 'fundSubAccDesc' },
+              { label: '累计实缴金额', value: formatAmount(overall.fund_paidin), change: overall.fund_paidin_change, descKey: 'fundPaidinAccDesc' },
+              { label: '累计退出数量', value: formatNumber(overall.fund_exit), change: overall.fund_exit_change, isExit: true, descKey: 'fundExitAccDesc' },
+              { label: '累计退出金额', value: formatAmount(overall.fund_exit_amount), change: overall.fund_exit_amount_change, isExit: true, descKey: 'fundExitAmountAccDesc' },
+              { label: '累计回款金额', value: formatAmount(overall.fund_receive), change: overall.fund_receive_change, isExit: true, descKey: 'fundReceiveAccDesc' },
+            ].map((item, idx) => (
+              <div key={idx} className="perf-indicator-item">
+                <div className="perf-indicator-label">
+                  <IndicatorLabel label={item.label} desc={config?.[item.descKey]} />
                 </div>
-                <div className="perf-ipo-cards perf-direct-right">
-                  {[
-                    {
-                      label: '已上市企业',
-                      metrics: [
-                        { label: '数量', value: formatNumber(overall.ipo_num) },
-                        { label: '成本', value: formatAmount(overall.ipo_cost) },
-                        { label: '总价值', value: formatAmount(overall.ipo_valuation) },
-                      ],
-                    },
-                    {
-                      label: '在持上市企业',
-                      metrics: [
-                        { label: '数量', value: formatNumber(overall.ipo_num_h) },
-                        { label: '剩余成本', value: formatAmount(overall.ipo_cost_h) },
-                        { label: '剩余价值', value: formatAmount(overall.ipo_value_h) },
-                      ],
-                    },
-                    {
-                      label: '已受理企业',
-                      metrics: [
-                        { label: '数量', value: formatNumber(overall.sl_num) },
-                        { label: '成本', value: formatAmount(overall.sl_cost) },
-                        { label: '总价值', value: formatAmount(overall.sl_valuation) },
-                      ],
-                    },
-                    {
-                      label: '已辅导企业',
-                      metrics: [
-                        { label: '数量', value: formatNumber(overall.fd_num) },
-                        { label: '成本', value: formatAmount(overall.fd_cost) },
-                        { label: '总价值', value: formatAmount(overall.fd_valuation) },
-                      ],
-                    },
-                  ].map((item, idx) => (
-                    <div key={idx} className="perf-ipo-card">
-                      <div className="perf-ipo-card-title">{item.label}</div>
-                      <div className="perf-ipo-card-metrics">
-                        {item.metrics.map((metric) => (
-                          <div key={metric.label} className="perf-ipo-card-metric">
-                            <span className="perf-ipo-card-num">{metric.value}</span>
-                            <span className="perf-ipo-card-sub">{metric.label}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <div className={`perf-indicator-value ${item.isExit ? 'perf-exit-value' : ''}`}>{item.value}</div>
+                <div className="perf-indicator-sub">较上月末{item.change != null && toNum(item.change) !== 0 ? (toNum(item.change) > 0 ? '+' : '') + formatAmount(item.change) : '-'}</div>
               </div>
-            </div>
+            ))}
+          </div>
+          <div className="perf-indicator-grid perf-indicator-grid-6" style={{ marginTop: 12 }}>
+            {[
+              { label: '累计投资数量（外部）', value: formatNumber(overall.fund_inv_w), change: overall.fund_inv_change_w, descKey: 'fundInvAccDesc' },
+              { label: '累计认缴金额（外部）', value: formatAmount(overall.fund_sub_w), change: overall.fund_sub_change_w, descKey: 'fundSubAccDesc' },
+              { label: '累计实缴金额（外部）', value: formatAmount(overall.fund_paidin_w), change: overall.fund_paidin_change_w, descKey: 'fundPaidinAccDesc' },
+              { label: '累计退出数量（外部）', value: formatNumber(overall.fund_exit_w), change: overall.fund_exit_change_w, isExit: true, descKey: 'fundExitAccDesc' },
+              { label: '累计退出金额（外部）', value: formatAmount(overall.fund_exit_amount_w), change: overall.fund_exit_amount_change_w, isExit: true, descKey: 'fundExitAmountAccDesc' },
+              { label: '累计回款金额（外部）', value: formatAmount(overall.fund_receive_w), change: overall.fund_receive_change_w, isExit: true, descKey: 'fundReceiveAccDesc' },
+            ].map((item, idx) => (
+              <div key={`sf-${idx}`} className="perf-indicator-item">
+                <div className="perf-indicator-label">
+                  <IndicatorLabel label={item.label} desc={config?.[item.descKey]} />
+                </div>
+                <div className={`perf-indicator-value ${item.isExit ? 'perf-exit-value' : ''}`}>{item.value}</div>
+                <div className="perf-indicator-sub">较上月末{item.change != null && toNum(item.change) !== 0 ? (toNum(item.change) > 0 ? '+' : '') + formatAmount(item.change) : '-'}</div>
+              </div>
+            ))}
           </div>
         </div>
       )}

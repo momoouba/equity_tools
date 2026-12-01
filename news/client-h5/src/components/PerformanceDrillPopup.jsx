@@ -43,7 +43,7 @@ function buildCards(type, modalType, data) {
   if (!data) return []
 
   if (type === 'managerFunds') {
-    const ALLOWED = ['母基金', '直投基金', '内部备案SPV']
+    const ALLOWED = ['母基金', '直投基金', '内部备案SPV', '内部非备案SPV']
     return (data.list || [])
       .filter((r) => ALLOWED.includes(r.fund_type))
       .map((r, i) => ({
@@ -213,20 +213,61 @@ function buildCards(type, modalType, data) {
   }
 
   if (type === 'listedEnterprises') {
-    return (data.list || []).map((r, i) => ({
-      key: `${r.fund}-${r.project}-${i}`,
-      title: r.project || `企业 ${i + 1}`,
-      rows: [
-        { label: '基金', value: r.fund || '-' },
-        { label: '代码', value: r.ticker || '-' },
-        { label: '进展', value: r.ipo_progress || '-' },
-        { label: '上市日', value: formatDateOnly(r.ipo_date) },
-        { label: '实缴', value: formatAmountYuan(r.paid_amount) },
-        { label: '总价值', value: formatAmountYuan(r.total_value) },
-        { label: 'MOC', value: formatRatio(r.moc) },
-        { label: 'DPI', value: formatRatio(r.dpi) }
-      ]
-    }))
+    const list = data.list || []
+    const cards = []
+    const summary = data.summary
+    if (summary || list.length > 0) {
+      const sumRest =
+        summary?.rest_cost != null
+          ? Number(summary.rest_cost)
+          : list.reduce((s, r) => s + (Number(r.rest_cost) || 0), 0)
+      const sumTotalRest =
+        summary?.total_rest_cost != null
+          ? Number(summary.total_rest_cost)
+          : list.reduce((s, r) => {
+              const total =
+                r.total_rest_cost != null
+                  ? Number(r.total_rest_cost)
+                  : (Number(r.rest_cost) || 0) + (Number(r.lp_rest_cost) || 0)
+              return s + (Number.isFinite(total) ? total : 0)
+            }, 0)
+      cards.push({
+        key: 'listed-summary',
+        title: '合计',
+        rows: [
+          { label: '企业数', value: summary?.projectCountDedup ?? list.length },
+          {
+            label: '总价值合计',
+            value: formatAmountYuan(summary?.total_value ?? list.reduce((s, r) => s + (Number(r.total_value) || 0), 0))
+          },
+          { label: '剩余成本(穿透)', value: formatAmountYuan(sumRest) },
+          { label: '剩余成本', value: formatAmountYuan(sumTotalRest) }
+        ]
+      })
+    }
+    list.forEach((r, i) => {
+      const totalRest =
+        r.total_rest_cost != null
+          ? r.total_rest_cost
+          : (Number(r.rest_cost) || 0) + (Number(r.lp_rest_cost) || 0)
+      cards.push({
+        key: `${r.fund}-${r.project}-${i}`,
+        title: r.project || `企业 ${i + 1}`,
+        rows: [
+          { label: '基金', value: r.fund || '-' },
+          { label: '代码', value: r.ticker || '-' },
+          { label: '进展', value: r.ipo_progress || '-' },
+          { label: '上市日', value: formatDateOnly(r.ipo_date) },
+          { label: '实缴', value: formatAmountYuan(r.paid_amount) },
+          { label: '总价值', value: formatAmountYuan(r.total_value) },
+          { label: '剩余成本(穿透)', value: formatAmountYuan(r.rest_cost) },
+          { label: '剩余成本', value: formatAmountYuan(totalRest) },
+          { label: 'MOC', value: formatRatio(r.moc) },
+          { label: 'DPI', value: formatRatio(r.dpi) }
+        ]
+      })
+    })
+    return cards
   }
 
   return []
@@ -336,9 +377,15 @@ export default function PerformanceDrillPopup({
       return `${TITLE_MAP[type]}【${tag}】`
     }
     if (type === 'listedEnterprises') {
-      return ({ 已上市: '已上市企业明细', 已受理: '已受理企业明细', 辅导备案: '已辅导企业明细' })[
-        modalType
-      ] || TITLE_MAP.listedEnterprises
+      return (
+        {
+          已上市: '已上市企业明细',
+          在持上市: '在持上市企业明细',
+          已受理: '已受理企业明细',
+          辅导备案: '已辅导企业明细',
+          其他: '其他企业明细'
+        }[modalType] || TITLE_MAP.listedEnterprises
+      )
     }
     return TITLE_MAP[type] || '明细'
   }, [type, fund, modalType])

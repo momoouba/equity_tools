@@ -308,11 +308,11 @@ def _call_ths_dr(username: str, password: str, token: str, dr_code: str, query_p
 
 def build_rows(df: pd.DataFrame, start_date: str, end_date: str) -> List[Dict[str, Any]]:
     """
-    按多日期+状态组合筛选港股IPO数据：
-    1. 首次申请日期(p04920_f007)在区间内 → 抓取
-    2. 通过聆讯日期(p04920_f006)在区间内 → 抓取
-    3. 上市日期(p04920_f037)在区间内 → 抓取
-    4. 申请状态更新日期(p04920_f005)在区间内 + 状态是失效/撤回/被拒绝/被发回 → 抓取
+    按多日期+状态组合筛选港股IPO数据（入库状态口径与 hkex-web 一致）：
+    1. 首次申请日期(p04920_f007)在区间内 → 递交A1
+    2. 通过聆讯日期(p04920_f006)在区间内 → 通过聆讯
+    3. 上市日期(p04920_f037)在区间内 → 新上市
+    4. 申请状态更新日期(p04920_f005)在区间内 + 状态是失效/撤回/被拒绝/被发回 → 保持原终止状态
     """
     out: List[Dict[str, Any]] = []
     if df.empty:
@@ -368,12 +368,12 @@ def build_rows(df: pd.DataFrame, start_date: str, end_date: str) -> List[Dict[st
             update_ymd = hear_date
             final_status = "通过聆讯"
 
-        # 3. 上市日期在区间内 → 上市
+        # 3. 上市日期在区间内 → 新上市（与官网/NLI 口径统一，勿写「上市」）
         if not matched and list_date and start_date <= list_date <= end_date:
             matched = True
             match_reason = "上市"
             update_ymd = list_date
-            final_status = "上市"
+            final_status = "新上市"
 
         # 4. 申请状态更新日期在区间内 + 状态是终止类 → 状态变更
         if not matched and status_upd_date and start_date <= status_upd_date <= end_date:

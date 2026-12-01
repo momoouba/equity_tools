@@ -14,7 +14,7 @@ async function fetchManagerData(version) {
   const indicatorRows = await db.query(
     `SELECT fof_num, direct_num, sub_amount, sub_add,
             paid_in_amount, paid_in_add, dis_amount, dis_add,
-            spv_num
+            spv_num, spv_num_f
      FROM b_manage_indicator
      WHERE version = ? AND F_DeleteMark = 0`,
     [version]
@@ -121,15 +121,23 @@ async function fetchPortfolioData(version) {
             fund_inv_w, fund_inv_change_w, fund_sub_w, fund_sub_change_w,
             fund_paidin_w, fund_paidin_change_w, fund_exit_w, fund_exit_change_w,
             fund_exit_amount_w, fund_exit_amount_change_w, fund_receive_w, fund_receive_change_w,
-            project_inv, project_inv_change, project_paidin, project_paidin_change,
-            project_exit, project_exit_change, project_receive, project_receive_change,
+            project_inv, project_inv_change,
+            project_paidin, project_paidin_change,
+            project_paidin_ct, project_paidin_change_ct,
+            project_exit, project_exit_change,
+            project_receive, project_receive_change,
+            project_receive_ct, project_receive_change_ct,
             spv_paidin, spv_paidin_change, spv_receive, spv_receive_change,
-            ipo_num, ipo_cost, ipo_valuation,
-            fd_num, fd_cost, fd_valuation,
-            sl_num, sl_cost, sl_valuation,
-            project_h, project_h_change, rest_cost_h, rest_cost_h_change,
-            unrealized_h, unrealized_h_change,
-            ipo_num_h, ipo_cost_h, ipo_value_h
+            project_h, project_h_change,
+            rest_cost_h, rest_cost_h_change, rest_cost_h_ct, rest_cost_h_change_ct,
+            unrealized_h, unrealized_h_change, unrealized_h_ct, unrealized_h_change_ct,
+            q_total_value, q_total_value_change, q_moc, q_dpi,
+            c_total_value, c_total_value_change, c_moc, c_dpi,
+            ipo_num, ipo_cost, ipo_valuation, ipo_moc, ipo_cost_a, ipo_valuation_a, ipo_moc_a,
+            ipo_num_h, ipo_cost_h, ipo_value_h, ipo_moc_h, ipo_cost_h_a, ipo_value_h_a, ipo_moc_h_a,
+            fd_num, fd_cost, fd_valuation, fd_moc, fd_cost_a, fd_valuation_a, fd_moc_a,
+            sl_num, sl_cost, sl_valuation, sl_moc, sl_cost_a, sl_valuation_a, sl_moc_a,
+            o_num, o_cost, o_valuation, o_moc, o_cost_a, o_valuation_a, o_moc_a
      FROM b_all_indicator
      WHERE version = ? AND F_DeleteMark = 0`,
     [version]
@@ -196,6 +204,7 @@ async function fetchDashboardData(version) {
     disAmount: mgr.indicator ? mgr.indicator.dis_amount : null,
     disAdd: mgr.indicator ? mgr.indicator.dis_add : null,
     spvNum: mgr.indicator ? mgr.indicator.spv_num : null,
+    spvNumF: mgr.indicator ? mgr.indicator.spv_num_f : null,
     fofSinceYear: mgr.fofSinceYear,
     directSinceYear: mgr.directSinceYear,
     fundsList: mgr.fundsList,

@@ -6,7 +6,12 @@ const {
   isHkIpoExchange: isHkExchangeFromNormalize,
 } = require('./listingCompanyNormalize');
 const { containsTraditional } = require('./zhconvUtils');
-const { createShanghaiDate, formatDateOnly, addDaysCalendar } = require('./listingBeijingDate');
+const {
+  createShanghaiDate,
+  formatDateOnly,
+  formatBeijingDateTime,
+  addDaysCalendar,
+} = require('./listingBeijingDate');
 
 /** 同一底层项目 + 同一港股事件繁简双行时，优先保留与底层项目中英文全称书写一致的那条 IPO 进展行 */
 function pickPreferredIpoProgressForProject(projectRow, ipRows) {
@@ -69,37 +74,87 @@ function isNewShareMatch(projectRow, newShareRow) {
 }
 
 function normYmd(v) {
-  const s = String(v || '').trim().slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+  if (v == null || v === '') return '';
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    return formatDateOnly(v);
+  }
+  const raw = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) return formatDateOnly(parsed);
+  return '';
 }
 
-/** 同一底层项目 + 同一 ipo_progress 行 + 同一进展更新日：已存在则跳过（增量幂等，不删历史） */
+/** 写入匹配快照的业务日：优先源行 F_UpdateTime 原值，保证与 ipo_progress 一致 */
+function progressUpdateTimeForMatch(ip) {
+  const v = ip?.F_UpdateTime;
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    return formatBeijingDateTime(v);
+  }
+  const s = String(v || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+    return s.length >= 19 ? s.slice(0, 19) : `${s.slice(0, 10)} 00:00:00`;
+  }
+  const ymd = normYmd(v);
+  return ymd ? `${ymd} 00:00:00` : formatBeijingDateTime(new Date());
+}
+
+/** F_DeleteUserId 多为 VARCHAR(19)，系统标记须 ≤19 字符 */
+const DELETE_UID_MATCH_EXACT = 'sys_match_exact';
+const DELETE_UID_MATCH_DEDUPE = 'sys_match_dedupe';
+const DELETE_UID_MATCH_CLEAN = 'sys_match_clean';
+const DELETE_UID_MATCH_STALE = 'sys_match_stale';
+const DELETE_UID_MATCH_RESYNC = 'sys_match_resync';
+
+/**
+ * 同一底层项目 + 同一 ipo_progress 行：已存在则跳过（增量幂等）。
+ * 源行改过状态/业务日时，先把保留行回写到源行口径，并软删同项目同源行的多余快照。
+ */
 async function existsIpoProgressMatch(projectFId, progressRowId, updateTime, event = null) {
   const ymd = normYmd(updateTime);
-  if (!ymd) {
-    const rows = await db.query(
-      `SELECT F_Id FROM ipo_project_progress
-       WHERE IFNULL(F_DeleteMark, 0) = 0
-         AND match_source = 'ipo_progress'
-         AND ipo_project_f_id = ?
-         AND ipo_progress_row_id = ?
-       LIMIT 1`,
-      [projectFId, progressRowId]
-    );
-    return rows.length > 0;
-  }
   const rows = await db.query(
-    `SELECT F_Id FROM ipo_project_progress
+    `SELECT F_Id, status, board, exchange, DATE_FORMAT(F_UpdateTime, '%Y-%m-%d') AS ymd
+     FROM ipo_project_progress
      WHERE IFNULL(F_DeleteMark, 0) = 0
        AND match_source = 'ipo_progress'
        AND ipo_project_f_id = ?
        AND ipo_progress_row_id = ?
-       AND DATE(F_UpdateTime) = ?
-     LIMIT 1`,
-    [projectFId, progressRowId, ymd]
+     ORDER BY F_Id ASC`,
+    [projectFId, progressRowId]
   );
-  if (rows.length > 0) return true;
-  if (!event) return false;
+  if (rows.length > 0) {
+    const keep = rows[0];
+    if (event) {
+      const st = String(event.status || '').trim();
+      const bd = String(event.board || '').trim();
+      const ex = String(event.exchange || '').trim();
+      const ut = progressUpdateTimeForMatch(event);
+      const targetYmd = normYmd(ut) || ymd || keep.ymd;
+      if (
+        String(keep.status || '').trim() !== st ||
+        String(keep.board || '').trim() !== bd ||
+        String(keep.exchange || '').trim() !== ex ||
+        String(keep.ymd || '') !== String(targetYmd || '')
+      ) {
+        await db.execute(
+          `UPDATE ipo_project_progress
+           SET status = ?, board = ?, exchange = ?, F_UpdateTime = ?
+           WHERE F_Id = ? AND IFNULL(F_DeleteMark, 0) = 0`,
+          [st, bd, ex, ut, keep.F_Id]
+        );
+      }
+    }
+    for (let i = 1; i < rows.length; i += 1) {
+      await db.execute(
+        `UPDATE ipo_project_progress
+         SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = ?
+         WHERE F_Id = ? AND IFNULL(F_DeleteMark, 0) = 0`,
+        [DELETE_UID_MATCH_STALE, rows[i].F_Id]
+      );
+    }
+    return true;
+  }
+  if (!event || !ymd) return false;
   const eventRows = await db.query(
     `SELECT F_Id FROM ipo_project_progress
      WHERE IFNULL(F_DeleteMark, 0) = 0
@@ -341,13 +396,86 @@ async function softDeleteNonExactCompanyMatches() {
     if (companiesExactMatchForListing(r.project_company, r.progress_company, r.exchange)) continue;
     await db.execute(
       `UPDATE ipo_project_progress
-       SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = 'system_match_exact_cleanup'
+       SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = ?
        WHERE F_Id = ? AND IFNULL(F_DeleteMark, 0) = 0`,
-      [r.id]
+      [DELETE_UID_MATCH_EXACT, r.id]
     );
     n += 1;
   }
   return n;
+}
+
+/**
+ * 源表 ipo_progress 改状态/业务日后，匹配快照可能仍停在旧日旧状态。
+ * 1) 回写 status/board/exchange/F_UpdateTime
+ * 2) 源行已删 → 软删匹配
+ * 3) 同一项目+同一源行多快照 → 只留 F_Id 最小
+ */
+async function syncIpoProgressMatchSnapshotsFromSource() {
+  const syncResult = await db.execute(
+    `UPDATE ipo_project_progress ipp
+     INNER JOIN ipo_progress ip
+       ON ip.F_Id = ipp.ipo_progress_row_id
+      AND IFNULL(ip.F_DeleteMark, 0) = 0
+     SET ipp.status = ip.status,
+         ipp.board = ip.board,
+         ipp.exchange = ip.exchange,
+         ipp.F_UpdateTime = ip.F_UpdateTime
+     WHERE IFNULL(ipp.F_DeleteMark, 0) = 0
+       AND ipp.match_source = 'ipo_progress'
+       AND ipp.ipo_progress_row_id IS NOT NULL
+       AND (
+         TRIM(IFNULL(ipp.status, '')) <> TRIM(IFNULL(ip.status, ''))
+         OR TRIM(IFNULL(ipp.board, '')) <> TRIM(IFNULL(ip.board, ''))
+         OR TRIM(IFNULL(ipp.exchange, '')) <> TRIM(IFNULL(ip.exchange, ''))
+         OR DATE(ipp.F_UpdateTime) <> DATE(ip.F_UpdateTime)
+         OR ipp.F_UpdateTime <> ip.F_UpdateTime
+       )`
+  );
+  const staleResult = await db.execute(
+    `UPDATE ipo_project_progress ipp
+     LEFT JOIN ipo_progress ip
+       ON ip.F_Id = ipp.ipo_progress_row_id
+      AND IFNULL(ip.F_DeleteMark, 0) = 0
+     SET ipp.F_DeleteMark = 1,
+         ipp.F_DeleteTime = NOW(),
+         ipp.F_DeleteUserId = ?
+     WHERE IFNULL(ipp.F_DeleteMark, 0) = 0
+       AND ipp.match_source = 'ipo_progress'
+       AND ipp.ipo_progress_row_id IS NOT NULL
+       AND ip.F_Id IS NULL`,
+    [DELETE_UID_MATCH_STALE]
+  );
+  // 日期回写后：同一底层项目 + 同一公开源行只保留一条
+  const sameSourceDups = await db.query(
+    `SELECT a.F_Id
+     FROM ipo_project_progress a
+     INNER JOIN ipo_project_progress b
+       ON IFNULL(a.F_DeleteMark, 0) = 0
+      AND IFNULL(b.F_DeleteMark, 0) = 0
+      AND a.match_source = 'ipo_progress'
+      AND b.match_source = 'ipo_progress'
+      AND a.ipo_project_f_id = b.ipo_project_f_id
+      AND a.ipo_progress_row_id = b.ipo_progress_row_id
+      AND a.ipo_progress_row_id IS NOT NULL
+      AND a.F_Id > b.F_Id`
+  );
+  let sameSourceSoftDeleted = 0;
+  for (const r of sameSourceDups || []) {
+    if (r?.F_Id == null) continue;
+    await db.execute(
+      `UPDATE ipo_project_progress
+       SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = ?
+       WHERE F_Id = ? AND IFNULL(F_DeleteMark, 0) = 0`,
+      [DELETE_UID_MATCH_RESYNC, r.F_Id]
+    );
+    sameSourceSoftDeleted += 1;
+  }
+  return {
+    statusSynced: Number(syncResult?.affectedRows || 0),
+    staleSoftDeleted: Number(staleResult?.affectedRows || 0),
+    sameSourceSoftDeleted,
+  };
 }
 
 function ipoProgressMatchKey(projectFId, progressRowId, updateTime) {
@@ -397,6 +525,9 @@ function emptyMatchBatchResult(extra = {}) {
     yesterdaySourceBackfilled: 0,
     duplicateEventSoftDeleted: 0,
     nonExactCompanySoftDeleted: 0,
+    statusSyncedFromSource: 0,
+    staleProgressMatchSoftDeleted: 0,
+    sameSourceSoftDeleted: 0,
     ...extra,
   };
 }
@@ -450,9 +581,9 @@ async function softDeleteDuplicateIpoProgressMatches() {
   for (const id of idSet) {
     await db.execute(
       `UPDATE ipo_project_progress
-       SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = 'system_match_dedupe'
+       SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = ?
        WHERE F_Id = ? AND IFNULL(F_DeleteMark, 0) = 0`,
-      [id]
+      [DELETE_UID_MATCH_DEDUPE, id]
     );
     n += 1;
   }
@@ -554,14 +685,10 @@ async function runListingMatchBatchImpl({
 
   let duplicateEventSoftDeleted = 0;
   let nonExactCompanySoftDeleted = 0;
-  try {
-    duplicateEventSoftDeleted = await softDeleteDuplicateIpoProgressMatches();
-    if (duplicateEventSoftDeleted) {
-      console.log(`[listing-match] 软删同事件重复匹配 ${duplicateEventSoftDeleted} 条`);
-    }
-  } catch (e) {
-    console.warn('[listing-match] 同事件去重失败（继续匹配）:', e.message);
-  }
+  let statusSyncedFromSource = 0;
+  let staleProgressMatchSoftDeleted = 0;
+  let sameSourceSoftDeleted = 0;
+  // 先回写源表状态/业务日，再做同事件去重（日期对齐后才会撞车）
   try {
     nonExactCompanySoftDeleted = await softDeleteNonExactCompanyMatches();
     if (nonExactCompanySoftDeleted) {
@@ -570,13 +697,35 @@ async function runListingMatchBatchImpl({
   } catch (e) {
     console.warn('[listing-match] 非精确全称清理失败（继续匹配）:', e.message);
   }
+  try {
+    const snap = await syncIpoProgressMatchSnapshotsFromSource();
+    statusSyncedFromSource = snap.statusSynced;
+    staleProgressMatchSoftDeleted = snap.staleSoftDeleted;
+    sameSourceSoftDeleted = snap.sameSourceSoftDeleted;
+    if (statusSyncedFromSource || staleProgressMatchSoftDeleted || sameSourceSoftDeleted) {
+      console.log(
+        `[listing-match] 源表回写 ${statusSyncedFromSource} 条，软删失效源行 ${staleProgressMatchSoftDeleted} 条，同源重复 ${sameSourceSoftDeleted} 条`
+      );
+    }
+  } catch (e) {
+    console.warn('[listing-match] 源表状态回写失败（继续匹配）:', e.message);
+  }
+  try {
+    duplicateEventSoftDeleted = await softDeleteDuplicateIpoProgressMatches();
+    if (duplicateEventSoftDeleted) {
+      console.log(`[listing-match] 软删同事件重复匹配 ${duplicateEventSoftDeleted} 条`);
+    }
+  } catch (e) {
+    console.warn('[listing-match] 同事件去重失败（继续匹配）:', e.message);
+  }
 
   if (listingAppId && (includeIpoProgress || includeNewShare)) {
     const delParams = [listingAppId];
     let delSql = `UPDATE ipo_project_progress ipp
       INNER JOIN ipo_project p ON p.F_Id = ipp.ipo_project_f_id AND p.F_DeleteMark = 0
-      SET ipp.F_DeleteMark = 1, ipp.F_DeleteTime = NOW(), ipp.F_DeleteUserId = 'system_match_cleanup'
+      SET ipp.F_DeleteMark = 1, ipp.F_DeleteTime = NOW(), ipp.F_DeleteUserId = ?
       WHERE ipp.F_DeleteMark = 0 AND p.data_app_id IS NOT NULL AND NOT (p.data_app_id <=> ?)`;
+    delParams.unshift(DELETE_UID_MATCH_CLEAN);
     if (restrictProjectUserId) {
       delSql += ` AND ipp.F_CreatorUserId = ?`;
       delParams.push(restrictProjectUserId);
@@ -663,7 +812,8 @@ async function runListingMatchBatchImpl({
       const np = keys.company;
       // 沪深北/辅导/港股：仅企业全称（去括号；港股繁转简）精确相等，禁止模糊与简称对齐
       if (!np || nip !== np) continue;
-      const dateStr = String(ip.F_UpdateTime || '').slice(0, 10);
+      const dateStr = normYmd(ip.F_UpdateTime);
+      if (!dateStr) continue;
       const bucketKey = [
         p.F_Id,
         dateStr,
@@ -723,7 +873,7 @@ async function runListingMatchBatchImpl({
         ip.status,
         ip.board,
         ip.exchange,
-        ip.F_UpdateTime,
+        progressUpdateTimeForMatch(ip),
       ]
     );
     inserted += 1;
@@ -763,6 +913,9 @@ async function runListingMatchBatchImpl({
     yesterdaySourceBackfilled: Number(backfillResult.sourceBackfilled || 0),
     duplicateEventSoftDeleted,
     nonExactCompanySoftDeleted,
+    statusSyncedFromSource,
+    staleProgressMatchSoftDeleted,
+    sameSourceSoftDeleted,
   };
 }
 
@@ -825,7 +978,7 @@ async function matchSingleIpoProgressRow(rowId, { restrictProjectUserId = null }
         ip.status,
         ip.board,
         ip.exchange,
-        ip.F_UpdateTime,
+        progressUpdateTimeForMatch(ip),
       ]
     );
     inserted += 1;

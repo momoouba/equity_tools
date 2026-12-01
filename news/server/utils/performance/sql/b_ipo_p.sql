@@ -1,7 +1,9 @@
--- generate → b_ipo_p（直投项目上市进展）
+-- generate → b_ipo_p（直投项目上市进展，含「其他」ipo_status IS NULL）
 -- rest_cost = 每个 fund+project 的投资成本 paid_amount − 退出成本
 -- 退出成本：b_transaction.capital。直投取交易类型「退出」；SPV 取「退出/分配/转让」。
 -- 基金层有退出成本时用基金层，否则按穿透比例取 SPV 层「退出」的 capital（与已实现价值同一套比例）
+-- LP 字段来自本库 b_ipo_spv（须先于本表 generate）；value=直投总价值，total_*=直投+LP
+-- exec_order 须大于 b_ipo_spv
 WITH input_params AS (
     SELECT
         '${date}' AS target_date,
@@ -274,11 +276,12 @@ assembled AS (
         CASE
             WHEN COALESCE(ls.ticker, la.ticker) IS NOT NULL
              AND TRIM(COALESCE(ls.ticker, la.ticker)) <> '' THEN '已上市'
+/* marker: ipo_status_sl_include_kaiqi — 已受理名单含提交注册/中止(财报更新)/开启招股 */
             WHEN pg.a_statue IN (
                 '已受理', '已问询', '上市委会议', '上市委会议通过',
                 '中止', '处理中', '递交A1', '通过聆讯', '征求意见', '已接收',
-                '补充材料', '暂缓审议', '上市委会议未通过', '密交',
-                '中止(财报更新', '處理中', '注册生效'
+                '补充材料', '暂缓审议', '提交注册', '上市委会议未通过', '密交',
+                '中止(财报更新)', '處理中', '开启招股', '注册生效'
             ) THEN '已受理'
             WHEN pg.a_statue IN (
                 '终止(撤回)', '终止', '撤回', '失效', '终止注册',
@@ -300,36 +303,107 @@ assembled AS (
     LEFT JOIN listed ls ON ls.fund = pf.fund AND ls.project = pf.project
     LEFT JOIN listed_any la ON la.project = pf.project
     LEFT JOIN progress pg ON pg.project = pf.project
+),
+pos_spv AS (
+    SELECT
+        p.fund,
+        p.spv,
+        p.project
+    FROM positions p
+    WHERE p.spv IS NOT NULL AND TRIM(p.spv) <> ''
+    GROUP BY p.fund, p.spv, p.project
+),
+ipo_spv_lp AS (
+    SELECT
+        spv,
+        company,
+        COALESCE(lp_amount, 0) AS lp_amount,
+        COALESCE(lp_rest_cost, 0) AS lp_rest_cost,
+        COALESCE(lp_realized, 0) AS lp_realized,
+        COALESCE(lp_unrealized, 0) AS lp_unrealized
+    FROM b_ipo_spv
+    WHERE version = (SELECT current_version FROM current_version)
+      AND F_DeleteMark = 0
+      AND spv IS NOT NULL AND company IS NOT NULL
+),
+fund_lp AS (
+    SELECT
+        x.fund,
+        x.project,
+        SUM(CASE WHEN x.rn = 1 THEN x.lp_amount ELSE 0 END) AS lp_paid,
+        SUM(CASE WHEN x.rn = 1 THEN x.lp_rest_cost ELSE 0 END) AS lp_rest_cost,
+        SUM(CASE WHEN x.rn = 1 THEN x.lp_realized ELSE 0 END) AS lp_realized,
+        SUM(CASE WHEN x.rn = 1 THEN x.lp_unrealized ELSE 0 END) AS lp_unrealized
+    FROM (
+        SELECT
+            p.fund,
+            p.project,
+            s.lp_amount,
+            s.lp_rest_cost,
+            s.lp_realized,
+            s.lp_unrealized,
+            ROW_NUMBER() OVER (
+                PARTITION BY s.spv, s.company
+                ORDER BY CASE p.fund
+                    WHEN '长三角一期' THEN 1
+                    WHEN '国方一期' THEN 2
+                    WHEN '国方二期' THEN 3
+                    WHEN '长三角协同引领基金' THEN 4
+                    ELSE 99
+                END
+            ) AS rn
+        FROM pos_spv p
+        INNER JOIN ipo_spv_lp s
+            ON s.spv = p.spv
+           AND s.company = p.project
+    ) x
+    GROUP BY x.fund, x.project
+),
+direct_rows AS (
+    SELECT
+        a.fund,
+        a.project,
+        a.ticker,
+        DATE(a.ipo_date) AS ipo_date,
+        a.ipo_status,
+        a.ipo_progress,
+        a.paid_amount,
+        a.paid_amount - COALESCE(a.exit_cost, 0) AS rest_cost,
+        a.realized,
+        CASE
+            WHEN CURDATE() > (SELECT target_date FROM input_params) THEN a.val_unrealized
+            WHEN a.ipo_status = '已上市' THEN a.mkt_unrealized
+            ELSE a.val_unrealized
+        END AS unrealized
+    FROM assembled a
 )
 SELECT
     (SELECT target_date FROM input_params) AS b_date,
     (SELECT current_version FROM current_version) AS version,
-    a.fund,
-    a.project,
-    a.ticker,
-    DATE(a.ipo_date) AS ipo_date,
-    a.ipo_status,
-    a.ipo_progress,
-    a.paid_amount,
-    a.paid_amount - COALESCE(a.exit_cost, 0) AS rest_cost,
-    a.realized,
-    CASE
-        WHEN CURDATE() > (SELECT target_date FROM input_params) THEN a.val_unrealized
-        WHEN a.ipo_status = '已上市' THEN a.mkt_unrealized
-        ELSE a.val_unrealized
-    END AS unrealized,
-    a.realized + CASE
-        WHEN CURDATE() > (SELECT target_date FROM input_params) THEN a.val_unrealized
-        WHEN a.ipo_status = '已上市' THEN a.mkt_unrealized
-        ELSE a.val_unrealized
-    END AS total_value,
-    a.realized / NULLIF(a.paid_amount, 0) AS DPI,
-    (a.realized + CASE
-        WHEN CURDATE() > (SELECT target_date FROM input_params) THEN a.val_unrealized
-        WHEN a.ipo_status = '已上市' THEN a.mkt_unrealized
-        ELSE a.val_unrealized
-    END) / NULLIF(a.paid_amount, 0) AS MOC
-FROM assembled a
-WHERE a.ipo_status IS NOT NULL
-ORDER BY a.ipo_date DESC, a.fund, a.project
+    d.fund,
+    d.project,
+    d.ticker,
+    d.ipo_date,
+    d.ipo_status,
+    d.ipo_progress,
+    d.paid_amount,
+    COALESCE(l.lp_paid, 0) AS lp_paid,
+    COALESCE(l.lp_rest_cost, 0) AS lp_rest_cost,
+    d.paid_amount + COALESCE(l.lp_paid, 0) AS total_paid_amount,
+    d.rest_cost,
+    d.realized,
+    COALESCE(l.lp_realized, 0) AS lp_realized,
+    d.unrealized,
+    COALESCE(l.lp_unrealized, 0) AS lp_unrealized,
+    d.realized + d.unrealized AS value,
+    d.realized + d.unrealized + COALESCE(l.lp_realized, 0) + COALESCE(l.lp_unrealized, 0) AS total_value,
+    d.realized / NULLIF(d.paid_amount, 0) AS DPI,
+    (d.realized + COALESCE(l.lp_realized, 0))
+        / NULLIF(d.paid_amount + COALESCE(l.lp_paid, 0), 0) AS total_DPI,
+    (d.realized + d.unrealized) / NULLIF(d.paid_amount, 0) AS MOC,
+    (d.realized + d.unrealized + COALESCE(l.lp_realized, 0) + COALESCE(l.lp_unrealized, 0))
+        / NULLIF(d.paid_amount + COALESCE(l.lp_paid, 0), 0) AS total_MOC
+FROM direct_rows d
+LEFT JOIN fund_lp l ON l.fund = d.fund AND l.project = d.project
+ORDER BY d.ipo_date DESC, d.fund, d.project
 ;

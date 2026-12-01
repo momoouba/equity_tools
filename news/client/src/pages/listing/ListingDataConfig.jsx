@@ -31,18 +31,32 @@ const LISTING_INTERFACE_SUB_TYPES = [
   { value: 'guidance_progress', label: '证监会辅导备案' },
   { value: 'overseas_filing', label: '境外上市备案审核' },
 ];
+const EXCHANGE_IPO_OPTIONS = ['深交所', '上交所', '北交所', '港交所']
 const LISTING_REQUEST_URL_HINTS = {
-  exchange_ipo: '交易所IPO主爬虫默认走内置抓取/iFinD能力，无需填写请求地址（可留空）。',
+  exchange_ipo: '交易所IPO主爬虫默认走内置抓取/iFinD能力，无需填写请求地址（可留空）。可限定交易所与最早/最晚同步日，便于历史补齐。',
   new_share: '打新日历默认走 AkShare + 港交所网页抓取，无需填写请求地址（可留空）。',
   guidance_progress: '证监会辅导备案为地址型数据源，建议填写官方页面地址（默认已初始化）。',
   overseas_filing: '境外上市备案审核为地址型数据源，请填写线上 Excel/CSV 的 URL。',
 };
+
+const parseCrawlExchangesClient = (raw) => {
+  if (Array.isArray(raw)) {
+    const set = new Set(EXCHANGE_IPO_OPTIONS)
+    const out = [...new Set(raw.map((x) => String(x || '').trim()).filter((x) => set.has(x)))]
+    return out.length ? out : [...EXCHANGE_IPO_OPTIONS]
+  }
+  const text = String(raw || '').trim()
+  if (!text) return [...EXCHANGE_IPO_OPTIONS]
+  return parseCrawlExchangesClient(text.split(/[,，|;]/))
+}
 
 const emptyForm = {
   name: '',
   interface_type: 'crawler',
   request_url: '',
   min_sync_date: dayjs('2026-01-01'),
+  max_sync_date: null,
+  crawl_exchanges: [...EXCHANGE_IPO_OPTIONS],
   cron_expression: '0 0 8 * * ? *',
   status: 'active',
   is_active: true,
@@ -90,6 +104,7 @@ export default function ListingDataConfig() {
   const [syncRow, setSyncRow] = useState(null)
   const [syncRange, setSyncRange] = useState([dayjs().subtract(1, 'day'), dayjs()])
   const [syncSingleDate, setSyncSingleDate] = useState(() => dayjs())
+  const [syncExchanges, setSyncExchanges] = useState([...EXCHANGE_IPO_OPTIONS])
   const [syncing, setSyncing] = useState(false)
   const [syncLiveLog, setSyncLiveLog] = useState('')
   const [syncLiveStatus, setSyncLiveStatus] = useState('')
@@ -136,6 +151,8 @@ export default function ListingDataConfig() {
       interface_type: record.interface_type || 'crawler',
       request_url: record.request_url || '',
       min_sync_date: dayjs(record.min_sync_date || '2026-01-01'),
+      max_sync_date: record.max_sync_date ? dayjs(record.max_sync_date) : null,
+      crawl_exchanges: parseCrawlExchangesClient(record.crawl_exchanges),
       cron_expression: record.cron_expression || '',
       status: record.status || 'active',
       is_active: record.is_active === 1 || record.is_active === true,
@@ -162,9 +179,12 @@ export default function ListingDataConfig() {
   const handleSubmit = async () => {
     try {
       const v = await form.validate()
+      const isExchangeIpo = v.news_interface_type === 'exchange_ipo'
       const payload = {
         ...v,
         min_sync_date: v.min_sync_date ? dayjs(v.min_sync_date).format('YYYY-MM-DD') : '2026-01-01',
+        max_sync_date: v.max_sync_date ? dayjs(v.max_sync_date).format('YYYY-MM-DD') : null,
+        crawl_exchanges: isExchangeIpo ? parseCrawlExchangesClient(v.crawl_exchanges) : null,
         is_active: v.is_active ? 1 : 0,
         skip_holiday: v.skip_holiday ? 1 : 0,
         ifind_enabled: v.ifind_enabled ? 1 : 0,
@@ -201,10 +221,18 @@ export default function ListingDataConfig() {
     setSyncLiveStartedAt('')
     setSyncSubmittedRange(null)
     syncSubmittedRangeRef.current = null
+    setSyncExchanges(parseCrawlExchangesClient(record.crawl_exchanges))
     if (record.news_interface_type === 'new_share') {
       setSyncSingleDate(dayjs())
     } else {
-      setSyncRange([dayjs().subtract(1, 'day'), dayjs()])
+      const minD = record.min_sync_date ? dayjs(record.min_sync_date) : null
+      const maxD = record.max_sync_date ? dayjs(record.max_sync_date) : null
+      let start = dayjs().subtract(1, 'day')
+      let end = dayjs()
+      if (minD?.isValid() && start.isBefore(minD, 'day')) start = minD
+      if (maxD?.isValid() && end.isAfter(maxD, 'day')) end = maxD
+      if (start.isAfter(end, 'day')) start = end
+      setSyncRange([start, end])
     }
     setSyncOpen(true)
   }
@@ -267,15 +295,24 @@ export default function ListingDataConfig() {
         })
       })
     let latestMinSyncDate = formatYmd(syncRow?.min_sync_date, '')
+    let latestMaxSyncDate = formatYmd(syncRow?.max_sync_date, '')
+    const isExchangeIpo = syncRow?.news_interface_type === 'exchange_ipo'
     try {
       // 同步前拉一次最新配置，避免使用到表格中的旧缓存
       const cfgRes = await axios.get('/api/listing/listing-config')
       const latestList = cfgRes?.data?.data || []
       const latestRow = latestList.find((x) => String(x.id) === String(syncRow.id))
       if (latestRow?.min_sync_date) latestMinSyncDate = formatYmd(latestRow.min_sync_date, '')
-      if (latestRow) setSyncRow((prev) => ({ ...(prev || {}), ...latestRow }))
+      if (latestRow) {
+        latestMaxSyncDate = formatYmd(latestRow.max_sync_date, '')
+        setSyncRow((prev) => ({ ...(prev || {}), ...latestRow }))
+      }
     } catch (_) {
       // 拉取失败时走现有 syncRow，避免阻断用户手动同步
+    }
+    if (isExchangeIpo && (!syncExchanges || !syncExchanges.length)) {
+      Message.warning('请至少选择一个交易所')
+      return
     }
     if (isNewShare) {
       let startDate = toYmdSafe(syncSingleDate)
@@ -291,7 +328,7 @@ export default function ListingDataConfig() {
       payload = { startDate }
     } else {
       let startDate = toYmdSafe(syncRange?.[0])
-      const endDate = toYmdSafe(syncRange?.[1])
+      let endDate = toYmdSafe(syncRange?.[1])
       if (!startDate || !endDate) {
         Message.warning('请选择开始与结束日期')
         return
@@ -300,22 +337,44 @@ export default function ListingDataConfig() {
         Message.warning(`结束日期早于当前配置最早同步日期（${latestMinSyncDate}），请调整区间`)
         return
       }
+      if (latestMaxSyncDate && startDate > latestMaxSyncDate) {
+        Message.warning(`开始日期晚于当前配置最晚同步日期（${latestMaxSyncDate}），请调整区间`)
+        return
+      }
       if (latestMinSyncDate && startDate < latestMinSyncDate) {
         const ok = await confirmAutoAdjustStartDate(startDate, latestMinSyncDate)
         if (!ok) return
         startDate = latestMinSyncDate
       }
+      if (latestMaxSyncDate && endDate > latestMaxSyncDate) {
+        const ok = await new Promise((resolve) => {
+          Modal.confirm({
+            title: '同步区间将按配置自动调整',
+            content: `你选择的结束日期 ${endDate} 晚于配置最晚同步日期 ${latestMaxSyncDate}。确认后将自动按 ${latestMaxSyncDate} 继续同步。`,
+            onOk: () => resolve(true),
+            onCancel: () => resolve(false),
+          })
+        })
+        if (!ok) return
+        endDate = latestMaxSyncDate
+      }
       payload = { startDate, endDate }
+      if (isExchangeIpo) {
+        payload.exchanges = syncExchanges
+      }
     }
     const submitted = {
       startDate: payload.startDate,
       endDate: payload.endDate || null,
+      exchanges: payload.exchanges || null,
     }
     syncSubmittedRangeRef.current = submitted
     setSyncSubmittedRange(submitted)
     setSyncing(true)
     setSyncLiveLog(
-      `已提交同步，区间=${submitted.startDate}${submitted.endDate ? `~${submitted.endDate}` : '（打新：起日含当日）'}，等待执行日志...`
+      `已提交同步，区间=${submitted.startDate}${submitted.endDate ? `~${submitted.endDate}` : '（打新：起日含当日）'}${
+        submitted.exchanges?.length ? `，交易所=${submitted.exchanges.join('、')}` : ''
+      }，等待执行日志...`
     )
     setSyncLiveStatus('running')
     startSyncPolling(syncRow.id)
@@ -411,11 +470,28 @@ export default function ListingDataConfig() {
     },
     { title: '请求地址', dataIndex: 'request_url', className: 'admin-url-col' },
     {
-      title: '最早同步时间',
+      title: '最早同步',
       dataIndex: 'min_sync_date',
-      width: 111,
+      width: 100,
       className: 'admin-dt-col',
       render: (t) => formatAdminDateTime(t || '2026-01-01'),
+    },
+    {
+      title: '最晚同步',
+      dataIndex: 'max_sync_date',
+      width: 100,
+      className: 'admin-dt-col',
+      render: (t) => (t ? formatAdminDateTime(t) : '不限'),
+    },
+    {
+      title: '交易所',
+      dataIndex: 'crawl_exchanges',
+      width: 120,
+      render: (v, record) => {
+        if (record.news_interface_type !== 'exchange_ipo') return '—'
+        const list = parseCrawlExchangesClient(v)
+        return list.length === EXCHANGE_IPO_OPTIONS.length ? '全部' : list.join('、')
+      },
     },
     { title: 'Cron', dataIndex: 'cron_expression', width: 114 },
     {
@@ -521,10 +597,44 @@ export default function ListingDataConfig() {
             label="最早同步时间"
             field="min_sync_date"
             rules={[{ required: true, message: '请选择最早同步日期' }]}
-            extra="该日期之前的数据将不会同步；建议所有上市接口统一设置。"
+            extra="起始日：该日期之前的数据不会同步；建议各上市接口统一。"
           >
             <DatePicker style={{ width: '100%' }} getPopupContainer={sheetPopupContainer} />
           </FormItem>
+          <FormItem
+            label="最晚同步时间"
+            field="max_sync_date"
+            extra="截止日：留空表示不限制；手动/定时同步均不会晚于该日（打新日历除外）。"
+          >
+            <DatePicker
+              style={{ width: '100%' }}
+              allowClear
+              placeholder="不限制"
+              getPopupContainer={sheetPopupContainer}
+            />
+          </FormItem>
+          {watchNewsSubType === 'exchange_ipo' ? (
+            <FormItem
+              label="交易所类型"
+              field="crawl_exchanges"
+              rules={[{ required: true, message: '请至少选择一个交易所' }]}
+              className="form-span-2"
+              extra="定时与手动默认同此范围；手动同步时可临时覆盖。用于港股/单所历史补齐。"
+            >
+              <Select
+                mode="multiple"
+                allowClear={false}
+                placeholder="选择要爬取的交易所"
+                getPopupContainer={sheetPopupContainer}
+              >
+                {EXCHANGE_IPO_OPTIONS.map((x) => (
+                  <Option key={x} value={x}>
+                    {x}
+                  </Option>
+                ))}
+              </Select>
+            </FormItem>
+          ) : null}
           {watchNewsSubType ? (
             <div style={{ marginTop: -4, marginBottom: 12, color: 'var(--color-text-2)', fontSize: 12 }}>
               {LISTING_REQUEST_URL_HINTS[watchNewsSubType] || '请按当前接口子类型填写配置。'}
@@ -650,20 +760,27 @@ export default function ListingDataConfig() {
             <p className="form-hint form-span-4">
               {syncRow?.news_interface_type === 'new_share'
                 ? '打新日历：只需选择「开始日期」（含当日）。将同步 A 股申购日 / 港股上市日从该日起的数据；已入库记录按字段比对更新。'
-                : '与新闻接口配置一致：选择闭区间日期。爬虫类型将按「更新日期」落在该区间内抓取深交所、上交所、北交所。'}
+                : syncRow?.news_interface_type === 'exchange_ipo'
+                  ? '交易所IPO：选择闭区间（起始～截止）与交易所。可只勾港交所做历史补齐；区间会受配置「最早/最晚同步时间」裁剪。'
+                  : '选择闭区间日期同步。'}
             </p>
             <p className="form-hint form-span-4">
-              当前配置最早同步时间：{formatYmd(syncRow?.min_sync_date, '2026-01-01')} 00:00:00
+              配置允许区间：{formatYmd(syncRow?.min_sync_date, '2026-01-01')}
+              {' ~ '}
+              {formatYmd(syncRow?.max_sync_date, '不限')}
             </p>
             {syncSubmittedRange?.startDate ? (
               <p className="form-hint form-span-4">
                 本次已提交区间：{syncSubmittedRange.startDate}
                 {syncSubmittedRange.endDate ? ` ~ ${syncSubmittedRange.endDate}` : '（打新：起日含当日）'}
-                {syncing ? '（执行中，日期选择已锁定）' : ''}
+                {syncSubmittedRange.exchanges?.length
+                  ? `；交易所=${syncSubmittedRange.exchanges.join('、')}`
+                  : ''}
+                {syncing ? '（执行中，选择已锁定）' : ''}
               </p>
             ) : null}
             <div className="form-group form-span-2">
-              <label>{syncRow?.news_interface_type === 'new_share' ? '开始日期' : '同步区间'}</label>
+              <label>{syncRow?.news_interface_type === 'new_share' ? '开始日期' : '同步区间（起止）'}</label>
               {syncRow?.news_interface_type === 'new_share' ? (
                 <DatePicker
                   style={{ width: '100%' }}
@@ -692,6 +809,27 @@ export default function ListingDataConfig() {
                 />
               )}
             </div>
+            {syncRow?.news_interface_type === 'exchange_ipo' ? (
+              <div className="form-group form-span-2">
+                <label>交易所类型</label>
+                <Select
+                  mode="multiple"
+                  allowClear={false}
+                  disabled={syncing}
+                  value={syncExchanges}
+                  onChange={(v) => setSyncExchanges(parseCrawlExchangesClient(v))}
+                  placeholder="选择本次要爬的交易所"
+                  getPopupContainer={sheetPopupContainer}
+                  style={{ width: '100%' }}
+                >
+                  {EXCHANGE_IPO_OPTIONS.map((x) => (
+                    <Option key={x} value={x}>
+                      {x}
+                    </Option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
             <div className="form-group form-span-4">
               <label>
                 {syncLiveStartedAt ? `任务开始：${String(syncLiveStartedAt).replace('T', ' ').slice(0, 19)}；` : ''}

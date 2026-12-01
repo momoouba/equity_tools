@@ -52,6 +52,22 @@ COL_REG = ("注册地", "注册地点", "注册地/国家/地区")
 EXCHANGE_HK = "港交所"
 STATUS_END_SET = frozenset({"失效", "撤回", "拒绝", "发回"})
 
+# 港股审核状态规范口径（入库统一用右侧）
+_HK_STATUS_ALIAS = {
+    "招股中": "开启招股",
+    "上市": "新上市",
+    "聆讯通过": "通过聆讯",
+    "已通过聆讯": "通过聆讯",
+    "处理中": "處理中",
+}
+
+
+def _normalize_hk_status(raw: str) -> str:
+    s = (raw or "").strip() or "-"
+    # 去掉「（事件）」后缀再映射
+    base = re.sub(r"（[^）]*）$", "", s).strip() or s
+    return _HK_STATUS_ALIAS.get(base, base)
+
 
 def _pick_col(cols: Sequence[str], candidates: Tuple[str, ...]) -> Optional[str]:
     s = set(cols)
@@ -177,23 +193,35 @@ def build_rows_for_day(df: pd.DataFrame, today: str) -> List[Dict[str, Any]]:
         hear_d = _norm_ymd(row.get(c_hear))
         list_d = _norm_ymd(row.get(c_list))
         sud_d = _norm_ymd(row.get(c_sud))
-        st_raw = str(row.get(c_stat) or "").strip() or "-"
+        st_norm = _normalize_hk_status(str(row.get(c_stat) or "").strip() or "-")
 
-        kinds: List[str] = []
+        # (event_kind, canonical_status) — 按事件写规范状态，避免把招股日写成「新上市」
+        events: List[Tuple[str, str]] = []
         if apply_d == today:
-            kinds.append("新递表")
+            # consolidated inactive：首次登载日状态已是失效，勿再写成递交A1
+            if st_norm in STATUS_END_SET:
+                events.append(("状态变更", st_norm))
+            else:
+                events.append(("新递表", "递交A1"))
         if hear_d == today:
-            kinds.append("通过聆讯")
-        if list_d == today:
-            kinds.append("上市")
-        elif sud_d == today and st_raw == "新上市":
-            # 港交所网页等来源：上市日期与状态更新日同一列（如仅「申请状态更新日期」有值）
-            kinds.append("上市")
-        if sud_d == today and st_raw in STATUS_END_SET:
-            kinds.append("状态变更")
-        if sud_d == today and st_raw == "處理中":
-            kinds.append("披露更新")
-        if not kinds:
+            events.append(("通过聆讯", "通过聆讯"))
+        if list_d == today or (sud_d == today and st_norm == "新上市"):
+            events.append(("上市", "新上市"))
+        if sud_d == today and st_norm == "开启招股":
+            events.append(("开启招股", "开启招股"))
+        if sud_d == today and st_norm == "即将上市":
+            events.append(("即将上市", "即将上市"))
+        if sud_d == today and st_norm in STATUS_END_SET:
+            events.append(("状态变更", st_norm))
+        # 去重：同一规范状态只保留一条（优先靠前事件）
+        deduped: List[Tuple[str, str]] = []
+        seen_status: set[str] = set()
+        for ek, st in events:
+            if st in seen_status:
+                continue
+            seen_status.add(st)
+            deduped.append((ek, st))
+        if not deduped:
             continue
 
         company = str(row.get(c_comp) or "").strip() if c_comp else ""
@@ -205,20 +233,17 @@ def build_rows_for_day(df: pd.DataFrame, today: str) -> List[Dict[str, Any]]:
         code = str(row.get(c_code) or "").strip() if c_code else ""
         board = _board_zh(row.get(c_board)) if c_board else "主板"
         reg = str(row.get(c_reg) or "").strip() if c_reg else ""
-        receive = None
 
-        for ek in kinds:
-            status = st_raw
+        for ek, status in deduped:
             key = (EXCHANGE_HK, company, status, board)
             if key in seen_key:
-                status = f"{st_raw}（{ek}）"
+                status = f"{status}（{ek}）"
                 if len(status) > 50:
                     status = status[:50]
                 key = (EXCHANGE_HK, company, status, board)
             seen_key.add(key)
 
             f_update = f"{today} 00:00:00"
-            receive = today
             rows_out.append(
                 {
                     "exchange": EXCHANGE_HK,
@@ -228,7 +253,7 @@ def build_rows_for_day(df: pd.DataFrame, today: str) -> List[Dict[str, Any]]:
                     "status": status,
                     "register_address": reg,
                     "code": code,
-                    "receive_date": receive,
+                    "receive_date": today,
                     "f_update_time": f_update,
                     "_event_kind": ek,
                 }

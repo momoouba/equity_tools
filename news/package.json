@@ -5,6 +5,7 @@
   "main": "server/index.js",
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "dev:h5": "concurrently \"npm run server\" \"npm run client-h5\"",
     "server": "nodemon --exec \"node\" server/index.js",
     "start": "node server/index.js",
     "client": "cd client && npm run dev",

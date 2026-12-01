@@ -21,6 +21,12 @@
       </div>
       <div class="indicator-item">
         <div class="indicator-label">
+          <span class="indicator-label-wrap">非备案SPV数量<a-tooltip v-if="config?.spvNumFDesc" :content="config.spvNumFDesc"><icon-info-circle class="indicator-desc-icon" /></a-tooltip></span>
+        </div>
+        <div class="indicator-value">{{ formatNumber(data.spvNumF) }}</div>
+      </div>
+      <div class="indicator-item">
+        <div class="indicator-label">
           <span class="indicator-label-wrap">认缴管理规模<a-tooltip v-if="config?.subAmountDesc" :content="config.subAmountDesc"><icon-info-circle class="indicator-desc-icon" /></a-tooltip></span>
         </div>
         <div class="indicator-value indicator-value-red">{{ formatAmount(data.subAmount) }}</div>
@@ -108,8 +114,8 @@ const formatAmount = (val) => {
 
 .indicator-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 20px;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 16px;
 }
 
 .indicator-item {

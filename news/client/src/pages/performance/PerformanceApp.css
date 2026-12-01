@@ -158,6 +158,39 @@
   grid-template-columns: repeat(6, 1fr);
 }
 
+.perf-indicator-grid-7 {
+  grid-template-columns: repeat(7, 1fr);
+}
+
+@media (max-width: 1280px) {
+  .perf-indicator-grid-7 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .perf-indicator-grid-7,
+  .perf-indicator-grid-6,
+  .perf-indicator-grid-5 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .perf-indicator-grid-7,
+  .perf-indicator-grid-6,
+  .perf-indicator-grid-5,
+  .perf-indicator-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .perf-status-bar-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+}
+
 .perf-indicator-sub {
   font-size: 12px;
   color: #86909c;
@@ -525,105 +558,168 @@
   background: #1AA8E9;
 }
 
-.perf-direct-layout {
+.perf-direct-board {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(520px, 1.15fr) minmax(420px, 1fr);
+  gap: 12px;
   align-items: stretch;
 }
-.perf-direct-grid {
+.perf-direct-scopes {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  height: 100%;
+  gap: 12px;
+  align-items: stretch;
+  min-height: 100%;
 }
-.perf-direct-left .perf-indicator-item {
-  min-height: 118px;
+.perf-scope-card {
+  background: #f7f8fa;
+  border-radius: 8px;
+  padding: 12px;
+  display: grid;
+  grid-template-rows: auto repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.perf-scope-card-title {
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: #00024C;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e5e6eb;
+}
+.perf-scope-metric {
+  background: #fff;
+  border-radius: 6px;
+  padding: 10px 12px;
+  text-align: left;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: #fff;
-  border: 1px solid #e8e8e8;
-}
-.perf-direct-left .perf-indicator-value {
-  color: #1AA8E9;
-  font-size: 26px;
-}
-.perf-ipo-cards.perf-direct-right {
-  flex-direction: column;
-  margin-top: 0;
+  min-height: 0;
   height: 100%;
+  box-sizing: border-box;
 }
-.perf-direct-right .perf-ipo-card {
-  flex: 1;
-  justify-content: center;
-  min-height: 86px;
+.perf-scope-metric.perf-clickable:hover {
+  background: #f2f3f5;
 }
-.perf-direct-right .perf-ipo-card-metrics {
-  width: 100%;
-  gap: 12px;
-  justify-content: space-between;
+.perf-scope-metric-label {
+  font-size: 12px;
+  color: #86909c;
+  margin-bottom: 6px;
 }
-.perf-direct-right .perf-ipo-card-metric {
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.perf-direct-right .perf-ipo-card-num {
+.perf-scope-metric-value {
   font-size: 22px;
+  font-weight: 700;
+  color: #1AA8E9;
   line-height: 1.2;
 }
-@media (max-width: 1100px) {
-  .perf-direct-layout {
-    grid-template-columns: 1fr;
-  }
+.perf-scope-metric-value-sm {
+  font-size: 18px;
 }
-
-.perf-ipo-cards {
-  display: flex;
-  gap: 12px;
-  margin-top: 12px;
+.perf-scope-metric-change {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #86909c;
 }
-.perf-ipo-card {
-  flex: 1;
-  background: #fff;
-  border: 1px solid #e8e8e8;
-  border-radius: 6px;
-  padding: 12px 16px;
+.perf-scope-metric-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+}
+.perf-scope-metric-row > .perf-scope-metric {
+  height: 100%;
+}
+.perf-status-bars {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  gap: 8px;
+  height: 100%;
+  min-height: 100%;
 }
-.perf-ipo-card.perf-clickable {
+.perf-status-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  background: #fff;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+  padding: 10px 14px;
+  flex: 1 1 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.perf-status-bar.perf-clickable {
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.perf-ipo-card.perf-clickable:hover {
-  border-color: #1AA8E9;
-  box-shadow: 0 2px 8px rgba(26, 168, 233, 0.12);
+.perf-status-bar.perf-clickable:hover {
+  border-color: #94bfff;
+  background: #f7faff;
 }
-.perf-ipo-card-title {
+.perf-status-bar.nested {
+  background: #e8f3ff;
+  border-color: #bedaff;
+}
+.perf-status-bar-name {
+  width: 100%;
+  flex-shrink: 0;
   font-size: 13px;
   font-weight: 600;
-  color: #333;
-  margin-bottom: 10px;
+  color: #00024C;
+  text-align: left;
+  line-height: 1.2;
 }
-.perf-ipo-card-metrics {
+.perf-status-bar-metrics {
+  flex: 1;
   display: flex;
-  gap: 36px;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
 }
-.perf-ipo-card-metric {
+.perf-status-metric {
+  flex: 1 1 0;
+  text-align: left;
+  min-width: 0;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  justify-content: center;
 }
-.perf-ipo-card-sub {
-  font-size: 12px;
-  color: #666;
+.perf-status-sub {
+  display: block;
+  font-size: 11px;
+  color: #86909c;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.perf-ipo-card-num {
-  font-size: 16px;
+.perf-status-num {
+  display: block;
+  font-size: 14px;
   font-weight: 600;
   color: #1AA8E9;
+  line-height: 1.2;
+}
+@media (max-width: 1280px) {
+  .perf-direct-board {
+    grid-template-columns: 1fr;
+  }
+  .perf-status-bars {
+    min-height: 320px;
+  }
+}
+@media (max-width: 900px) {
+  .perf-direct-scopes {
+    grid-template-columns: 1fr;
+  }
 }
 
 .perf-exit-value {

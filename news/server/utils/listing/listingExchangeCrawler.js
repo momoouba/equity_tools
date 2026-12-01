@@ -1939,7 +1939,7 @@ async function insertRows(rows, adminId, logTag = '[上市进展爬虫]') {
 }
 
 /**
- * @param {{ startDate: string, endDate: string, logTag?: string, config?: object|null, progressReporter?: (line: string) => Promise<void>|void }} opts
+ * @param {{ startDate: string, endDate: string, logTag?: string, config?: object|null, exchanges?: string[]|string|null, progressReporter?: (line: string) => Promise<void>|void }} opts
  * @returns {Promise<object>}
  */
 async function runListingExchangeCrawler({
@@ -1947,8 +1947,10 @@ async function runListingExchangeCrawler({
   endDate,
   logTag = '[上市进展爬虫]',
   config = null,
+  exchanges = null,
   progressReporter = null,
 } = {}) {
+  const { parseCrawlExchanges } = require('./listingCrawlScope');
   const adminRows = await db.query(`SELECT F_Id AS id FROM users WHERE account = 'admin' LIMIT 1`);
   const adminId = adminRows[0]?.id;
   if (!adminId) throw new Error('未找到 account=admin 用户，无法写入上市进展数据');
@@ -1961,6 +1963,15 @@ async function runListingExchangeCrawler({
     throw new Error('上市进展爬虫：日期区间无效');
   }
 
+  const cfg = config || {};
+  const selectedExchanges = parseCrawlExchanges(
+    exchanges != null && String(exchanges).trim() !== '' ? exchanges : cfg.crawl_exchanges
+  );
+  const wantSzse = selectedExchanges.includes('深交所');
+  const wantSse = selectedExchanges.includes('上交所');
+  const wantBse = selectedExchanges.includes('北交所');
+  const wantHk = selectedExchanges.includes('港交所');
+
   const emit = async (line, err = false) => {
     if (err) console.error(line);
     else console.log(line);
@@ -1971,20 +1982,26 @@ async function runListingExchangeCrawler({
     }
   };
 
-  await emit(`${logTag} 开始拉取 日期闭区间=${startYmd}~${endYmd}（按各所「更新日期」筛选落在此区间内）`);
+  await emit(
+    `${logTag} 开始拉取 日期闭区间=${startYmd}~${endYmd}；交易所=${selectedExchanges.join('、') || '无'}`
+  );
 
-  const settled = await Promise.allSettled([
-    fetchSzseIpoInRange(startYmd, endYmd),
-    fetchSseIpoInRange(startYmd, endYmd),
-    fetchBseIpoInRange(startYmd, endYmd),
-  ]);
   const labels = ['深交所', '上交所', '北交所'];
   const fetchFns = [fetchSzseIpoInRange, fetchSseIpoInRange, fetchBseIpoInRange];
+  const wantMainland = [wantSzse, wantSse, wantBse];
+  const fetchJobs = wantMainland.map((want, i) =>
+    want ? fetchFns[i](startYmd, endYmd) : Promise.resolve([])
+  );
+  const settled = await Promise.allSettled(fetchJobs);
   const parts = [[], [], []];
   /** @type {{ exchange: string, message: string }[]} */
   const exchangeErrors = [];
   const failedIndices = [];
   for (let i = 0; i < settled.length; i++) {
+    if (!wantMainland[i]) {
+      await emit(`${logTag} ${labels[i]} 已跳过（未勾选）`);
+      continue;
+    }
     const s = settled[i];
     if (s.status === 'fulfilled') {
       parts[i] = s.value;
@@ -2021,15 +2038,17 @@ async function runListingExchangeCrawler({
 
   const merged = [...parts[0], ...parts[1], ...parts[2]];
   // #11: 三家交易所详情补全并行化（各函数仅处理本所行，互不干扰），提速约 3 倍
-  const [szseEnrich, sseEnrich, bseEnrich] = await Promise.all([
-    enrichSzseStatusDate(merged, logTag),
-    enrichSseStatusDate(merged, logTag),
-    enrichBseStatusDate(merged, logTag),
-  ]);
-  await migrateStaleTimelineDates(merged, adminId, logTag);
-  await applyTimelineConfirmationPolicy(merged, logTag);
-  await unifyRegistrationResultStatuses(adminId, logTag);
-  await pruneMismatchedTimelineRows(merged, adminId, logTag);
+  if (wantSzse || wantSse || wantBse) {
+    await Promise.all([
+      wantSzse ? enrichSzseStatusDate(merged, logTag) : Promise.resolve(),
+      wantSse ? enrichSseStatusDate(merged, logTag) : Promise.resolve(),
+      wantBse ? enrichBseStatusDate(merged, logTag) : Promise.resolve(),
+    ]);
+    await migrateStaleTimelineDates(merged, adminId, logTag);
+    await applyTimelineConfirmationPolicy(merged, logTag);
+    await unifyRegistrationResultStatuses(adminId, logTag);
+    await pruneMismatchedTimelineRows(merged, adminId, logTag);
+  }
   const mergedExpanded = expandRowsWithTimeline(merged, logTag);
   await emit(`${logTag} 三家合并共 ${mergedExpanded.length} 条，开始去重入库 ipo_progress`);
   await logFetchedDetails(logTag, mergedExpanded, (line) => emit(line));
@@ -2038,64 +2057,68 @@ async function runListingExchangeCrawler({
   let hkexIpo = null;
   let mergedAll = mergedExpanded;
   let hkexFetchedRows = 0;
-  const cfg = config || {};
   const ifindEnabled = cfg.ifind_enabled === 1 || cfg.ifind_enabled === true;
-  await emit(
-    `${logTag} 港股阶段开始：iFinD=${ifindEnabled ? '已启用' : '未启用'}；随后执行港交所 hk_ipo_sync.py；最后 insertRows 写沪深北+iFinD 合并结果`
-  );
-  if (ifindEnabled) {
-    const username = decryptText(cfg.ifind_username || '');
-    const password = decryptText(cfg.ifind_password || '');
-    const token = decryptText(cfg.ifind_token || '');
-    ifindIpo = runIfindIpoSync({
+  if (!wantHk) {
+    await emit(`${logTag} 港股阶段跳过（未勾选港交所）`);
+  } else {
+    await emit(
+      `${logTag} 港股阶段开始：iFinD=${ifindEnabled ? '已启用' : '未启用'}；随后执行港交所 hk_ipo_sync.py；最后 insertRows 写沪深北+iFinD 合并结果`
+    );
+    if (ifindEnabled) {
+      const username = decryptText(cfg.ifind_username || '');
+      const password = decryptText(cfg.ifind_password || '');
+      const token = decryptText(cfg.ifind_token || '');
+      ifindIpo = runIfindIpoSync({
+        startDate: startYmd,
+        endDate: endYmd,
+        username,
+        password,
+        token,
+        drCode: cfg.ifind_dr_code || 'p04920',
+        queryParams: cfg.ifind_query_params || 'iv_sfss=0;iv_sqlx=0;iv_sqzt=0',
+        fields:
+          cfg.ifind_fields ||
+          'p04920_f001:Y,p04920_f002:Y,p04920_f003:Y,p04920_f004:Y,p04920_f005:Y,p04920_f006:Y,p04920_f037:Y,p04920_f007:Y,p04920_f008:Y,p04920_f021:Y,p04920_f022:Y',
+        format: cfg.ifind_format || 'json',
+        logTag: `${logTag}[港交所iFinD]`,
+      });
+      if (ifindIpo.ok && Array.isArray(ifindIpo.rows) && ifindIpo.rows.length > 0) {
+        mergedAll = [...mergedExpanded, ...ifindIpo.rows];
+        await emit(`${logTag}[港交所iFinD] 合并后总记录=${mergedAll.length}`);
+      }
+      await emit(
+        `${logTag}[港交所iFinD] 阶段结束 ok=${!!ifindIpo?.ok} rows=${Array.isArray(ifindIpo?.rows) ? ifindIpo.rows.length : 0}`
+      );
+    }
+
+    // 始终跑港交所官方脚本（consolidated index xlsx + 新上市信息页），再与 iFinD 行一起由 insertRows 去重。
+    hkexIpo = runHkexAkshareIpoSync({
       startDate: startYmd,
       endDate: endYmd,
-      username,
-      password,
-      token,
-      drCode: cfg.ifind_dr_code || 'p04920',
-      queryParams: cfg.ifind_query_params || 'iv_sfss=0;iv_sqlx=0;iv_sqzt=0',
-      fields:
-        cfg.ifind_fields ||
-        'p04920_f001:Y,p04920_f002:Y,p04920_f003:Y,p04920_f004:Y,p04920_f005:Y,p04920_f006:Y,p04920_f037:Y,p04920_f007:Y,p04920_f008:Y,p04920_f021:Y,p04920_f022:Y',
-      format: cfg.ifind_format || 'json',
-      logTag: `${logTag}[港交所iFinD]`,
+      logTag: `${logTag}[港交所]`,
     });
-    if (ifindIpo.ok && Array.isArray(ifindIpo.rows) && ifindIpo.rows.length > 0) {
-      mergedAll = [...mergedExpanded, ...ifindIpo.rows];
-      await emit(`${logTag}[港交所iFinD] 合并后总记录=${mergedAll.length}`);
-    }
+    const officialBuilt = Number(hkexIpo?.summary?.builtRows || 0);
+    const ifindN = ifindIpo?.ok && Array.isArray(ifindIpo.rows) ? ifindIpo.rows.length : 0;
+    hkexFetchedRows = officialBuilt > 0 ? officialBuilt : ifindN;
     await emit(
-      `${logTag}[港交所iFinD] 阶段结束 ok=${!!ifindIpo?.ok} rows=${Array.isArray(ifindIpo?.rows) ? ifindIpo.rows.length : 0}`
+      `${logTag}[港交所] 阶段结束 ok=${!!hkexIpo?.ok} skipped=${!!hkexIpo?.skipped} builtRows=${officialBuilt}`
     );
+
+    const hkSummary = hkexIpo?.summary;
+    if (hkSummary && typeof hkSummary === 'object') {
+      await emit(
+        `${logTag}[港交所] Python摘要 数据源=${hkSummary.resolvedSource ?? '-'} 生成待写=${hkSummary.builtRows ?? '-'} 新增=${hkSummary.inserted ?? '-'} 跳过=${hkSummary.skipped ?? '-'}`
+      );
+      const det = hkSummary.builtRowsDetail;
+      if (Array.isArray(det) && det.length > 0) {
+        await emit(`${logTag}[港交所] 待写入明细共 ${det.length} 条（完整清单见运行 API 的终端日志）`);
+      }
+    }
+
+    mergedAll = expandHkIpoProgressTradSimpRows(mergedAll);
   }
 
-  // 始终跑港交所官方脚本（consolidated index xlsx + 新上市信息页），再与 iFinD 行一起由 insertRows 去重。
-  // 若仅在「iFinD 有数据且未开回退」时跳过脚本，会出现网站披露条数多于 iFinD 的漏抓。
-  hkexIpo = runHkexAkshareIpoSync({
-    startDate: startYmd,
-    endDate: endYmd,
-    logTag: `${logTag}[港交所]`,
-  });
-  const officialBuilt = Number(hkexIpo?.summary?.builtRows || 0);
-  const ifindN = ifindIpo?.ok && Array.isArray(ifindIpo.rows) ? ifindIpo.rows.length : 0;
-  hkexFetchedRows = officialBuilt > 0 ? officialBuilt : ifindN;
-  await emit(
-    `${logTag}[港交所] 阶段结束 ok=${!!hkexIpo?.ok} skipped=${!!hkexIpo?.skipped} builtRows=${officialBuilt}；开始 insertRows（${mergedAll.length} 条候选）`
-  );
-
-  const hkSummary = hkexIpo?.summary;
-  if (hkSummary && typeof hkSummary === 'object') {
-    await emit(
-      `${logTag}[港交所] Python摘要 数据源=${hkSummary.resolvedSource ?? '-'} 生成待写=${hkSummary.builtRows ?? '-'} 新增=${hkSummary.inserted ?? '-'} 跳过=${hkSummary.skipped ?? '-'}`
-    );
-    const det = hkSummary.builtRowsDetail;
-    if (Array.isArray(det) && det.length > 0) {
-      await emit(`${logTag}[港交所] 待写入明细共 ${det.length} 条（完整清单见运行 API 的终端日志）`);
-    }
-  }
-
-  mergedAll = expandHkIpoProgressTradSimpRows(mergedAll);
+  await emit(`${logTag} 开始 insertRows（${mergedAll.length} 条候选）`);
   const result = await insertRows(mergedAll, adminId, logTag);
 
   const ins = result.insertedByExchange || {};
@@ -2149,11 +2172,12 @@ async function runListingExchangeCrawler({
       total: mergedExpanded.length,
     },
     hkexSourceMeta: {
-      ifindEnabled,
+      ifindEnabled: wantHk && ifindEnabled,
       ifindOk: !!ifindIpo?.ok,
       ifindRows: Array.isArray(ifindIpo?.rows) ? ifindIpo.rows.length : 0,
       ifindError: ifindIpo?.stderr || '',
-      officialHkPythonRan: true,
+      officialHkPythonRan: wantHk,
+      selectedExchanges,
       fallbackTriggered: !!(hkexIpo && !hkexIpo.skipped),
       fallbackOk: !!hkexIpo?.ok,
       fallbackSkipped: !!hkexIpo?.skipped,
@@ -2164,6 +2188,7 @@ async function runListingExchangeCrawler({
       fallbackError: hkexIpo?.stderr || '',
     },
     exchangeErrors,
+    selectedExchanges,
     recheckResult,
     dirtyCheckResult,
     ifindIpo,

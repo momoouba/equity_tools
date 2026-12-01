@@ -64,7 +64,7 @@ async function generateIdUnlocked(tableName, connection) {
       'b_manage_indicator', 'b_manage', 'b_transaction_indicator', 'b_investment_indicator',
       'b_all_indicator', 'b_investment', 'b_investment_spv', 'b_investment_sum', 'b_investment_sf', 'b_investor_list',
       'b_transaction', 'b_project', 'b_project_a', 'b_project_all',
-      'b_ipo', 'b_ipo_a', 'b_ipo_p', 'b_region', 'b_region_a',
+      'b_ipo', 'b_ipo_a', 'b_ipo_spv', 'b_ipo_p', 'b_region', 'b_region_a',
       'perf_fund', 'perf_relation', 'perf_company', 'perf_ipo',
       'perf_ipo_progress', 'perf_fof_to_company_ratio',
       'perf_stock_price', 'perf_exchange_rate', 'perf_mapping_config',

@@ -67,6 +67,8 @@
       @fund-click="showFundPortfolio"
       @overall-click="showPortfolioDetail"
       @overall-click-sf="showPortfolioDetailSf"
+      @spv-click="showSpvDetail"
+      @listed-click="showListedEnterprises"
     />
 
     <!-- 底层资产 -->
@@ -86,6 +88,8 @@
     <FundPortfolioModal v-model:visible="modals.fundPortfolio" :version="selectedVersion" :fund="selectedFund" />
     <ProjectCashflowModal v-model:visible="modals.projectCashflow" :version="selectedVersion" :fund="selectedFund" />
     <PortfolioDetailModal v-model:visible="modals.portfolioDetail" :version="selectedVersion" :mode="portfolioDetailMode" />
+    <SpvDetailModal v-model:visible="modals.spvDetail" :version="selectedVersion" />
+    <ListedEnterprisesModal v-model:visible="modals.listedEnterprises" :version="selectedVersion" :status="listedStatus" />
     <UnderlyingCompaniesModal v-model:visible="modals.underlyingCompanies" :version="selectedVersion" :type="modalType" />
     <IpoCompaniesModal v-model:visible="modals.ipoCompanies" :version="selectedVersion" :type="modalType" />
     <RegionCompaniesModal v-model:visible="modals.regionCompanies" :version="selectedVersion" :type="modalType" />
@@ -126,6 +130,8 @@ import FundPerformanceModal from '../../components/performance/modals/FundPerfor
 import FundPortfolioModal from '../../components/performance/modals/FundPortfolioModal.vue';
 import ProjectCashflowModal from '../../components/performance/modals/ProjectCashflowModal.vue';
 import PortfolioDetailModal from '../../components/performance/modals/PortfolioDetailModal.vue';
+import SpvDetailModal from '../../components/performance/modals/SpvDetailModal.vue';
+import ListedEnterprisesModal from '../../components/performance/modals/ListedEnterprisesModal.vue';
 import UnderlyingCompaniesModal from '../../components/performance/modals/UnderlyingCompaniesModal.vue';
 import IpoCompaniesModal from '../../components/performance/modals/IpoCompaniesModal.vue';
 import RegionCompaniesModal from '../../components/performance/modals/RegionCompaniesModal.vue';
@@ -141,6 +147,7 @@ const selectedVersion = ref('');
 const selectedFund = ref('');
 const modalType = ref('cumulative');
 const portfolioDetailMode = ref('all');
+const listedStatus = ref('已上市');
 
 const managerData = ref({});
 const fundsData = ref({ funds: [], indicators: {} });
@@ -155,6 +162,8 @@ const modals = ref({
   fundPortfolio: false,
   projectCashflow: false,
   portfolioDetail: false,
+  spvDetail: false,
+  listedEnterprises: false,
   underlyingCompanies: false,
   ipoCompanies: false,
   regionCompanies: false,
@@ -360,6 +369,15 @@ const showPortfolioDetail = () => {
 const showPortfolioDetailSf = () => {
   portfolioDetailMode.value = 'externalSf';
   modals.value.portfolioDetail = true;
+};
+
+const showSpvDetail = () => {
+  modals.value.spvDetail = true;
+};
+
+const showListedEnterprises = (status) => {
+  listedStatus.value = status || '已上市';
+  modals.value.listedEnterprises = true;
 };
 
 // 显示底层企业明细

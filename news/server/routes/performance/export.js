@@ -461,11 +461,15 @@ router.post('/portfolio-detail', checkExportPermission, async (req, res) => {
       [version]
     );
 
-    // 获取SPV投资组合明细
+    // 获取SPV投资组合明细（与看板弹窗一致：内部 SPV 且 lp_paid>0 且 fund_paid>0）
     const spvRows = await db.query(
-      `SELECT * FROM b_investment_spv
-       WHERE version = ? AND F_DeleteMark = 0
-       ORDER BY fund, transaction_type, first_date ASC`,
+      `SELECT s.*
+       FROM b_investment_spv s
+       WHERE s.version = ? AND s.F_DeleteMark = 0
+         AND COALESCE(s.fund_type, '') LIKE '%内部%'
+         AND COALESCE(s.lp_paid, 0) > 0
+         AND COALESCE(s.fund_paid, 0) > 0
+       ORDER BY s.fund, s.transaction_type, s.first_date ASC`,
       [version]
     );
     
@@ -549,11 +553,15 @@ router.post('/spv-detail', checkExportPermission, async (req, res) => {
       return res.status(400).json({ success: false, message: '版本号不能为空' });
     }
 
-    // 获取SPV投资组合明细
+    // 获取SPV投资组合明细（与看板弹窗一致：内部 SPV 且 lp_paid>0 且 fund_paid>0）
     const spvRows = await db.query(
-      `SELECT * FROM b_investment_spv
-       WHERE version = ? AND F_DeleteMark = 0
-       ORDER BY fund, transaction_type, first_date ASC`,
+      `SELECT s.*
+       FROM b_investment_spv s
+       WHERE s.version = ? AND s.F_DeleteMark = 0
+         AND COALESCE(s.fund_type, '') LIKE '%内部%'
+         AND COALESCE(s.lp_paid, 0) > 0
+         AND COALESCE(s.fund_paid, 0) > 0
+       ORDER BY s.fund, s.transaction_type, s.first_date ASC`,
       [version]
     );
 
@@ -843,14 +851,16 @@ router.post('/ipo-companies', checkExportPermission, async (req, res) => {
 
 const IPO_P_STATUS_META = {
   已上市: '已上市企业明细',
+  在持上市: '在持上市企业明细',
   已受理: '已受理企业明细',
   辅导备案: '已辅导企业明细',
+  其他: '其他企业明细',
 };
 
 /**
  * 导出直投项目-上市进展企业明细（b_ipo_p）
  * POST /api/performance/exports/listed-enterprises
- * body: { version, status: 已上市|已受理|辅导备案 }
+ * body: { version, status: 已上市|在持上市|已受理|辅导备案|其他 }
  */
 router.post('/listed-enterprises', checkExportPermission, async (req, res) => {
   try {
@@ -863,17 +873,27 @@ router.post('/listed-enterprises', checkExportPermission, async (req, res) => {
       return res.status(400).json({ success: false, message: '无效的上市状态' });
     }
 
+    let statusWhere = 'ipo_status = ?';
+    const statusParams = [version];
+    if (status === '在持上市') {
+      statusWhere = `ipo_status = '已上市' AND COALESCE(rest_cost, 0) > 1000`;
+    } else if (status === '其他') {
+      statusWhere = 'ipo_status IS NULL';
+    } else {
+      statusParams.push(status);
+    }
+
     const rows = await db.query(
       `SELECT p.*
        FROM b_ipo_p p
        INNER JOIN (
          SELECT fund, project, MAX(F_Id) AS max_id
          FROM b_ipo_p
-         WHERE version = ? AND F_DeleteMark = 0 AND ipo_status = ?
+         WHERE version = ? AND F_DeleteMark = 0 AND (${statusWhere})
          GROUP BY fund, project
        ) d ON d.max_id = p.F_Id
        ORDER BY p.ipo_date DESC, p.fund ASC, p.project ASC`,
-      [version, status]
+      statusParams
     );
 
     const wb = XLSX.utils.book_new();

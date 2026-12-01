@@ -120,68 +120,111 @@ function loadGenerateSqlTemplate(fileName) {
   return '';
 }
 
-/** 一次性：更新 b_all_indicator generate SQL，插入 b_investment_sf 并排在 b_investment_sum 之前 */
+/** 记录 b_sql.sql_content 变更到 change_log */
+async function logSqlContentChange(dbPool, generateId, sqlId, note) {
+  const logId = await generateId('b_sql_change_log', dbPool);
+  await dbPool.query(
+    'INSERT INTO b_sql_change_log (F_Id, b_sql_id, modify_time, modify_user_id, changes_json) VALUES (?, ?, NOW(), ?, ?)',
+    [logId, sqlId, null, JSON.stringify([{
+      field: 'sql_content',
+      fieldLabel: 'SQL内容',
+      oldVal: '(已省略)',
+      newVal: note
+    }])]
+  );
+}
+
+/**
+ * 一次性：直投改版相关 generate SQL 同步
+ * - 更新 b_all_indicator / b_ipo_p / b_investment_spv
+ * - 插入 b_ipo_spv（排在 b_ipo_p 之前）
+ * - 插入 b_investment_sf（若缺失，排在 b_investment_sum 之前）
+ */
 async function ensureExternalSubfundSqlConfig(dbPool) {
   try {
     const { generateId } = require('./utils/idGenerator');
     const { LOCAL_DATABASE_NAME } = require('./utils/performance/sqlLayers');
 
-    const allIndicatorSql = loadGenerateSqlTemplate('b_all_indicator.sql');
-    if (allIndicatorSql) {
+    const upsertGenerateSql = async (targetTable, fileName, marker, note) => {
+      const sql = loadGenerateSqlTemplate(fileName);
+      if (!sql) return;
       const [rows] = await dbPool.query(
         `SELECT F_Id, sql_content FROM b_sql
-         WHERE target_table = 'b_all_indicator' AND sql_layer = 'generate' AND F_DeleteMark = 0
-         ORDER BY exec_order ASC
-         LIMIT 1`
+         WHERE target_table = ? AND sql_layer = 'generate' AND F_DeleteMark = 0
+         ORDER BY exec_order ASC LIMIT 1`,
+        [targetTable]
       );
-      if (rows.length && !String(rows[0].sql_content || '').includes('ipo_num_h')) {
-        const logId = await generateId('b_sql_change_log', dbPool);
-        const note = String(rows[0].sql_content || '').includes('fund_inv_w')
-          ? '增加在持投资 project_h / rest_cost_h / unrealized_h 与在持上市 ipo_*_h'
-          : '增加纯外部子基金 *_w，以及在持投资与在持上市指标';
-        await dbPool.query(
-          'INSERT INTO b_sql_change_log (F_Id, b_sql_id, modify_time, modify_user_id, changes_json) VALUES (?, ?, NOW(), ?, ?)',
-          [logId, rows[0].F_Id, null, JSON.stringify([{
-            field: 'sql_content',
-            fieldLabel: 'SQL内容',
-            oldVal: '(已省略)',
-            newVal: note
-          }])]
-        );
-        await dbPool.query(
-          `UPDATE b_sql SET sql_content = ?, F_LastModifyTime = NOW()
-           WHERE F_Id = ? AND F_DeleteMark = 0`,
-          [allIndicatorSql, rows[0].F_Id]
-        );
-        console.log('  ✓ 已更新 b_all_indicator generate SQL（在持指标）');
-      }
-    }
+      if (!rows.length) return;
+      if (String(rows[0].sql_content || '').includes(marker)) return;
+      await logSqlContentChange(dbPool, generateId, rows[0].F_Id, note);
+      await dbPool.query(
+        `UPDATE b_sql SET sql_content = ?, F_LastModifyTime = NOW()
+         WHERE F_Id = ? AND F_DeleteMark = 0`,
+        [sql, rows[0].F_Id]
+      );
+      console.log(`  ✓ 已更新 ${targetTable} generate SQL（${note}）`);
+    };
 
-    const ipoPSql = loadGenerateSqlTemplate('b_ipo_p.sql');
-    if (ipoPSql) {
-      const [ipoRows] = await dbPool.query(
-        `SELECT F_Id, sql_content FROM b_sql
-         WHERE target_table = 'b_ipo_p' AND sql_layer = 'generate' AND F_DeleteMark = 0
-         ORDER BY exec_order ASC
-         LIMIT 1`
+    await upsertGenerateSql(
+      'b_all_indicator',
+      'b_all_indicator.sql',
+      'ipo_card_from_b_ipo_p_total',
+      '上市进展长条全口径与弹窗一致（汇总b_ipo_p.total_*）'
+    );
+    await upsertGenerateSql(
+      'b_manage_indicator',
+      'b_manage_indicator.sql',
+      'spv_num_f_internal_unregistered',
+      '管理人指标增加内部非备案SPV数量 spv_num_f'
+    );
+    await upsertGenerateSql(
+      'b_ipo_p',
+      'b_ipo_p.sql',
+      'ipo_status_sl_include_kaiqi',
+      '已受理名单含提交注册/中止(财报更新)/开启招股'
+    );
+    await upsertGenerateSql(
+      'b_investment_spv',
+      'b_investment_spv.sql',
+      'eff_lp_as_lp_paid_v4',
+      '外部LP实缴=eff_lp；无直接外部LP则不落穿透残差'
+    );
+
+    const ipoSpvSql = loadGenerateSqlTemplate('b_ipo_spv.sql');
+    if (ipoSpvSql) {
+      const [existing] = await dbPool.query(
+        `SELECT F_Id FROM b_sql WHERE target_table = 'b_ipo_spv' AND F_DeleteMark = 0 LIMIT 1`
       );
-      if (ipoRows.length && !String(ipoRows[0].sql_content || '').includes('AS rest_cost')) {
-        const logId = await generateId('b_sql_change_log', dbPool);
-        await dbPool.query(
-          'INSERT INTO b_sql_change_log (F_Id, b_sql_id, modify_time, modify_user_id, changes_json) VALUES (?, ?, NOW(), ?, ?)',
-          [logId, ipoRows[0].F_Id, null, JSON.stringify([{
-            field: 'sql_content',
-            fieldLabel: 'SQL内容',
-            oldVal: '(已省略)',
-            newVal: '增加 rest_cost：每个 fund+project 的投资成本减退出成本'
-          }])]
+      if (!existing.length) {
+        const [ipoPRows] = await dbPool.query(
+          `SELECT exec_order FROM b_sql
+           WHERE target_table = 'b_ipo_p' AND F_DeleteMark = 0
+           ORDER BY exec_order ASC LIMIT 1`
         );
+        const n = ipoPRows.length ? Number(ipoPRows[0].exec_order) || 20 : 20;
         await dbPool.query(
-          `UPDATE b_sql SET sql_content = ?, F_LastModifyTime = NOW()
-           WHERE F_Id = ? AND F_DeleteMark = 0`,
-          [ipoPSql, ipoRows[0].F_Id]
+          `UPDATE b_sql SET exec_order = exec_order + 1
+           WHERE F_DeleteMark = 0 AND exec_order >= ?`,
+          [n]
         );
-        console.log('  ✓ 已更新 b_ipo_p generate SQL（rest_cost）');
+        const id = await generateId('b_sql', dbPool);
+        await dbPool.query(
+          `INSERT INTO b_sql
+           (F_Id, database_name, interface_name, sql_content, exec_order, sql_layer,
+            external_db_config_id, target_table, remark,
+            F_CreatorUserId, F_CreatorTime, F_DeleteMark)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 0)`,
+          [id, LOCAL_DATABASE_NAME, '直投项目-SPV上市进展LP', ipoSpvSql, n, 'generate',
+            null, 'b_ipo_spv', 'SPV侧上市进展与LP金额（供 b_ipo_p / b_all_indicator）', null]
+        );
+        console.log('  ✓ 已插入 b_ipo_spv generate SQL');
+      } else {
+        await upsertGenerateSql(
+          'b_ipo_spv',
+          'b_ipo_spv.sql',
+          'ipo_status_sl_include_kaiqi',
+          '已受理名单含提交注册/中止(财报更新)/开启招股'
+        );
       }
     }
 
@@ -216,7 +259,7 @@ async function ensureExternalSubfundSqlConfig(dbPool) {
       }
     }
   } catch (err) {
-    console.warn('初始化外部子基金 b_sql 配置时出现了警告:', err.message);
+    console.warn('初始化直投改版 b_sql 配置时出现了警告:', err.message);
   }
 }
 
@@ -3872,12 +3915,19 @@ async function initializeTables(dbPool) {
       acc_paidin DECIMAL(30,10) NULL DEFAULT NULL COMMENT '实缴金额累计-10',
       acc_exit DECIMAL(30,10) NULL DEFAULT NULL COMMENT '退出金额累计-11',
       acc_receive DECIMAL(30,10) NULL DEFAULT NULL COMMENT '回款金额累计-12',
-      change_sub DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月认缴变动-13',
-      change_paidin DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月实缴变动-14',
-      change_exit DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月退出变动-15',
-      change_receive DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月回收变动-16',
-      fund_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '基金实缴金额累计-17',
-      lp_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'LP实缴金额累计-18',
+      unrealized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '未实现价值-13',
+      change_sub DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月认缴变动-14',
+      change_paidin DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月实缴变动-15',
+      change_exit DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月退出变动-16',
+      change_receive DECIMAL(30,10) NULL DEFAULT NULL COMMENT '本月回收变动-17',
+      fund_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '基金累计投资-18',
+      lp_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人累计投资-19',
+      lp_receive DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人累计回收-20',
+      lp_receive_change DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人累计回收变动-21',
+      lp_unrealized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人未实现价值-22',
+      lp_unrealized_change DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人未实现价值变动-23',
+      rest_cost DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'spv层面剩余成本-24',
+      lp_rest_cost DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人剩余成本-25',
       F_Lock INT NULL DEFAULT 0 COMMENT '锁定状态',
       PRIMARY KEY (F_Id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='定开看板-SPV投资组合明细';
@@ -3906,11 +3956,33 @@ async function initializeTables(dbPool) {
       await dbPool.query(`ALTER TABLE b_investment_spv ADD COLUMN fund_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '基金实缴金额累计-17' AFTER change_receive`);
     }
     if (!existing.has('lp_paid')) {
-      await dbPool.query(`ALTER TABLE b_investment_spv ADD COLUMN lp_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'LP实缴金额累计-18' AFTER fund_paid`);
+      await dbPool.query(`ALTER TABLE b_investment_spv ADD COLUMN lp_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人累计投资-19' AFTER fund_paid`);
     }
-    // 修正已有列的 COMMENT 序号
-    await dbPool.query(`ALTER TABLE b_investment_spv MODIFY COLUMN fund_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '基金实缴金额累计-17'`);
-    await dbPool.query(`ALTER TABLE b_investment_spv MODIFY COLUMN lp_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'LP实缴金额累计-18'`);
+    await dbPool.query(`ALTER TABLE b_investment_spv MODIFY COLUMN fund_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '基金累计投资-18'`);
+    await dbPool.query(`ALTER TABLE b_investment_spv MODIFY COLUMN lp_paid DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人累计投资-19'`);
+
+    const spvExtraFields = [
+      ['unrealized', 'DECIMAL(30,10)', '未实现价值-13', 'acc_receive'],
+      ['lp_receive', 'DECIMAL(30,10)', '投资人累计回收-20', 'lp_paid'],
+      ['lp_receive_change', 'DECIMAL(30,10)', '投资人累计回收变动-21', 'lp_receive'],
+      ['lp_unrealized', 'DECIMAL(30,10)', '投资人未实现价值-22', 'lp_receive_change'],
+      ['lp_unrealized_change', 'DECIMAL(30,10)', '投资人未实现价值变动-23', 'lp_unrealized'],
+      ['rest_cost', 'DECIMAL(30,10)', 'spv层面剩余成本-24', 'lp_unrealized_change'],
+      ['lp_rest_cost', 'DECIMAL(30,10)', '投资人剩余成本-25', 'rest_cost']
+    ];
+    const [spvExtraCols] = await dbPool.query(`
+      SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'b_investment_spv'
+        AND COLUMN_NAME IN (${spvExtraFields.map(() => '?').join(',')})
+    `, spvExtraFields.map(([name]) => name));
+    const spvExtraSet = new Set(spvExtraCols.map((c) => c.COLUMN_NAME));
+    for (const [name, type, comment, afterCol] of spvExtraFields) {
+      if (!spvExtraSet.has(name)) {
+        await dbPool.query(
+          `ALTER TABLE b_investment_spv ADD COLUMN ${name} ${type} NULL DEFAULT NULL COMMENT '${comment}' AFTER \`${afterCol}\``
+        );
+      }
+    }
   } catch (err) {
     console.warn('检查/添加 b_investment_spv 字段时出现了警告:', err.message);
   }
@@ -4221,12 +4293,88 @@ async function initializeTables(dbPool) {
     if (bIpoPRestCost.length === 0) {
       await dbPool.query(`ALTER TABLE b_ipo_p ADD COLUMN rest_cost DECIMAL(30,10) NULL DEFAULT NULL COMMENT '剩余成本-10' AFTER paid_amount`);
     }
-    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN realized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '已实现价值-11'`);
-    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN unrealized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '未实现价值-12'`);
-    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN total_value DECIMAL(30,10) NULL DEFAULT NULL COMMENT '总价值-13'`);
-    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN DPI DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'DPI-14'`);
-    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN MOC DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'MOC-15'`);
+    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN paid_amount DECIMAL(30,10) NULL DEFAULT NULL COMMENT '直投投资成本-9'`);
+    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN rest_cost DECIMAL(30,10) NULL DEFAULT NULL COMMENT '直投剩余成本-13'`);
+    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN realized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '直投已实现价值-14'`);
+    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN unrealized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '直投未实现价值-16'`);
+    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN total_value DECIMAL(30,10) NULL DEFAULT NULL COMMENT '总价值-19'`);
+    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN DPI DECIMAL(30,10) NULL DEFAULT NULL COMMENT '直投DPI-20'`);
+    await dbPool.query(`ALTER TABLE b_ipo_p MODIFY COLUMN MOC DECIMAL(30,10) NULL DEFAULT NULL COMMENT '直投MOC-22'`);
+
+    const ipoPExtra = [
+      ['lp_paid', 'DECIMAL(30,10)', '投资人成本-10', 'paid_amount'],
+      ['lp_rest_cost', 'DECIMAL(30,10)', '投资人剩余成本-11', 'lp_paid'],
+      ['total_paid_amount', 'DECIMAL(30,10)', '总投资成本-12', 'lp_rest_cost'],
+      ['lp_realized', 'DECIMAL(30,10)', '投资人已实现价值-15', 'realized'],
+      ['lp_unrealized', 'DECIMAL(30,10)', '投资人未实现价值-17', 'unrealized'],
+      ['value', 'DECIMAL(30,10)', '直投总价值-18', 'lp_unrealized'],
+      ['total_DPI', 'DECIMAL(30,10)', '总DPI-21', 'DPI'],
+      ['total_MOC', 'DECIMAL(30,10)', '总MOC-23', 'MOC']
+    ];
+    const [ipoPExtraCols] = await dbPool.query(`
+      SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'b_ipo_p'
+        AND COLUMN_NAME IN (${ipoPExtra.map(() => '?').join(',')})
+    `, ipoPExtra.map(([name]) => name));
+    const ipoPExtraSet = new Set(ipoPExtraCols.map((c) => c.COLUMN_NAME));
+    for (const [name, type, comment, afterCol] of ipoPExtra) {
+      if (!ipoPExtraSet.has(name)) {
+        await dbPool.query(
+          `ALTER TABLE b_ipo_p ADD COLUMN ${name} ${type} NULL DEFAULT NULL COMMENT '${comment}' AFTER \`${afterCol}\``
+        );
+      }
+    }
+    // rest_cost 挪到 total_paid_amount 之后（若新建库顺序已正确则忽略失败）
+    try {
+      await dbPool.query(
+        `ALTER TABLE b_ipo_p MODIFY COLUMN rest_cost DECIMAL(30,10) NULL DEFAULT NULL COMMENT '直投剩余成本-13' AFTER total_paid_amount`
+      );
+    } catch (e2) { /* ignore */ }
   } catch (e) { /* ignore */ }
+
+  // b_ipo_spv - 定开看板-SPV侧上市进展/LP金额
+  await dbPool.query(`
+    CREATE TABLE IF NOT EXISTS b_ipo_spv (
+      F_Id VARCHAR(50) NOT NULL COMMENT '主键',
+      F_Name VARCHAR(255) NULL DEFAULT NULL COMMENT '名称',
+      F_CreatorUserId VARCHAR(50) NULL DEFAULT NULL COMMENT '创建用户',
+      F_CreatorTime DATETIME NULL DEFAULT NULL COMMENT '创建时间',
+      F_LastModifyUserId VARCHAR(50) NULL DEFAULT NULL COMMENT '修改用户',
+      F_LastModifyTime DATETIME NULL DEFAULT NULL COMMENT '修改时间',
+      F_SortCode INT NULL DEFAULT NULL COMMENT '排序码',
+      F_DeleteUserId VARCHAR(50) NULL DEFAULT NULL COMMENT '删除用户',
+      F_DeleteMark INT NULL DEFAULT 0 COMMENT '删除状态',
+      F_DeleteTime DATETIME NULL DEFAULT NULL COMMENT '删除时间',
+      F_Description VARCHAR(500) NULL DEFAULT NULL COMMENT '描述',
+      F_Concerned INT NULL DEFAULT NULL COMMENT '关注数据',
+      F_BelongingId VARCHAR(50) NULL DEFAULT NULL COMMENT '数据所属人',
+      F_ParticipantsId VARCHAR(2000) NULL DEFAULT NULL COMMENT '数据参与人',
+      F_LayoutId VARCHAR(50) NULL DEFAULT NULL COMMENT '布局id',
+      b_date DATETIME NULL DEFAULT NULL COMMENT '时间条件-1',
+      version VARCHAR(300) NULL DEFAULT NULL COMMENT '版本号-2',
+      spv VARCHAR(300) NULL DEFAULT NULL COMMENT '所属SPV-3',
+      company VARCHAR(300) NULL DEFAULT NULL COMMENT '项目简称-4',
+      ticker VARCHAR(300) NULL DEFAULT NULL COMMENT '股票代码-5',
+      ipo_date DATETIME NULL DEFAULT NULL COMMENT '进展日期-6',
+      ipo_status VARCHAR(255) NULL DEFAULT NULL COMMENT '上市状态-7',
+      ipo_progress VARCHAR(255) NULL DEFAULT NULL COMMENT '上市进展-8',
+      paid_amount DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资成本-9',
+      lp_amount DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人成本-10',
+      rest_cost DECIMAL(30,10) NULL DEFAULT NULL COMMENT '剩余成本-11',
+      lp_rest_cost DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人剩余成本-12',
+      realized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '已实现价值-13',
+      lp_realized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人已实现价值-14',
+      unrealized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '未实现价值-15',
+      lp_unrealized DECIMAL(30,10) NULL DEFAULT NULL COMMENT '投资人未实现价值-16',
+      total_value DECIMAL(30,10) NULL DEFAULT NULL COMMENT '总价值-17',
+      DPI DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'DPI-18',
+      MOC DECIMAL(30,10) NULL DEFAULT NULL COMMENT 'MOC-19',
+      F_Lock INT NULL DEFAULT NULL COMMENT '锁定状态',
+      PRIMARY KEY (F_Id),
+      INDEX idx_b_ipo_spv_version (version, F_DeleteMark)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='定开看板-SPV侧上市进展与LP金额';
+  `);
+
   // b_manage
   await dbPool.query(`
     CREATE TABLE IF NOT EXISTS b_manage (
@@ -4274,6 +4422,7 @@ async function initializeTables(dbPool) {
       paid_in_add DECIMAL(30,10) NULL DEFAULT 0 COMMENT '实缴规模较上年度变动',
       dis_add DECIMAL(30,10) NULL DEFAULT 0 COMMENT '累计分配总额较上年度变动',
       spv_num INT NULL DEFAULT NULL COMMENT 'SPV数量_备案',
+      spv_num_f INT NULL DEFAULT NULL COMMENT 'SPV数量_非备案',
       F_Lock INT NULL DEFAULT 0 COMMENT '锁定状态',
       PRIMARY KEY (F_Id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='定开看板-管理人指标显示';
@@ -4568,6 +4717,7 @@ async function initializeTables(dbPool) {
       paid_in_amount_desc TEXT NULL COMMENT '实缴管理规模',
       dis_amount_desc TEXT NULL COMMENT '累计分配总额',
       spv_num_desc TEXT NULL COMMENT 'SPV数量_备案',
+      spv_num_f_desc TEXT NULL COMMENT 'SPV数量_非备案',
       lp_sub_desc TEXT NULL COMMENT '投资人认缴',
       paidin_desc TEXT NULL COMMENT '投资人实缴',
       distribution_desc TEXT NULL COMMENT '投资人分配',
@@ -4692,14 +4842,19 @@ async function initializeTables(dbPool) {
     }
   } catch (e) { /* ignore */ }
 
-  // b_indicator_describe 表若已存在则补充 spv_num_desc 列（若缺失）
+  // b_indicator_describe 表若已存在则补充 spv_num_desc / spv_num_f_desc 列（若缺失）
   try {
     const [cols] = await dbPool.query(`
       SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'b_indicator_describe' AND COLUMN_NAME = 'spv_num_desc'
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'b_indicator_describe'
+        AND COLUMN_NAME IN ('spv_num_desc', 'spv_num_f_desc')
     `);
-    if (cols.length === 0) {
+    const existing = new Set(cols.map((c) => c.COLUMN_NAME));
+    if (!existing.has('spv_num_desc')) {
       await dbPool.query(`ALTER TABLE b_indicator_describe ADD COLUMN spv_num_desc TEXT NULL COMMENT 'SPV数量_备案' AFTER dis_amount_desc`);
+    }
+    if (!existing.has('spv_num_f_desc')) {
+      await dbPool.query(`ALTER TABLE b_indicator_describe ADD COLUMN spv_num_f_desc TEXT NULL COMMENT 'SPV数量_非备案' AFTER spv_num_desc`);
     }
   } catch (e) { /* ignore */ }
 
@@ -5065,14 +5220,21 @@ async function initializeTables(dbPool) {
     }
   }
 
-  // b_manage_indicator 表：若已存在则补充 spv_num 列（若缺失）
+  // b_manage_indicator 表：若已存在则补充 spv_num / spv_num_f 列（若缺失）
   try {
     const [cols] = await dbPool.query(`
       SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'b_manage_indicator' AND COLUMN_NAME = 'spv_num'
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'b_manage_indicator'
+        AND COLUMN_NAME IN ('spv_num', 'spv_num_f')
     `);
-    if (cols.length === 0) {
+    const existing = new Set(cols.map((c) => c.COLUMN_NAME));
+    if (!existing.has('spv_num')) {
       await dbPool.query(`ALTER TABLE b_manage_indicator ADD COLUMN spv_num INT NULL DEFAULT NULL COMMENT 'SPV数量_备案'`);
+    }
+    if (!existing.has('spv_num_f')) {
+      await dbPool.query(
+        `ALTER TABLE b_manage_indicator ADD COLUMN spv_num_f INT NULL DEFAULT NULL COMMENT 'SPV数量_非备案' AFTER spv_num`
+      );
     }
   } catch (e) { /* ignore */ }
 
@@ -5136,14 +5298,14 @@ async function initializeTables(dbPool) {
       }
     };
     await addIndCol('ipo_num', 'INT', '直投上市项目个数');
-    await addIndCol('ipo_cost', 'DECIMAL(30,2)', '直投上市项目累计成本');
-    await addIndCol('ipo_valuation', 'DECIMAL(30,2)', '直投上市项目总价值');
+    await addIndCol('ipo_cost', 'DECIMAL(30,2)', '直投上市项目成本(穿透)');
+    await addIndCol('ipo_valuation', 'DECIMAL(30,2)', '直投上市项目总价值(穿透)');
     await addIndCol('fd_num', 'INT', '直投辅导项目个数');
-    await addIndCol('fd_cost', 'DECIMAL(30,2)', '直投辅导项目累计成本');
-    await addIndCol('fd_valuation', 'DECIMAL(30,2)', '直投辅导项目总价值');
+    await addIndCol('fd_cost', 'DECIMAL(30,2)', '直投辅导项目累计成本(穿透)');
+    await addIndCol('fd_valuation', 'DECIMAL(30,2)', '直投辅导项目总价值(穿透)');
     await addIndCol('sl_num', 'INT', '直投受理项目个数');
-    await addIndCol('sl_cost', 'DECIMAL(30,2)', '直投受理项目累计成本');
-    await addIndCol('sl_valuation', 'DECIMAL(30,2)', '直投受理项目总价值');
+    await addIndCol('sl_cost', 'DECIMAL(30,2)', '直投受理项目累计成本(穿透)');
+    await addIndCol('sl_valuation', 'DECIMAL(30,2)', '直投受理项目总价值(穿透)');
   } catch (e) { /* ignore */ }
 
   // b_all_indicator 表：补充纯外部子基金指标列（若缺失）
@@ -5193,8 +5355,8 @@ async function initializeTables(dbPool) {
       ['unrealized_h', 'DECIMAL(30,10)', '在持剩余价值'],
       ['lm_unrealized_h', 'DECIMAL(30,10)', '上月在持剩余价值'],
       ['unrealized_h_change', 'DECIMAL(30,10)', '在持剩余价值变动'],
-      ['ipo_value_h', 'DECIMAL(30,10)', '在持上市企业剩余价值'],
-      ['ipo_cost_h', 'DECIMAL(30,10)', '在持上市企业剩余成本'],
+      ['ipo_value_h', 'DECIMAL(30,10)', '在持上市企业剩余价值(穿透)'],
+      ['ipo_cost_h', 'DECIMAL(30,10)', '在持上市企业剩余成本(穿透)'],
       ['ipo_num_h', 'INT', '在持上市企业数量']
     ];
     const hNames = hFields.map(([name]) => name);
@@ -5209,6 +5371,67 @@ async function initializeTables(dbPool) {
         await dbPool.query(`ALTER TABLE b_all_indicator ADD COLUMN ${name} ${type} NULL DEFAULT NULL COMMENT '${comment}' AFTER \`${afterCol}\``);
       }
       afterCol = name;
+    }
+
+    const dualFields = [
+      ['project_paidin_ct', 'DECIMAL(30,10)', '直投项目累计投资金额_穿透'],
+      ['lm_project_paidin_ct', 'DECIMAL(30,10)', '上月直投项目累计投资金额_穿透'],
+      ['project_paidin_change_ct', 'DECIMAL(30,10)', '直投项目累计投资金额变动_穿透'],
+      ['project_receive_ct', 'DECIMAL(20,10)', '直投项目累计回款金额__穿透'],
+      ['lm_project_receive_ct', 'DECIMAL(30,10)', '上月直投项目累计回款金额__穿透'],
+      ['project_receive_change_ct', 'DECIMAL(30,10)', '直投项目累计回款金额变动_穿透'],
+      ['rest_cost_h_ct', 'DECIMAL(30,10)', '在持剩余成本_穿透'],
+      ['lm_rest_cost_h_ct', 'DECIMAL(30,10)', '上月在持剩余成本_穿透'],
+      ['rest_cost_h_change_ct', 'DECIMAL(30,10)', '在持剩余成本变动_穿透'],
+      ['unrealized_h_ct', 'DECIMAL(30,10)', '在持剩余价值_穿透'],
+      ['lm_unrealized_h_ct', 'DECIMAL(30,10)', '上月在持剩余价值_穿透'],
+      ['unrealized_h_change_ct', 'DECIMAL(30,10)', '在持剩余价值变动_穿透'],
+      ['ipo_cost_a', 'DECIMAL(30,10)', '累计已上市项目投资成本'],
+      ['ipo_valuation_a', 'DECIMAL(30,10)', '累计已上市项目总价值'],
+      ['ipo_moc', 'DECIMAL(30,10)', '已上市MOC(穿透)'],
+      ['ipo_moc_a', 'DECIMAL(30,10)', '累计已上市项目MOC'],
+      ['fd_cost_a', 'DECIMAL(30,10)', '累计已辅导项目投资成本'],
+      ['fd_valuation_a', 'DECIMAL(30,10)', '累计已辅导项目总价值'],
+      ['fd_moc', 'DECIMAL(30,10)', '辅导MOC(穿透)'],
+      ['fd_moc_a', 'DECIMAL(30,10)', '累计已辅导项目MOC'],
+      ['sl_cost_a', 'DECIMAL(30,10)', '累计已受理项目投资成本'],
+      ['sl_valuation_a', 'DECIMAL(30,10)', '累计已受理项目总价值'],
+      ['sl_moc', 'DECIMAL(30,10)', '受理MOC(穿透)'],
+      ['sl_moc_a', 'DECIMAL(30,10)', '累计已受理项目MOC'],
+      ['ipo_cost_h_a', 'DECIMAL(30,10)', '累计持有上市项目投资成本'],
+      ['ipo_value_h_a', 'DECIMAL(30,10)', '累计持有上市项目总价值'],
+      ['ipo_moc_h', 'DECIMAL(30,10)', '在持上市MOC(穿透)'],
+      ['ipo_moc_h_a', 'DECIMAL(30,10)', '累计持有上市项目MOC'],
+      ['o_num', 'INT', '其他项目个数'],
+      ['o_cost', 'DECIMAL(30,10)', '其他项目投资成本(穿透)'],
+      ['o_cost_a', 'DECIMAL(30,10)', '累计其他项目投资成本'],
+      ['o_valuation', 'DECIMAL(30,10)', '其他项目总价值(穿透)'],
+      ['o_valuation_a', 'DECIMAL(30,10)', '累计其他项目总价值'],
+      ['o_moc', 'DECIMAL(30,10)', '其他项目moc(穿透)'],
+      ['o_moc_a', 'DECIMAL(30,10)', '累计其他项目MOC'],
+      ['q_total_value', 'DECIMAL(30,10)', '全口径总价值'],
+      ['q_total_value_change', 'DECIMAL(30,10)', '全口径总价值变动'],
+      ['q_dpi', 'DECIMAL(30,10)', '全口径DPI'],
+      ['q_moc', 'DECIMAL(30,10)', '全口径MOC'],
+      ['c_total_value', 'DECIMAL(30,10)', '穿透口径总价值'],
+      ['c_total_value_change', 'DECIMAL(30,10)', '穿透口径总价值变动'],
+      ['c_moc', 'DECIMAL(30,10)', '穿透口径MOC'],
+      ['c_dpi', 'DECIMAL(30,10)', '穿透口径DPI']
+    ];
+    const dualNames = dualFields.map(([name]) => name);
+    const [dualCols] = await dbPool.query(`
+      SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'b_all_indicator' AND COLUMN_NAME IN (${dualNames.map(() => '?').join(',')})
+    `, dualNames);
+    const dualExisting = new Set(dualCols.map((c) => c.COLUMN_NAME));
+    let dualAfter = afterCol;
+    for (const [name, type, comment] of dualFields) {
+      if (!dualExisting.has(name)) {
+        await dbPool.query(
+          `ALTER TABLE b_all_indicator ADD COLUMN ${name} ${type} NULL DEFAULT NULL COMMENT '${comment}' AFTER \`${dualAfter}\``
+        );
+      }
+      dualAfter = name;
     }
   } catch (e) { /* ignore */ }
 
@@ -7704,6 +7927,31 @@ async function initializeTables(dbPool) {
     }
   } catch (err) {
     console.warn('迁移 listing_data_config.last_sync_range_end 时出现警告:', err.message);
+  }
+
+  try {
+    const crawlScopeCols = [
+      [
+        'max_sync_date',
+        "ADD COLUMN max_sync_date DATE NULL COMMENT '最晚同步日期（截止，空=不限制；手动/定时均不超过该日）' AFTER min_sync_date",
+      ],
+      [
+        'crawl_exchanges',
+        "ADD COLUMN crawl_exchanges VARCHAR(120) NULL COMMENT '交易所IPO可爬所：逗号分隔深交所,上交所,北交所,港交所；空=全部' AFTER max_sync_date",
+      ],
+    ];
+    for (const [name, ddl] of crawlScopeCols) {
+      const [rows] = await dbPool.query(`
+        SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'listing_data_config' AND COLUMN_NAME = '${name}'
+      `);
+      if (rows.length === 0) {
+        await dbPool.query(`ALTER TABLE listing_data_config ${ddl}`);
+        console.log(`✓ listing_data_config 已添加 ${name}`);
+      }
+    }
+  } catch (err) {
+    console.warn('迁移 listing_data_config 爬取范围字段时出现警告:', err.message);
   }
 
   try {

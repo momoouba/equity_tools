@@ -4,7 +4,7 @@
  */
 import React, { useState, useEffect } from 'react'
 import {
-  Select, Button, Spin, Message, Tooltip, Input, Popover, Modal
+  Select, Button, Spin, Message, Tooltip, Input, Popover, Modal, Progress
 } from '@arco-design/web-react'
 import {
   IconBook, IconSettings, IconRefresh, IconShareAlt, IconDownload, IconLock, IconUnlock, IconDelete, IconPlus, IconClose, IconCalendar, IconInfoCircle
@@ -125,6 +125,7 @@ const performanceApi = {
   getVersionHistory: (date) => axios.get(`/api/performance/versions/history?date=${date}`),
   createVersion: (data) => axios.post('/api/performance/versions', data, { timeout: 0 }),
   getVersionRunLogs: (version) => axios.get(`/api/performance/versions/${encodeURIComponent(version)}/logs`),
+  getVersionProgress: (version) => axios.get(`/api/performance/versions/${encodeURIComponent(version)}/progress`),
   lockVersion: (version, locked) => axios.patch(`/api/performance/versions/${encodeURIComponent(version)}/lock`, { locked }),
   deleteVersion: (version) => axios.delete(`/api/performance/versions/${encodeURIComponent(version)}`),
   getManagerIndicator: (version) => axios.get(`/api/performance/dashboard/manager?version=${encodeURIComponent(version)}`),
@@ -202,7 +203,7 @@ const getLastDayOfMonth = (monthValue) => {
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月']
 
 /** 选择年月：顶部年份 + 12 个月网格（参考飞书/图2） */
-function MonthYearPicker({ value, onChange, placeholder = '选择年月', style }) {
+function MonthYearPicker({ value, onChange, placeholder = '选择年月', style, disabled = false }) {
   const [visible, setVisible] = useState(false)
   const [year, setYear] = useState(() => value ? value.getFullYear() : new Date().getFullYear())
 
@@ -210,7 +211,10 @@ function MonthYearPicker({ value, onChange, placeholder = '选择年月', style 
     if (visible) setYear(value ? value.getFullYear() : new Date().getFullYear())
   }, [visible, value])
 
-  const open = () => setVisible(true)
+  const open = () => {
+    if (disabled) return
+    setVisible(true)
+  }
 
   const selectMonth = (monthIndex) => {
     onChange(new Date(year, monthIndex, 1))
@@ -247,15 +251,19 @@ function MonthYearPicker({ value, onChange, placeholder = '选择年月', style 
     <Popover
       trigger="click"
       position="bottom"
-      popupVisible={visible}
-      onVisibleChange={(v) => setVisible(v)}
+      popupVisible={disabled ? false : visible}
+      onVisibleChange={(v) => {
+        if (!disabled) setVisible(v)
+      }}
       content={content}
+      disabled={disabled}
     >
       <Input
         readOnly
+        disabled={disabled}
         value={display}
         placeholder={placeholder}
-        style={{ width: 160, cursor: 'pointer', ...style }}
+        style={{ width: 160, cursor: disabled ? 'not-allowed' : 'pointer', ...style }}
         prefix={<IconCalendar />}
         onClick={open}
       />
@@ -293,21 +301,22 @@ function ModalInfo({ version, unit = '人民币', onExport, onClose, dateLabel =
   )
 }
 
-// 管理人指标卡（参考设计图：6 张卡片，母/直投/SPV下显示说明，认缴/实缴/累计分配下显示「较上月增加」）
+// 管理人指标卡（母/直投/备案SPV/非备案SPV + 认缴/实缴/累计分配）
 function ManagerCard({ data, config, onClick }) {
   const items = [
     { label: '母基金数量', value: formatNumber(data?.fofNum), sub: (data?.fofSinceYear != null && data?.fofSinceYear !== '') ? `自${data.fofSinceYear}年起` : (config?.fofNumDesc || ''), descKey: 'fofNumDesc' },
     { label: '直投基金数量', value: formatNumber(data?.directNum), sub: (data?.directSinceYear != null && data?.directSinceYear !== '') ? `自${data.directSinceYear}年起` : (config?.directNumDesc || ''), descKey: 'directNumDesc' },
     { label: '备案SPV数量', value: formatNumber(data?.spvNum), sub: config?.spvNumDesc || '', descKey: 'spvNumDesc' },
-    { label: '认缴管理规模', value: formatAmount(data?.subAmount), change: data?.subAdd, subLabel: '较上月增加', valueRed: true, descKey: 'subAmountDesc' },
-    { label: '实缴管理规模', value: formatAmount(data?.paidInAmount), change: data?.paidInAdd, subLabel: '较上月增加', valueRed: true, descKey: 'paidInAmountDesc' },
-    { label: '累计分配总额', value: formatAmount(data?.disAmount), change: data?.disAdd, subLabel: '较上月增加', valueRed: true, descKey: 'disAmountDesc' },
+    { label: '非备案SPV数量', value: formatNumber(data?.spvNumF), sub: config?.spvNumFDesc || '', descKey: 'spvNumFDesc' },
+    { label: '认缴管理规模', value: formatAmount(data?.subAmount), change: data?.subAdd, subLabel: '较上年度增加', valueRed: true, descKey: 'subAmountDesc' },
+    { label: '实缴管理规模', value: formatAmount(data?.paidInAmount), change: data?.paidInAdd, subLabel: '较上年度增加', valueRed: true, descKey: 'paidInAmountDesc' },
+    { label: '累计分配总额', value: formatAmount(data?.disAmount), change: data?.disAdd, subLabel: '较上年度增加', valueRed: true, descKey: 'disAmountDesc' },
   ]
 
   return (
     <div className="perf-section perf-clickable" onClick={onClick}>
       <div className="perf-section-title">管理人指标</div>
-      <div className="perf-indicator-grid perf-indicator-grid-6">
+      <div className="perf-indicator-grid perf-indicator-grid-7">
         {items.map((item, idx) => (
           <div key={idx} className="perf-indicator-item">
             <div className="perf-indicator-label">
@@ -322,7 +331,7 @@ function ManagerCard({ data, config, onClick }) {
             </div>
             {(item.subLabel || item.sub) && (
               <div className="perf-indicator-sub">
-                {item.subLabel ? `较上月增加: ${item.change != null && item.change !== 0 ? formatAmount(item.change) : '-'}` : item.sub}
+                {item.subLabel ? `${item.subLabel}: ${item.change != null && item.change !== 0 ? formatAmount(item.change) : '-'}` : item.sub}
               </div>
             )}
           </div>
@@ -426,86 +435,196 @@ function PortfolioSection({ funds, portfolioFunds, overall, config, onFundPortfo
       {overall && (
         <div className="perf-portfolio-overall-section">
           <div className="perf-section-title">直投项目</div>
-          <div className="perf-direct-layout">
-            <div className="perf-direct-left">
-              <div className="perf-indicator-grid perf-direct-grid">
+          <div className="perf-direct-board">
+            <div className="perf-direct-scopes">
+              <div className="perf-scope-card">
+                <div className="perf-scope-card-title">整体项目</div>
                 {[
-                  { label: '累计投资数量', value: formatNumber(overall.project_inv), change: overall.project_inv_change, descKey: 'projectInvAccDesc', isCount: true },
-                  { label: '累计投资金额', value: formatAmount(overall.project_paidin), change: overall.project_paidin_change, descKey: 'projectPaidinAccDesc' },
+                  { label: '项目数量', value: formatNumber(overall.project_inv), change: overall.project_inv_change, isCount: true, descKey: 'projectInvAccDesc' },
+                  { label: '退出数量', value: formatNumber(overall.project_exit), change: overall.project_exit_change, isCount: true, descKey: 'projectExitAccDesc' },
+                  { label: '在持数量', value: formatNumber(overall.project_h), change: overall.project_h_change, isCount: true },
                   { label: 'SPV累计投资金额', value: formatAmount(overall.spv_paidin), change: overall.spv_paidin_change, descKey: 'spvPaidinAccDesc', isSpv: true },
-                  { label: '累计退出数量', value: formatNumber(overall.project_exit), change: overall.project_exit_change, descKey: 'projectExitAccDesc', isCount: true },
-                  { label: '累计回款金额', value: formatAmount(overall.project_receive), change: overall.project_receive_change, descKey: 'projectReceiveAccDesc' },
-                  { label: 'SPV累计回款金额', value: formatAmount(overall.spv_receive), change: overall.spv_receive_change, descKey: 'spvReceiveAccDesc', isSpv: true },
-                  { label: '在持投资数量', value: formatNumber(overall.project_h), change: overall.project_h_change, isCount: true },
-                  { label: '在持剩余成本', value: formatAmount(overall.rest_cost_h), change: overall.rest_cost_h_change },
-                  { label: '在持剩余价值', value: formatAmount(overall.unrealized_h), change: overall.unrealized_h_change },
-                ].map((item, idx) => (
+                ].map((item) => (
                   <div
-                    key={idx}
-                    className="perf-indicator-item perf-clickable"
+                    key={item.label}
+                    className="perf-scope-metric perf-clickable"
                     onClick={item.isSpv ? onSpvDetail : () => onPortfolioDetail('directOnly')}
                   >
-                    <div className="perf-indicator-label">
+                    <div className="perf-scope-metric-label">
                       <IndicatorLabel label={item.label} desc={config?.[item.descKey]} />
                     </div>
-                    <div className="perf-indicator-value">{item.value}</div>
-                    <div className="perf-indicator-sub">较上月末{formatSignedChange(item.change, item.isCount)}</div>
+                    <div className="perf-scope-metric-value">{item.value}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(item.change, item.isCount)}</div>
                   </div>
                 ))}
               </div>
+
+              <div className="perf-scope-card">
+                <div className="perf-scope-card-title">全口径 (含SPV)</div>
+                <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                  <div className="perf-scope-metric-label">
+                    <IndicatorLabel label="投资金额" desc={config?.projectPaidinAccDesc} />
+                  </div>
+                  <div className="perf-scope-metric-value">{formatAmount(overall.project_paidin)}</div>
+                  <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_paidin_change)}</div>
+                </div>
+                <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                  <div className="perf-scope-metric-label">MOC</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.q_moc)}</div>
+                </div>
+                <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                  <div className="perf-scope-metric-label">DPI</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.q_dpi)}</div>
+                </div>
+                <div className="perf-scope-metric-row">
+                  <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                    <div className="perf-scope-metric-label">总价值</div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.q_total_value)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.q_total_value_change)}</div>
+                  </div>
+                  <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                    <div className="perf-scope-metric-label">
+                      <IndicatorLabel label="回款金额" desc={config?.projectReceiveAccDesc} />
+                    </div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.project_receive)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_receive_change)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="perf-scope-card">
+                <div className="perf-scope-card-title">穿透口径</div>
+                <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                  <div className="perf-scope-metric-label">投资金额</div>
+                  <div className="perf-scope-metric-value">{formatAmount(overall.project_paidin_ct)}</div>
+                  <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_paidin_change_ct)}</div>
+                </div>
+                <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                  <div className="perf-scope-metric-label">MOC</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.c_moc)}</div>
+                </div>
+                <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                  <div className="perf-scope-metric-label">DPI</div>
+                  <div className="perf-scope-metric-value">{formatRatio(overall.c_dpi)}</div>
+                </div>
+                <div className="perf-scope-metric-row">
+                  <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                    <div className="perf-scope-metric-label">总价值</div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.c_total_value)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.c_total_value_change)}</div>
+                  </div>
+                  <div className="perf-scope-metric perf-clickable" onClick={() => onPortfolioDetail('directOnly')}>
+                    <div className="perf-scope-metric-label">回款金额</div>
+                    <div className="perf-scope-metric-value perf-scope-metric-value-sm">{formatAmount(overall.project_receive_ct)}</div>
+                    <div className="perf-scope-metric-change">较上月末 {formatSignedChange(overall.project_receive_change_ct)}</div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div className="perf-ipo-cards perf-direct-right">
+
+            <div className="perf-status-bars">
               {[
                 {
-                  label: '已上市企业',
+                  key: 'ipo',
                   status: '已上市',
-                  metrics: [
-                    { label: '数量', value: formatNumber(overall.ipo_num) },
-                    { label: '成本', value: formatAmount(overall.ipo_cost) },
-                    { label: '总价值', value: formatAmount(overall.ipo_valuation) },
-                  ],
+                  label: '已上市',
+                  nested: false,
+                  num: overall.ipo_num,
+                  costA: overall.ipo_cost_a,
+                  valueA: overall.ipo_valuation_a,
+                  mocA: overall.ipo_moc_a,
+                  cost: overall.ipo_cost,
+                  value: overall.ipo_valuation,
+                  moc: overall.ipo_moc,
                 },
                 {
-                  label: '在持上市企业',
-                  status: '已上市',
-                  metrics: [
-                    { label: '数量', value: formatNumber(overall.ipo_num_h) },
-                    { label: '剩余成本', value: formatAmount(overall.ipo_cost_h) },
-                    { label: '剩余价值', value: formatAmount(overall.ipo_value_h) },
-                  ],
+                  key: 'ipo_h',
+                  status: '在持上市',
+                  label: '其中：在持上市',
+                  nested: true,
+                  num: overall.ipo_num_h,
+                  costA: overall.ipo_cost_h_a,
+                  valueA: overall.ipo_value_h_a,
+                  mocA: overall.ipo_moc_h_a,
+                  cost: overall.ipo_cost_h,
+                  value: overall.ipo_value_h,
+                  moc: overall.ipo_moc_h,
                 },
                 {
-                  label: '已受理企业',
+                  key: 'sl',
                   status: '已受理',
-                  metrics: [
-                    { label: '数量', value: formatNumber(overall.sl_num) },
-                    { label: '成本', value: formatAmount(overall.sl_cost) },
-                    { label: '总价值', value: formatAmount(overall.sl_valuation) },
-                  ],
+                  label: '已受理',
+                  nested: false,
+                  num: overall.sl_num,
+                  costA: overall.sl_cost_a,
+                  valueA: overall.sl_valuation_a,
+                  mocA: overall.sl_moc_a,
+                  cost: overall.sl_cost,
+                  value: overall.sl_valuation,
+                  moc: overall.sl_moc,
                 },
                 {
-                  label: '已辅导企业',
+                  key: 'fd',
                   status: '辅导备案',
-                  metrics: [
-                    { label: '数量', value: formatNumber(overall.fd_num) },
-                    { label: '成本', value: formatAmount(overall.fd_cost) },
-                    { label: '总价值', value: formatAmount(overall.fd_valuation) },
-                  ],
+                  label: '已辅导',
+                  nested: false,
+                  num: overall.fd_num,
+                  costA: overall.fd_cost_a,
+                  valueA: overall.fd_valuation_a,
+                  mocA: overall.fd_moc_a,
+                  cost: overall.fd_cost,
+                  value: overall.fd_valuation,
+                  moc: overall.fd_moc,
                 },
-              ].map((item, idx) => (
+                {
+                  key: 'o',
+                  status: '其他',
+                  label: '其他',
+                  nested: false,
+                  num: overall.o_num,
+                  costA: overall.o_cost_a,
+                  valueA: overall.o_valuation_a,
+                  mocA: overall.o_moc_a,
+                  cost: overall.o_cost,
+                  value: overall.o_valuation,
+                  moc: overall.o_moc,
+                },
+              ].map((row) => (
                 <div
-                  key={idx}
-                  className={`perf-ipo-card${onIpoProgressDetail && item.status ? ' perf-clickable' : ''}`}
-                  onClick={onIpoProgressDetail && item.status ? () => onIpoProgressDetail(item.status) : undefined}
+                  key={row.key}
+                  className={`perf-status-bar${row.nested ? ' nested' : ''}${onIpoProgressDetail ? ' perf-clickable' : ''}`}
+                  onClick={onIpoProgressDetail ? () => onIpoProgressDetail(row.status) : undefined}
                 >
-                  <div className="perf-ipo-card-title">{item.label}</div>
-                  <div className="perf-ipo-card-metrics">
-                    {item.metrics.map((metric) => (
-                      <div key={metric.label} className="perf-ipo-card-metric">
-                        <span className="perf-ipo-card-num">{metric.value}</span>
-                        <span className="perf-ipo-card-sub">{metric.label}</span>
-                      </div>
-                    ))}
+                  <div className="perf-status-bar-name">{row.label}</div>
+                  <div className="perf-status-bar-metrics">
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">数量</span>
+                      <span className="perf-status-num">{formatNumber(row.num)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">成本</span>
+                      <span className="perf-status-num">{formatAmount(row.costA)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">总价值</span>
+                      <span className="perf-status-num">{formatAmount(row.valueA)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">MOC</span>
+                      <span className="perf-status-num">{formatRatio(row.mocA)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">成本(穿透)</span>
+                      <span className="perf-status-num">{formatAmount(row.cost)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">总价值(穿透)</span>
+                      <span className="perf-status-num">{formatAmount(row.value)}</span>
+                    </div>
+                    <div className="perf-status-metric">
+                      <span className="perf-status-sub">MOC(穿透)</span>
+                      <span className="perf-status-num">{formatRatio(row.moc)}</span>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -641,6 +760,7 @@ function PerformanceApp() {
   const [versionUpdateMonths, setVersionUpdateMonths] = useState([{ value: new Date() }])
   const [versionUpdateExisting, setVersionUpdateExisting] = useState({})
   const [versionUpdateSubmitting, setVersionUpdateSubmitting] = useState(false)
+  const [versionUpdateProgress, setVersionUpdateProgress] = useState([]) // [{ version, percent, phaseLabel, status, statusMessage }]
   const [versionRunLogVisible, setVersionRunLogVisible] = useState(false)
   const [versionRunLogTitle, setVersionRunLogTitle] = useState('')
   const [versionRunLogLines, setVersionRunLogLines] = useState([])
@@ -993,7 +1113,13 @@ function PerformanceApp() {
           break
         case 'listedEnterprises': {
           const status = modal.modalType || '已上市'
-          const titleMap = { 已上市: '已上市企业明细', 已受理: '已受理企业明细', 辅导备案: '已辅导企业明细' }
+          const titleMap = {
+            已上市: '已上市企业明细',
+            在持上市: '在持上市企业明细',
+            已受理: '已受理企业明细',
+            辅导备案: '已辅导企业明细',
+            其他: '其他企业明细',
+          }
           res = await performanceApi.exportListedEnterprises(selectedVersion, status)
           filename = `${selectedVersion}-${titleMap[status] || '上市进展企业明细'}-${date}.xlsx`
           break
@@ -1028,7 +1154,7 @@ function PerformanceApp() {
         const mgrList = modalData.list || []
 
         // 按 fund_type 分组（仅显示指定类型）
-        const ALLOWED_FUND_TYPES = ['母基金', '直投基金', '内部备案SPV']
+        const ALLOWED_FUND_TYPES = ['母基金', '直投基金', '内部备案SPV', '内部非备案SPV']
         const mgrGroups = {}
         mgrList.forEach((r) => {
           const type = r.fund_type || '其他'
@@ -1036,7 +1162,7 @@ function PerformanceApp() {
           if (!mgrGroups[type]) mgrGroups[type] = []
           mgrGroups[type].push(r)
         })
-        const typeOrder = ['母基金', '直投基金', '内部备案SPV']
+        const typeOrder = ['母基金', '直投基金', '内部备案SPV', '内部非备案SPV']
         const sortedMgrTypes = Object.keys(mgrGroups).sort((a, b) => {
           const ia = typeOrder.indexOf(a)
           const ib = typeOrder.indexOf(b)
@@ -1760,6 +1886,7 @@ function PerformanceApp() {
       case 'spvDetail': {
         const list = modalData.list || []
 
+        // 项目金额按行累加；基金实缴/外部LP为基金层口径，按基金去重后合计
         const sumGroup = (rows) => {
           const sum = {
             acc_sub: 0,
@@ -1768,12 +1895,17 @@ function PerformanceApp() {
             fund_paid: 0,
             lp_paid: 0,
           }
+          const seenFund = new Set()
           rows.forEach((r) => {
             sum.acc_sub += toNum(r.acc_sub) || 0
             sum.acc_paidin += toNum(r.acc_paidin) || 0
             sum.acc_receive += toNum(r.acc_receive) || 0
-            sum.fund_paid += toNum(r.fund_paid) || 0
-            sum.lp_paid += toNum(r.lp_paid) || 0
+            const fundKey = r.fund || ''
+            if (!seenFund.has(fundKey)) {
+              seenFund.add(fundKey)
+              sum.fund_paid += toNum(r.fund_paid) || 0
+              sum.lp_paid += toNum(r.lp_paid) || 0
+            }
           })
           return sum
         }
@@ -2037,20 +2169,34 @@ function PerformanceApp() {
       case 'listedEnterprises': {
         const list = modalData.list || []
         const summary = modalData.summary || {}
-        const isListed = (modal.modalType || '已上市') === '已上市'
+        const status = modal.modalType || '已上市'
+        const isListedLike = status === '已上市' || status === '在持上市'
+        const showDpi = !isListedLike
         const projectCountDedup = summary.projectCountDedup != null
           ? summary.projectCountDedup
           : new Set(list.map((r) => String(r.project || '').trim()).filter(Boolean)).size
         const sumPaid = summary.paid_amount != null
           ? Number(summary.paid_amount)
           : list.reduce((s, r) => s + (Number(r.paid_amount) || 0), 0)
+        const sumTotalPaid = summary.total_paid_amount != null
+          ? Number(summary.total_paid_amount)
+          : list.reduce((s, r) => s + (Number(r.total_paid_amount) || 0), 0)
+        const sumRestCost = summary.rest_cost != null
+          ? Number(summary.rest_cost)
+          : list.reduce((s, r) => s + (Number(r.rest_cost) || 0), 0)
+        const sumTotalRestCost = summary.total_rest_cost != null
+          ? Number(summary.total_rest_cost)
+          : list.reduce((s, r) => s + (Number(r.total_rest_cost != null ? r.total_rest_cost : (Number(r.rest_cost) || 0) + (Number(r.lp_rest_cost) || 0))), 0)
         const sumRealized = summary.realized != null
           ? Number(summary.realized)
           : list.reduce((s, r) => s + (Number(r.realized) || 0), 0)
         const sumUnrealized = summary.unrealized != null
           ? Number(summary.unrealized)
           : list.reduce((s, r) => s + (Number(r.unrealized) || 0), 0)
-        const sumTotal = summary.total_value != null
+        const sumValue = summary.value != null
+          ? Number(summary.value)
+          : list.reduce((s, r) => s + (Number(r.value) || 0), 0)
+        const sumTotalValue = summary.total_value != null
           ? Number(summary.total_value)
           : list.reduce((s, r) => s + (Number(r.total_value) || 0), 0)
         const sumDpi = summary.dpi != null
@@ -2058,7 +2204,8 @@ function PerformanceApp() {
           : (sumPaid !== 0 ? sumRealized / sumPaid : null)
         const sumMoc = summary.moc != null
           ? summary.moc
-          : (sumPaid !== 0 ? sumTotal / sumPaid : null)
+          : (sumPaid !== 0 ? sumValue / sumPaid : null)
+        const colSpanEmpty = showDpi ? 14 : 13
         return (
           <div className="perf-modal-investors-wrap perf-listed-ipo-wrap">
             <ModalInfo
@@ -2074,43 +2221,65 @@ function PerformanceApp() {
                   <col style={{ width: 120 }} />
                   <col style={{ width: 120 }} />
                   <col style={{ width: 110 }} />
-                  <col style={{ width: isListed ? 100 : 120 }} />
-                  <col style={{ width: 140 }} />
-                  <col style={{ width: 140 }} />
-                  <col style={{ width: 140 }} />
-                  <col style={{ width: 140 }} />
+                  <col style={{ width: isListedLike ? 100 : 120 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} />
+                  <col style={{ width: 130 }} />
                   <col style={{ width: 80 }} />
-                  <col style={{ width: 80 }} />
+                  {showDpi ? <col style={{ width: 80 }} /> : null}
                 </colgroup>
                 <thead>
                   <tr>
                     <th>基金名称</th>
                     <th>项目简称</th>
-                    <th>{isListed ? '上市日期' : '更新时间'}</th>
-                    <th>{isListed ? '股票代码' : '最新状态'}</th>
+                    <th>{isListedLike ? '上市日期' : '上市进展日期'}</th>
+                    <th>{isListedLike ? '股票代码' : '最新状态'}</th>
+                    <th className="perf-col-amount">投资成本(穿透)</th>
                     <th className="perf-col-amount">投资成本</th>
+                    <th className="perf-col-amount">剩余成本(穿透)</th>
+                    <th className="perf-col-amount">剩余成本</th>
                     <th className="perf-col-amount">已实现价值</th>
                     <th className="perf-col-amount">未实现价值</th>
+                    <th className="perf-col-amount">总价值(穿透)</th>
                     <th className="perf-col-amount">总价值</th>
                     <th className="perf-col-amount">MOC</th>
-                    <th className="perf-col-amount">DPI</th>
+                    {showDpi ? <th className="perf-col-amount">DPI</th> : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {list.map((row, i) => (
-                    <tr key={row.F_Id || i}>
-                      <td>{row.fund}</td>
-                      <td>{row.project}</td>
-                      <td>{formatDateOnly(row.ipo_date)}</td>
-                      <td>{isListed ? row.ticker : row.ipo_progress}</td>
-                      <td className="perf-td-num">{formatAmountYuanKeepZero(row.paid_amount)}</td>
-                      <td className="perf-td-num">{formatAmountYuanKeepZero(row.realized)}</td>
-                      <td className="perf-td-num">{formatAmountYuanKeepZero(row.unrealized)}</td>
-                      <td className="perf-td-num">{formatAmountYuanKeepZero(row.total_value)}</td>
-                      <td className="perf-td-num">{formatDecimal2(row.moc)}</td>
-                      <td className="perf-td-num">{formatDecimal2(row.dpi)}</td>
+                  {list.map((row, i) => {
+                    const totalRest = row.total_rest_cost != null
+                      ? row.total_rest_cost
+                      : (Number(row.rest_cost) || 0) + (Number(row.lp_rest_cost) || 0)
+                    return (
+                      <tr key={row.F_Id || i}>
+                        <td>{row.fund}</td>
+                        <td>{row.project}</td>
+                        <td>{formatDateOnly(row.ipo_date)}</td>
+                        <td>{isListedLike ? (row.ticker || '-') : (row.ipo_progress || '-')}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(row.paid_amount)}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(row.total_paid_amount)}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(row.rest_cost)}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(totalRest)}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(row.realized)}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(row.unrealized)}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(row.value)}</td>
+                        <td className="perf-td-num">{formatAmountYuanKeepZero(row.total_value)}</td>
+                        <td className="perf-td-num">{formatDecimal2(row.moc)}</td>
+                        {showDpi ? <td className="perf-td-num">{formatDecimal2(row.dpi)}</td> : null}
+                      </tr>
+                    )
+                  })}
+                  {list.length === 0 && (
+                    <tr>
+                      <td colSpan={colSpanEmpty} className="perf-empty-cell">暂无数据</td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
                 {list.length > 0 && (
                   <tfoot>
@@ -2120,11 +2289,15 @@ function PerformanceApp() {
                       <td />
                       <td />
                       <td className="perf-td-num">{formatAmountYuanKeepZero(sumPaid)}</td>
+                      <td className="perf-td-num">{formatAmountYuanKeepZero(sumTotalPaid)}</td>
+                      <td className="perf-td-num">{formatAmountYuanKeepZero(sumRestCost)}</td>
+                      <td className="perf-td-num">{formatAmountYuanKeepZero(sumTotalRestCost)}</td>
                       <td className="perf-td-num">{formatAmountYuanKeepZero(sumRealized)}</td>
                       <td className="perf-td-num">{formatAmountYuanKeepZero(sumUnrealized)}</td>
-                      <td className="perf-td-num">{formatAmountYuanKeepZero(sumTotal)}</td>
+                      <td className="perf-td-num">{formatAmountYuanKeepZero(sumValue)}</td>
+                      <td className="perf-td-num">{formatAmountYuanKeepZero(sumTotalValue)}</td>
                       <td className="perf-td-num">{formatDecimal2(sumMoc)}</td>
-                      <td className="perf-td-num">{formatDecimal2(sumDpi)}</td>
+                      {showDpi ? <td className="perf-td-num">{formatDecimal2(sumDpi)}</td> : null}
                     </tr>
                   </tfoot>
                 )}
@@ -2341,8 +2514,10 @@ function PerformanceApp() {
       ipoCompanies: `上市企业明细【${modal.modalType === 'cumulative' ? '累计' : '当前'}】`,
       listedEnterprises: ({
         已上市: '已上市企业明细',
+        在持上市: '在持上市企业明细',
         已受理: '已受理企业明细',
         辅导备案: '已辅导企业明细',
+        其他: '其他企业明细',
       })[modal.modalType] || '已上市企业明细',
       regionCompanies: `区域企业明细【${modal.modalType === 'cumulative' ? '累计' : '当前'}】`,
     }
@@ -2523,8 +2698,12 @@ function PerformanceApp() {
         visible={modal.type === 'versionUpdate'}
         title="数据版本更新"
         onClose={() => {
+          if (versionUpdateSubmitting) {
+            Message.info('版本仍在创建中，可稍后在执行明细中查看进度')
+          }
           closeModal()
           setVersionUpdateMonths([{ value: new Date() }])
+          if (!versionUpdateSubmitting) setVersionUpdateProgress([])
         }}
         className="sheet-modal-narrow"
       >
@@ -2537,19 +2716,21 @@ function PerformanceApp() {
                   <MonthYearPicker
                     value={item.value}
                     onChange={(v) => {
+                      if (versionUpdateSubmitting) return
                       const next = versionUpdateMonths.map((m, i) =>
                         i === index ? { value: v || null } : m
                       )
                       setVersionUpdateMonths(next)
                     }}
                     placeholder="选择年月"
+                    disabled={versionUpdateSubmitting}
                   />
-                  {versionUpdateMonths.length > 1 && (
+                  {versionUpdateMonths.length > 1 && !versionUpdateSubmitting && (
                     <Button type="text" status="danger" icon={<IconDelete />} onClick={() => setVersionUpdateMonths(versionUpdateMonths.filter((_, i) => i !== index))} />
                   )}
                 </div>
               ))}
-              {versionUpdateMonths.length < 6 && (
+              {versionUpdateMonths.length < 6 && !versionUpdateSubmitting && (
                 <Button type="dashed" long onClick={() => setVersionUpdateMonths([...versionUpdateMonths, { value: null }])}>
                   <IconPlus style={{ marginRight: 6 }} />
                   添加月份
@@ -2584,13 +2765,64 @@ function PerformanceApp() {
                 </div>
               )
             })()}
+            {(versionUpdateSubmitting || versionUpdateProgress.length > 0) && (
+              <div style={{ background: '#f7f8fa', borderRadius: 6, padding: 16, marginBottom: 8 }}>
+                <div style={{ fontWeight: 500, color: '#1d2129', marginBottom: 12 }}>创建进度</div>
+                {versionUpdateProgress.map((p) => {
+                  const status = String(p.status || '')
+                  const failed = status === 'failed' || p.deleted
+                  const done = status === 'ready' && !failed
+                  const color = failed ? '#f53f3f' : (done ? '#00b42a' : '#165dff')
+                  return (
+                    <div key={p.version} style={{ marginBottom: 14 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                          <span style={{ fontWeight: 500, color: '#165dff' }}>{p.version}</span>
+                          <span style={{ color: '#4e5969', fontSize: 13 }}>{p.phaseLabel || '处理中'}</span>
+                          {p.statusMessage ? (
+                            <span style={{ color: '#86909c', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 }}>
+                              {p.statusMessage}
+                            </span>
+                          ) : null}
+                        </div>
+                        <Button
+                          type="text"
+                          size="mini"
+                          onClick={async () => {
+                            try {
+                              const res = await performanceApi.getVersionProgress(p.version)
+                              const logs = res.data?.data?.logs || []
+                              showVersionRunLogs(
+                                `版本创建明细（${p.version}）`,
+                                Array.isArray(logs) ? logs : []
+                              )
+                            } catch (e) {
+                              Message.error('获取执行明细失败')
+                            }
+                          }}
+                        >
+                          明细
+                        </Button>
+                      </div>
+                      <Progress
+                        percent={Math.max(0, Math.min(100, Number(p.percent) || 0))}
+                        status={failed ? 'error' : (done ? 'success' : 'normal')}
+                        color={color}
+                        animation={versionUpdateSubmitting && !done && !failed}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
           <SheetActions
             onCancel={() => {
               closeModal()
               setVersionUpdateMonths([{ value: new Date() }])
+              if (!versionUpdateSubmitting) setVersionUpdateProgress([])
             }}
-            submitLabel="更新数据"
+            submitLabel={versionUpdateSubmitting ? '处理中...' : '更新数据'}
             submitType="button"
             submitLoading={versionUpdateSubmitting}
             onSubmitClick={async () => {
@@ -2601,16 +2833,84 @@ function PerformanceApp() {
                 Message.warning('请至少选择一个月份')
                 return
               }
+              const previewVersions = months.map((dateStr) => {
+                const existing = versionUpdateExisting[dateStr]
+                let versionNum = '01'
+                if (existing && existing.maxVersion) {
+                  const match = existing.maxVersion.match(/V(\d+)$/)
+                  if (match) versionNum = String(parseInt(match[1], 10) + 1).padStart(2, '0')
+                }
+                return `${dateStr.replace(/-/g, '')}V${versionNum}`
+              })
               setVersionUpdateSubmitting(true)
+              setVersionUpdateProgress(
+                previewVersions.map((version) => ({
+                  version,
+                  percent: 1,
+                  phaseLabel: '排队中',
+                  status: 'pending',
+                  statusMessage: null,
+                  deleted: false,
+                }))
+              )
+
+              let pollTimer = null
+              const pollProgress = async (versionList) => {
+                const next = []
+                for (const version of versionList) {
+                  try {
+                    const res = await performanceApi.getVersionProgress(version)
+                    const d = res.data?.data || {}
+                    next.push({
+                      version,
+                      percent: d.percent ?? 0,
+                      phaseLabel: d.phaseLabel || '处理中',
+                      status: d.status || 'running',
+                      statusMessage: d.statusMessage || null,
+                      deleted: !!d.deleted,
+                    })
+                  } catch (_) {
+                    next.push({
+                      version,
+                      percent: 5,
+                      phaseLabel: '处理中',
+                      status: 'running',
+                      statusMessage: null,
+                      deleted: false,
+                    })
+                  }
+                }
+                setVersionUpdateProgress(next)
+              }
+
               try {
+                pollTimer = setInterval(() => {
+                  pollProgress(previewVersions)
+                }, 1500)
+                await pollProgress(previewVersions)
+
                 const res = await performanceApi.createVersion({ date: months[0], months })
+                if (pollTimer) clearInterval(pollTimer)
+
                 if (res.data.success) {
-                  const versions = res.data.data?.versions || []
+                  const versions = res.data.data?.versions || previewVersions
                   const runLogsMap = res.data.data?.runLogs || {}
-                  const flatLogs = versions.flatMap((v) => runLogsMap[v] || [])
+                  setVersionUpdateProgress(
+                    versions.map((version) => ({
+                      version,
+                      percent: 100,
+                      phaseLabel: '已完成',
+                      status: 'ready',
+                      statusMessage: null,
+                      deleted: false,
+                    }))
+                  )
                   Message.success(`版本创建成功${versions.length ? `：${versions.join('、')}` : ''}`)
-                  showVersionRunLogs(`版本创建执行日志${versions.length ? `（${versions.join('、')}）` : ''}`, flatLogs)
-                  closeModal()
+                  const flatLogs = versions.flatMap((v) => runLogsMap[v] || [])
+                  // 不自动弹出明细；用户点「明细」查看
+                  if (!flatLogs.length) {
+                    /* keep progress panel */
+                  }
                   const dateList = await loadDates()
                   const targetDate = dateList[0] || selectedDate
                   if (targetDate) {
@@ -2621,20 +2921,43 @@ function PerformanceApp() {
                     }
                   }
                 } else {
+                  const failVer = res.data.data?.version || previewVersions[0]
                   const failLogs = res.data.data?.runLogs || []
+                  setVersionUpdateProgress((prev) =>
+                    prev.map((p) => (
+                      p.version === failVer
+                        ? { ...p, status: 'failed', phaseLabel: '失败', percent: Math.max(p.percent || 0, 10) }
+                        : p
+                    ))
+                  )
                   Message.error(res.data.message || '版本创建失败')
-                  showVersionRunLogs('版本创建失败 · 执行日志', Array.isArray(failLogs) ? failLogs : [])
+                  showVersionRunLogs('版本创建失败 · 执行明细', Array.isArray(failLogs) ? failLogs : [])
                 }
               } catch (e) {
+                if (pollTimer) clearInterval(pollTimer)
                 console.error(e)
                 const failLogs = e?.response?.data?.data?.runLogs || []
-                const failVer = e?.response?.data?.data?.version
+                const failVer = e?.response?.data?.data?.version || previewVersions[0]
+                setVersionUpdateProgress((prev) =>
+                  prev.map((p) => (
+                    p.version === failVer || previewVersions.includes(p.version)
+                      ? {
+                          ...p,
+                          status: 'failed',
+                          phaseLabel: '失败',
+                          percent: Math.max(p.percent || 0, 10),
+                          deleted: true,
+                        }
+                      : p
+                  ))
+                )
                 Message.error(e?.response?.data?.message || '版本创建失败')
                 showVersionRunLogs(
-                  `版本创建失败 · 执行日志${failVer ? `（${failVer}）` : ''}`,
+                  `版本创建失败 · 执行明细${failVer ? `（${failVer}）` : ''}`,
                   Array.isArray(failLogs) ? failLogs : []
                 )
               } finally {
+                if (pollTimer) clearInterval(pollTimer)
                 setVersionUpdateSubmitting(false)
               }
             }}

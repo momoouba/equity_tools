@@ -22,7 +22,7 @@ router.get('/manager', async (req, res) => {
     const rows = await db.query(
       `SELECT fof_num, direct_num, sub_amount, sub_add, 
               paid_in_amount, paid_in_add, dis_amount, dis_add,
-              spv_num
+              spv_num, spv_num_f
        FROM b_manage_indicator
        WHERE version = ? AND F_DeleteMark = 0`,
       [version]
@@ -63,6 +63,7 @@ router.get('/manager', async (req, res) => {
           disAmount: null,
           disAdd: null,
           spvNum: null,
+          spvNumF: null,
           fofSinceYear: fofSinceYear,
           directSinceYear: directSinceYear
         }
@@ -82,6 +83,7 @@ router.get('/manager', async (req, res) => {
         disAmount: data.dis_amount,
         disAdd: data.dis_add,
         spvNum: data.spv_num,
+        spvNumF: data.spv_num_f,
         fofSinceYear: fofSinceYear,
         directSinceYear: directSinceYear
       }
@@ -357,15 +359,23 @@ router.get('/portfolio', async (req, res) => {
               fund_inv_w, fund_inv_change_w, fund_sub_w, fund_sub_change_w,
               fund_paidin_w, fund_paidin_change_w, fund_exit_w, fund_exit_change_w,
               fund_exit_amount_w, fund_exit_amount_change_w, fund_receive_w, fund_receive_change_w,
-              project_inv, project_inv_change, project_paidin, project_paidin_change,
-              project_exit, project_exit_change, project_receive, project_receive_change,
+              project_inv, project_inv_change,
+              project_paidin, project_paidin_change,
+              project_paidin_ct, project_paidin_change_ct,
+              project_exit, project_exit_change,
+              project_receive, project_receive_change,
+              project_receive_ct, project_receive_change_ct,
               spv_paidin, spv_paidin_change, spv_receive, spv_receive_change,
-              ipo_num, ipo_cost, ipo_valuation,
-              fd_num, fd_cost, fd_valuation,
-              sl_num, sl_cost, sl_valuation,
-              project_h, project_h_change, rest_cost_h, rest_cost_h_change,
-              unrealized_h, unrealized_h_change,
-              ipo_num_h, ipo_cost_h, ipo_value_h
+              project_h, project_h_change,
+              rest_cost_h, rest_cost_h_change, rest_cost_h_ct, rest_cost_h_change_ct,
+              unrealized_h, unrealized_h_change, unrealized_h_ct, unrealized_h_change_ct,
+              q_total_value, q_total_value_change, q_moc, q_dpi,
+              c_total_value, c_total_value_change, c_moc, c_dpi,
+              ipo_num, ipo_cost, ipo_valuation, ipo_moc, ipo_cost_a, ipo_valuation_a, ipo_moc_a,
+              ipo_num_h, ipo_cost_h, ipo_value_h, ipo_moc_h, ipo_cost_h_a, ipo_value_h_a, ipo_moc_h_a,
+              fd_num, fd_cost, fd_valuation, fd_moc, fd_cost_a, fd_valuation_a, fd_moc_a,
+              sl_num, sl_cost, sl_valuation, sl_moc, sl_cost_a, sl_valuation_a, sl_moc_a,
+              o_num, o_cost, o_valuation, o_moc, o_cost_a, o_valuation_a, o_moc_a
        FROM b_all_indicator
        WHERE version = ? AND F_DeleteMark = 0`,
       [version]
@@ -451,14 +461,16 @@ router.get('/spv-detail', async (req, res) => {
       return res.status(400).json({ success: false, message: '版本号不能为空' });
     }
     
+    // 弹窗：内部 SPV，穿透后外部LP实缴(eff_lp)>0 且基金实缴>0（排除纯母基金出资摊到 LP 的行）
     const rows = await db.query(
-      `SELECT fund, fund_type, set_up_date, transaction_type, project,
-              acc_sub, acc_paidin, acc_exit, acc_receive, fund_paid, lp_paid
-       FROM b_investment_spv
-       WHERE version = ? AND F_DeleteMark = 0
-         AND (lp_paid IS NOT NULL AND lp_paid > 0)
-         AND fund_type = '内部备案SPV'
-       ORDER BY set_up_date ASC`,
+      `SELECT s.fund, s.fund_type, s.set_up_date, s.transaction_type, s.project,
+              s.acc_sub, s.acc_paidin, s.acc_exit, s.acc_receive, s.fund_paid, s.lp_paid
+       FROM b_investment_spv s
+       WHERE s.version = ? AND s.F_DeleteMark = 0
+         AND COALESCE(s.fund_type, '') LIKE '%内部%'
+         AND COALESCE(s.lp_paid, 0) > 0
+         AND COALESCE(s.fund_paid, 0) > 0
+       ORDER BY s.set_up_date ASC, s.first_date ASC`,
       [version]
     );
     
@@ -604,11 +616,11 @@ router.get('/ipo-companies', async (req, res) => {
   }
 });
 
-const IPO_P_STATUS_WHITELIST = ['已上市', '已受理', '辅导备案'];
+const IPO_P_STATUS_WHITELIST = ['已上市', '在持上市', '已受理', '辅导备案', '其他'];
 
 /**
  * 直投项目-上市进展企业明细（b_ipo_p）
- * GET /api/performance/dashboard/listed-enterprises?version=xxx&status=已上市|已受理|辅导备案
+ * GET /api/performance/dashboard/listed-enterprises?version=xxx&status=已上市|在持上市|已受理|辅导备案|其他
  */
 router.get('/listed-enterprises', async (req, res) => {
   try {
@@ -620,36 +632,57 @@ router.get('/listed-enterprises', async (req, res) => {
       return res.status(400).json({ success: false, message: '无效的上市状态' });
     }
 
+    let statusWhere = 'ipo_status = ?';
+    const statusParams = [version];
+    if (status === '在持上市') {
+      statusWhere = `ipo_status = '已上市' AND COALESCE(rest_cost, 0) > 1000`;
+    } else if (status === '其他') {
+      statusWhere = 'ipo_status IS NULL';
+    } else {
+      statusParams.push(status);
+    }
+
     const rows = await db.query(
-      `SELECT p.fund, p.project, p.ipo_date, p.ticker, p.ipo_progress, p.paid_amount, p.realized, p.unrealized, p.total_value,
-              p.DPI AS dpi, p.MOC AS moc
+      `SELECT p.fund, p.project, p.ipo_date, p.ticker, p.ipo_progress, p.ipo_status,
+              p.paid_amount, p.total_paid_amount, p.rest_cost, p.lp_rest_cost,
+              (COALESCE(p.rest_cost, 0) + COALESCE(p.lp_rest_cost, 0)) AS total_rest_cost,
+              p.realized, p.unrealized, p.value, p.total_value,
+              p.DPI AS dpi, p.MOC AS moc, p.total_DPI AS total_dpi, p.total_MOC AS total_moc
        FROM b_ipo_p p
        INNER JOIN (
          SELECT fund, project, MAX(F_Id) AS max_id
          FROM b_ipo_p
-         WHERE version = ? AND F_DeleteMark = 0 AND ipo_status = ?
+         WHERE version = ? AND F_DeleteMark = 0 AND (${statusWhere})
          GROUP BY fund, project
        ) d ON d.max_id = p.F_Id
        ORDER BY p.ipo_date DESC, p.fund ASC, p.project ASC`,
-      [version, status]
+      statusParams
     );
 
     const list = Array.isArray(rows) ? rows : [];
     const projectSet = new Set();
     let paidAmount = 0;
+    let totalPaidAmount = 0;
+    let restCost = 0;
+    let totalRestCost = 0;
     let realized = 0;
     let unrealized = 0;
+    let directValue = 0;
     let totalValue = 0;
     for (const row of list) {
       const p = row.project != null ? String(row.project).trim() : '';
       if (p) projectSet.add(p);
       paidAmount += Number(row.paid_amount) || 0;
+      totalPaidAmount += Number(row.total_paid_amount) || 0;
+      restCost += Number(row.rest_cost) || 0;
+      totalRestCost += Number(row.total_rest_cost) || 0;
       realized += Number(row.realized) || 0;
       unrealized += Number(row.unrealized) || 0;
+      directValue += Number(row.value) || 0;
       totalValue += Number(row.total_value) || 0;
     }
     const dpi = paidAmount !== 0 ? realized / paidAmount : null;
-    const moc = paidAmount !== 0 ? totalValue / paidAmount : null;
+    const moc = paidAmount !== 0 ? directValue / paidAmount : null;
 
     res.json({
       success: true,
@@ -659,8 +692,12 @@ router.get('/listed-enterprises', async (req, res) => {
         summary: {
           projectCountDedup: projectSet.size,
           paid_amount: paidAmount,
+          total_paid_amount: totalPaidAmount,
+          rest_cost: restCost,
+          total_rest_cost: totalRestCost,
           realized,
           unrealized,
+          value: directValue,
           total_value: totalValue,
           dpi,
           moc,

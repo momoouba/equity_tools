@@ -194,9 +194,12 @@ function dedupeHkIpoRowsForListingMail(rows) {
   });
 }
 
-/** IPO 审核（昨日）邮件：排除「新上市」，该状态已在「IPO上市（昨日）」中展示（港股为主） */
+/** IPO 审核（昨日）邮件：排除「新上市/上市」，该状态已在「IPO上市（昨日）」中展示（港股为主） */
 function filterNewlyListedFromIpoAuditMailRows(rows) {
-  return rows.filter((r) => toSimplified(String(r.status || '').trim()) !== '新上市');
+  return rows.filter((r) => {
+    const st = toSimplified(String(r.status || '').trim());
+    return st !== '新上市' && st !== '上市';
+  });
 }
 
 function listingMailForceSimplifiedField(val) {

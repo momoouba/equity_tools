@@ -18,9 +18,25 @@ const { syncNewShareCalendar, shortenNewShareSyncError } = require('../../utils/
 const { syncGuidanceProgress } = require('../../utils/listing/guidanceProgressService');
 const { syncOverseasFiling, DEFAULT_CSRC_PORTAL_URL } = require('../../utils/listing/overseasFilingService');
 const { createShanghaiDate, formatDateOnly, subtractOneBeijingCalendarDay } = require('../../utils/listing/listingBeijingDate');
+const {
+  parseCrawlExchanges,
+  serializeCrawlExchanges,
+  clampSyncWindow,
+} = require('../../utils/listing/listingCrawlScope');
 
 // #13: 手动同步互斥锁改用 DB 持久化（通过 tryAcquireTaskLock / releaseTaskLock），与定时任务共享同一锁表
 const DEFAULT_MIN_SYNC_DATE = '2026-01-01';
+const LISTING_CONFIG_SELECT = `
+        F_Id AS id, name, interface_type, request_url,
+        DATE_FORMAT(min_sync_date, '%Y-%m-%d') AS min_sync_date,
+        DATE_FORMAT(max_sync_date, '%Y-%m-%d') AS max_sync_date,
+        crawl_exchanges,
+        cron_expression,
+        DATE_FORMAT(last_sync_time, '%Y-%m-%d %H:%i:%s') AS last_sync_time,
+        DATE_FORMAT(last_sync_range_end, '%Y-%m-%d') AS last_sync_range_end,
+        status, is_active, news_interface_type, skip_holiday,
+        ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex,
+        DATE_FORMAT(F_CreatorTime, '%Y-%m-%d %H:%i:%s') AS created_at`;
 const LISTING_DEFAULT_CONFIG_TEMPLATES = [
   { name: '交易所IPO主爬虫', interface_type: 'crawler', news_interface_type: 'exchange_ipo', request_url: null },
   { name: '打新日历', interface_type: 'crawler', news_interface_type: 'new_share', request_url: null },
@@ -118,15 +134,7 @@ async function listConfig(req, res) {
     if (!(await hasListingFeature(user.id, user.account, LISTING_FEATURE.LISTING_CONFIG))) return forbidden(res);
 
     const rows = await db.query(`
-      SELECT
-        F_Id AS id, name, interface_type, request_url,
-        DATE_FORMAT(min_sync_date, '%Y-%m-%d') AS min_sync_date,
-        cron_expression,
-        DATE_FORMAT(last_sync_time, '%Y-%m-%d %H:%i:%s') AS last_sync_time,
-        DATE_FORMAT(last_sync_range_end, '%Y-%m-%d') AS last_sync_range_end,
-        status, is_active, news_interface_type, skip_holiday,
-        ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex,
-        DATE_FORMAT(F_CreatorTime, '%Y-%m-%d %H:%i:%s') AS created_at
+      SELECT ${LISTING_CONFIG_SELECT}
       FROM listing_data_config
       ORDER BY F_CreatorTime DESC
     `);
@@ -157,17 +165,24 @@ async function createConfig(req, res) {
     const encryptedIfindUsername = body.ifind_username ? encryptText(String(body.ifind_username).trim()) : null;
     const encryptedIfindPassword = body.ifind_password ? encryptText(String(body.ifind_password).trim()) : null;
     const encryptedIfindToken = body.ifind_token ? encryptText(String(body.ifind_token).trim()) : null;
+    const crawlExchanges =
+      body.news_interface_type === 'exchange_ipo'
+        ? serializeCrawlExchanges(body.crawl_exchanges)
+        : null;
+    const maxSyncDate = normalizeYmd(body.max_sync_date) || null;
     await db.execute(
       `INSERT INTO listing_data_config (
-        F_Id, name, interface_type, request_url, min_sync_date, cron_expression, last_sync_time, status, is_active, news_interface_type, skip_holiday,
+        F_Id, name, interface_type, request_url, min_sync_date, max_sync_date, crawl_exchanges, cron_expression, last_sync_time, status, is_active, news_interface_type, skip_holiday,
         ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex
-      ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         body.name,
         body.interface_type || 'crawler',
         body.request_url || null,
         normalizeYmd(body.min_sync_date) || DEFAULT_MIN_SYNC_DATE,
+        maxSyncDate,
+        crawlExchanges,
         body.cron_expression || null,
         body.status || 'draft',
         body.is_active !== undefined ? body.is_active : 1,
@@ -190,14 +205,7 @@ async function createConfig(req, res) {
       ]
     );
     const row = await db.query(
-      `SELECT
-         F_Id AS id, name, interface_type, request_url,
-         DATE_FORMAT(min_sync_date, '%Y-%m-%d') AS min_sync_date,
-         cron_expression,
-         DATE_FORMAT(last_sync_time, '%Y-%m-%d %H:%i:%s') AS last_sync_time,
-         DATE_FORMAT(last_sync_range_end, '%Y-%m-%d') AS last_sync_range_end, status, is_active, news_interface_type, skip_holiday,
-         ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex,
-         DATE_FORMAT(F_CreatorTime, '%Y-%m-%d %H:%i:%s') AS created_at
+      `SELECT ${LISTING_CONFIG_SELECT}
        FROM listing_data_config
        WHERE F_Id = ?`,
       [id]
@@ -255,15 +263,18 @@ async function initDefaultConfigs(req, res) {
       const id = await generateId('listing_data_config');
       await db.execute(
         `INSERT INTO listing_data_config (
-          F_Id, name, interface_type, request_url, min_sync_date, cron_expression, last_sync_time, status, is_active, news_interface_type, skip_holiday,
+          F_Id, name, interface_type, request_url, min_sync_date, max_sync_date, crawl_exchanges, cron_expression, last_sync_time, status, is_active, news_interface_type, skip_holiday,
           ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex
-        ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           tpl.name,
           tpl.interface_type,
           tpl.request_url || null,
           DEFAULT_MIN_SYNC_DATE,
+          tpl.news_interface_type === 'exchange_ipo'
+            ? serializeCrawlExchanges(null)
+            : null,
           '0 0 8 * * ? *',
           'active',
           1,
@@ -322,9 +333,14 @@ async function updateConfig(req, res) {
         : null
       : undefined;
     const ifindEnabled = body.ifind_enabled === true || body.ifind_enabled === 1 || body.ifind_enabled === '1' ? 1 : 0;
+    const crawlExchanges =
+      body.news_interface_type === 'exchange_ipo'
+        ? serializeCrawlExchanges(body.crawl_exchanges)
+        : null;
+    const maxSyncDate = normalizeYmd(body.max_sync_date) || null;
     await db.execute(
       `UPDATE listing_data_config SET
-        name = ?, interface_type = ?, request_url = ?, min_sync_date = ?, cron_expression = ?, status = ?, is_active = ?, news_interface_type = ?, skip_holiday = ?,
+        name = ?, interface_type = ?, request_url = ?, min_sync_date = ?, max_sync_date = ?, crawl_exchanges = ?, cron_expression = ?, status = ?, is_active = ?, news_interface_type = ?, skip_holiday = ?,
         ifind_enabled = ?, ${ifindUsernameSql} ${ifindPasswordSql} ${ifindTokenSql}
         ifind_dr_code = ?, ifind_query_params = ?, ifind_fields = ?, ifind_format = ?, ifind_fallback_to_hkex = ?
        WHERE F_Id = ?`,
@@ -333,6 +349,8 @@ async function updateConfig(req, res) {
         body.interface_type,
         body.request_url,
         normalizeYmd(body.min_sync_date) || DEFAULT_MIN_SYNC_DATE,
+        maxSyncDate,
+        crawlExchanges,
         body.cron_expression,
         body.status,
         body.is_active,
@@ -356,14 +374,7 @@ async function updateConfig(req, res) {
       ]
     );
     const row = await db.query(
-      `SELECT
-         F_Id AS id, name, interface_type, request_url,
-         DATE_FORMAT(min_sync_date, '%Y-%m-%d') AS min_sync_date,
-         cron_expression,
-         DATE_FORMAT(last_sync_time, '%Y-%m-%d %H:%i:%s') AS last_sync_time,
-         DATE_FORMAT(last_sync_range_end, '%Y-%m-%d') AS last_sync_range_end, status, is_active, news_interface_type, skip_holiday,
-         ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex,
-         DATE_FORMAT(F_CreatorTime, '%Y-%m-%d %H:%i:%s') AS created_at
+      `SELECT ${LISTING_CONFIG_SELECT}
        FROM listing_data_config
        WHERE F_Id = ?`,
       [id]
@@ -411,15 +422,19 @@ async function copyListingConfig(req, res) {
     const skip_holiday = src.skip_holiday === 1 || src.skip_holiday === true ? 1 : 0;
     await db.execute(
       `INSERT INTO listing_data_config (
-        F_Id, name, interface_type, request_url, min_sync_date, cron_expression, last_sync_time, last_sync_range_end, status, is_active, news_interface_type, skip_holiday,
+        F_Id, name, interface_type, request_url, min_sync_date, max_sync_date, crawl_exchanges, cron_expression, last_sync_time, last_sync_range_end, status, is_active, news_interface_type, skip_holiday,
         ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex
-      ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         newId,
         `${src.name}（副本）`,
         src.interface_type,
         src.request_url,
         normalizeYmd(src.min_sync_date) || DEFAULT_MIN_SYNC_DATE,
+        normalizeYmd(src.max_sync_date) || null,
+        src.news_interface_type === 'exchange_ipo'
+          ? serializeCrawlExchanges(src.crawl_exchanges)
+          : null,
         src.cron_expression,
         src.status || 'draft',
         src.is_active,
@@ -438,14 +453,7 @@ async function copyListingConfig(req, res) {
       ]
     );
     const row = await db.query(
-      `SELECT
-         F_Id AS id, name, interface_type, request_url,
-         DATE_FORMAT(min_sync_date, '%Y-%m-%d') AS min_sync_date,
-         cron_expression,
-         DATE_FORMAT(last_sync_time, '%Y-%m-%d %H:%i:%s') AS last_sync_time,
-         DATE_FORMAT(last_sync_range_end, '%Y-%m-%d') AS last_sync_range_end, status, is_active, news_interface_type, skip_holiday,
-         ifind_enabled, ifind_username, ifind_password, ifind_token, ifind_dr_code, ifind_query_params, ifind_fields, ifind_format, ifind_fallback_to_hkex,
-         DATE_FORMAT(F_CreatorTime, '%Y-%m-%d %H:%i:%s') AS created_at
+      `SELECT ${LISTING_CONFIG_SELECT}
        FROM listing_data_config
        WHERE F_Id = ?`,
       [newId]
@@ -466,14 +474,14 @@ async function copyListingConfig(req, res) {
 
 /**
  * POST /listing-config/:id/sync
- * body: { startDate, endDate? } — 打新日历仅需 startDate（**含当日**：内部对 A 股申购日 / 港股上市日 使用「> 前一北京日历日」作增量下界）；其余类型仍为闭区间
+ * body: { startDate, endDate?, exchanges? } — 打新日历仅需 startDate；交易所IPO可传 exchanges 覆盖配置中的爬取所
  */
 async function syncListingConfig(req, res) {
   try {
     const user = await assertAdminListing(req, res);
     if (!user) return;
 
-    const { startDate, endDate } = req.body || {};
+    const { startDate, endDate, exchanges } = req.body || {};
     if (!startDate) {
       return res.status(400).json({ success: false, message: '请提供 startDate（YYYY-MM-DD）' });
     }
@@ -491,15 +499,25 @@ async function syncListingConfig(req, res) {
     if (sourceType !== 'new_share' && !endDateFinal) {
       return res.status(400).json({ success: false, message: '请提供 startDate、endDate（YYYY-MM-DD）' });
     }
-    const minSyncDate = normalizeYmd(cfg.min_sync_date);
-    const effectiveStart = minSyncDate ? maxYmd(startDate, minSyncDate) : normalizeYmd(startDate) || String(startDate || '').trim().slice(0, 10);
-    if (minSyncDate && effectiveStart > endDateFinal) {
-      return res.status(400).json({
-        success: false,
-        message: `开始日期早于配置最早同步日期，且裁剪后区间无效（min_sync_date=${minSyncDate}）`,
-      });
+    const clamped = clampSyncWindow({
+      startDate,
+      endDate: endDateFinal,
+      minSyncDate: cfg.min_sync_date,
+      maxSyncDate: sourceType === 'new_share' ? null : cfg.max_sync_date,
+    });
+    if (clamped.error) {
+      return res.status(400).json({ success: false, message: clamped.error });
     }
-    const taskKey = buildTaskKey(cfg, effectiveStart, endDateFinal);
+    const effectiveStart = clamped.start;
+    const effectiveEnd = clamped.end;
+    const minSyncDate = normalizeYmd(cfg.min_sync_date);
+    const hasExchangeOverride =
+      exchanges != null &&
+      (Array.isArray(exchanges) ? exchanges.length > 0 : String(exchanges).trim() !== '');
+    const crawlExchanges = parseCrawlExchanges(
+      hasExchangeOverride ? exchanges : cfg.crawl_exchanges
+    );
+    const taskKey = buildTaskKey(cfg, effectiveStart, effectiveEnd);
     // #13: 使用 DB 持久化锁替代内存 Set
     const manualLockAcquired = await tryAcquireTaskLock(taskKey);
     if (!manualLockAcquired) {
@@ -513,7 +531,7 @@ async function syncListingConfig(req, res) {
     let logId = null;
     try {
       console.log(
-        `[上市进展手动同步] 收到触发请求 cfg=${cfg.id} name=${cfg.name || '-'} sourceType=${sourceType} start=${startDate} effectiveStart=${effectiveStart} end=${endDateFinal} operator=${user.account || user.id}`
+        `[上市进展手动同步] 收到触发请求 cfg=${cfg.id} name=${cfg.name || '-'} sourceType=${sourceType} start=${startDate} effectiveStart=${effectiveStart} end=${effectiveEnd} exchanges=${crawlExchanges.join(',')} operator=${user.account || user.id}`
       );
       logId = await createExecutionLog({
         configId: cfg.id,
@@ -521,25 +539,25 @@ async function syncListingConfig(req, res) {
         sourceType,
         triggerType: 'manual',
         windowStart: effectiveStart,
-        windowEnd: endDateFinal,
+        windowEnd: effectiveEnd,
         taskKey,
       });
       console.log(`[上市进展手动同步] 已创建执行日志 logId=${logId} taskKey=${taskKey}`);
       await appendExecutionLogProgress(
         logId,
-        `收到手动触发，配置=${cfg.name || cfg.id}，区间=${effectiveStart}~${endDateFinal}，操作者=${user.account || user.id}`
+        `收到手动触发，配置=${cfg.name || cfg.id}，区间=${effectiveStart}~${effectiveEnd}，交易所=${crawlExchanges.join('、')}，操作者=${user.account || user.id}`
       );
 
       const wrapped = await executeWithRetry(
         async (attempt) => {
           console.log(
-            `[上市进展手动同步] attempt=${attempt} sourceType=${sourceType} cfg=${cfg.id} range=${effectiveStart}~${endDateFinal} minSyncDate=${minSyncDate || '-'} operator=${user.account || user.id}`
+            `[上市进展手动同步] attempt=${attempt} sourceType=${sourceType} cfg=${cfg.id} range=${effectiveStart}~${effectiveEnd} minSyncDate=${minSyncDate || '-'} operator=${user.account || user.id}`
           );
           if (sourceType === 'new_share') {
             const exclusiveCutoff = subtractOneBeijingCalendarDay(effectiveStart);
             return syncNewShareCalendar({
               from: effectiveStart,
-              to: endDateFinal,
+              to: effectiveEnd,
               issueDateAfterExclusive: exclusiveCutoff || effectiveStart,
               updateDateAfterExclusive: exclusiveCutoff || effectiveStart,
               minSyncDate: minSyncDate || null,
@@ -554,7 +572,7 @@ async function syncListingConfig(req, res) {
           if (sourceType === 'guidance_progress') {
             const guidanceResult = await syncGuidanceProgress({
               from: effectiveStart,
-              to: endDateFinal,
+              to: effectiveEnd,
               source: 'html',
               sourceUrl: String(cfg.request_url || '').trim(),
               triggerType: 'manual',
@@ -563,7 +581,7 @@ async function syncListingConfig(req, res) {
             });
             const matchResult = await runListingMatchBatch({
               startDate: effectiveStart,
-              endDate: endDateFinal,
+              endDate: effectiveEnd,
               restrictProjectUserId: null,
             });
             return { ...guidanceResult, matchResult };
@@ -571,7 +589,7 @@ async function syncListingConfig(req, res) {
           if (sourceType === 'overseas_filing') {
             const overseasResult = await syncOverseasFiling({
               from: effectiveStart,
-              to: endDateFinal,
+              to: effectiveEnd,
               source: 'url',
               sourceUrl: String(cfg.request_url || '').trim(),
               triggerType: 'manual',
@@ -580,7 +598,7 @@ async function syncListingConfig(req, res) {
             });
             const matchResult = await runListingMatchBatch({
               startDate: effectiveStart,
-              endDate: endDateFinal,
+              endDate: effectiveEnd,
               restrictProjectUserId: null,
             });
             return { ...overseasResult, matchResult };
@@ -593,9 +611,10 @@ async function syncListingConfig(req, res) {
             );
             const crawlerResult = await runListingExchangeCrawler({
               startDate: effectiveStart,
-              endDate: endDateFinal,
+              endDate: effectiveEnd,
               logTag: crawlLogTag,
               config: cfg,
+              exchanges: crawlExchanges,
               progressReporter: async (msg) => {
                 await appendExecutionLogProgress(logId, msg);
               },
@@ -603,7 +622,7 @@ async function syncListingConfig(req, res) {
             await appendExecutionLogProgress(logId, '[listing-match] 开始底层项目匹配…');
             const matchResult = await runListingMatchBatch({
               startDate: effectiveStart,
-              endDate: endDateFinal,
+              endDate: effectiveEnd,
               restrictProjectUserId: null,
             });
             await appendExecutionLogProgress(
@@ -637,7 +656,7 @@ async function syncListingConfig(req, res) {
         Array.isArray(result.exchangeErrors) &&
         result.exchangeErrors.length > 0;
       const rangeEndStored =
-        sourceType === 'new_share' ? formatDateOnly(createShanghaiDate()) : endDateFinal;
+        sourceType === 'new_share' ? formatDateOnly(createShanghaiDate()) : effectiveEnd;
       if (!hasExchangeErrors) {
         await db.execute(
           `UPDATE listing_data_config SET last_sync_time = NOW(), last_sync_range_end = ? WHERE F_Id = ?`,

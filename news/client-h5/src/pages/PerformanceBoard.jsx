@@ -5,6 +5,7 @@ import PageHeader from '../components/PageHeader'
 import PerformanceDrillPopup from '../components/PerformanceDrillPopup'
 import axios from '../utils/axios'
 import { hasPerformancePermission } from '../utils/auth'
+import { apiErrorMessage } from '../utils/apiError'
 import {
   formatAmountYi,
   formatNumber,
@@ -125,7 +126,7 @@ export default function PerformanceBoard() {
       if (err.response?.status === 403) setForbidden(true)
       else {
         Toast.show({
-          content: err.response?.data?.message || '加载日期失败',
+          content: apiErrorMessage(err, '加载日期失败'),
           position: 'bottom'
         })
       }
@@ -155,7 +156,7 @@ export default function PerformanceBoard() {
         if (err.response?.status === 403) setForbidden(true)
         else {
           Toast.show({
-            content: err.response?.data?.message || '加载版本失败',
+            content: apiErrorMessage(err, '加载版本失败'),
             position: 'bottom'
           })
         }
@@ -188,7 +189,7 @@ export default function PerformanceBoard() {
         if (err.response?.status === 403) setForbidden(true)
         else {
           Toast.show({
-            content: err.response?.data?.message || '加载看板失败',
+            content: apiErrorMessage(err, '加载看板失败'),
             position: 'bottom'
           })
         }
@@ -263,6 +264,7 @@ export default function PerformanceBoard() {
         drill: { type: 'managerFunds' }
       },
       { label: '备案SPV数量', value: formatNumber(manager.spvNum), drill: { type: 'managerFunds' } },
+      { label: '非备案SPV数量', value: formatNumber(manager.spvNumF), drill: { type: 'managerFunds' } },
       {
         label: '认缴管理规模(亿)',
         value: formatAmountYi(manager.subAmount),
@@ -386,126 +388,288 @@ export default function PerformanceBoard() {
     })
   }, [funds])
 
-  const projectItems = useMemo(() => {
+  /** 直投项目：按网页版分组（整体 / 全口径 / 穿透）+ 上市进展一行卡 */
+  const projectGroups = useMemo(() => {
     if (!overall) return []
+    const directDrill = { type: 'portfolioDetail', modalType: 'directOnly' }
     return [
       {
-        label: '累计投资项目数',
-        value: formatNumber(overall.project_inv),
-        sub: `较上月 ${formatNumber(overall.project_inv_change)}`,
-        drill: { type: 'portfolioDetail', modalType: 'directOnly' }
+        key: 'overall',
+        title: '整体项目',
+        metrics: [
+          {
+            label: '项目数量',
+            value: formatNumber(overall.project_inv),
+            sub: `较上月 ${formatNumber(overall.project_inv_change)}`,
+            drill: directDrill
+          },
+          {
+            label: '退出数量',
+            value: formatNumber(overall.project_exit),
+            sub: `较上月 ${formatNumber(overall.project_exit_change)}`,
+            drill: directDrill
+          },
+          {
+            label: '在持数量',
+            value: formatNumber(overall.project_h),
+            sub: `较上月 ${formatNumber(overall.project_h_change)}`,
+            drill: directDrill
+          },
+          {
+            label: 'SPV累计投资(亿)',
+            value: formatAmountYi(overall.spv_paidin),
+            sub: `较上月 ${formatSignedYi(overall.spv_paidin_change)}`,
+            drill: { type: 'spvDetail' }
+          },
+          {
+            label: '在持剩余成本(亿)',
+            value: formatAmountYi(overall.rest_cost_h),
+            sub: `较上月 ${formatSignedYi(overall.rest_cost_h_change)}`,
+            drill: directDrill
+          },
+          {
+            label: '在持剩余价值(亿)',
+            value: formatAmountYi(overall.unrealized_h),
+            sub: `较上月 ${formatSignedYi(overall.unrealized_h_change)}`,
+            drill: directDrill
+          }
+        ]
       },
       {
-        label: '累计退出项目数',
-        value: formatNumber(overall.project_exit),
-        sub: `较上月 ${formatNumber(overall.project_exit_change)}`,
-        drill: { type: 'portfolioDetail', modalType: 'directOnly' }
+        key: 'full',
+        title: '全口径 (含SPV)',
+        metrics: [
+          {
+            label: '投资金额(亿)',
+            value: formatAmountYi(overall.project_paidin),
+            sub: `较上月 ${formatSignedYi(overall.project_paidin_change)}`,
+            accent: true,
+            drill: directDrill
+          },
+          { label: 'MOC', value: formatRatio(overall.q_moc), drill: directDrill },
+          { label: 'DPI', value: formatRatio(overall.q_dpi), drill: directDrill },
+          {
+            label: '总价值(亿)',
+            value: formatAmountYi(overall.q_total_value),
+            sub: `较上月 ${formatSignedYi(overall.q_total_value_change)}`,
+            accent: true,
+            drill: directDrill
+          },
+          {
+            label: '回款金额(亿)',
+            value: formatAmountYi(overall.project_receive),
+            sub: `较上月 ${formatSignedYi(overall.project_receive_change)}`,
+            accent: true,
+            drill: directDrill
+          }
+        ]
       },
       {
-        label: '累计投资金额(亿)',
-        value: formatAmountYi(overall.project_paidin),
-        sub: `较上月 ${formatSignedYi(overall.project_paidin_change)}`,
-        accent: true,
-        drill: { type: 'portfolioDetail', modalType: 'directOnly' }
-      },
-      {
-        label: 'SPV累计投资(亿)',
-        value: formatAmountYi(overall.spv_paidin),
-        sub: `较上月 ${formatSignedYi(overall.spv_paidin_change)}`,
-        drill: { type: 'spvDetail' }
-      },
-      {
-        label: '累计回款金额(亿)',
-        value: formatAmountYi(overall.project_receive),
-        sub: `较上月 ${formatSignedYi(overall.project_receive_change)}`,
-        accent: true,
-        drill: { type: 'portfolioDetail', modalType: 'directOnly' }
-      },
-      {
-        label: '在持剩余成本(亿)',
-        value: formatAmountYi(overall.rest_cost_h),
-        sub: `较上月 ${formatSignedYi(overall.rest_cost_h_change)}`,
-        drill: { type: 'portfolioDetail', modalType: 'directOnly' }
-      },
-      {
-        label: '在持剩余价值(亿)',
-        value: formatAmountYi(overall.unrealized_h),
-        sub: `较上月 ${formatSignedYi(overall.unrealized_h_change)}`,
-        drill: { type: 'portfolioDetail', modalType: 'directOnly' }
-      },
-      {
-        label: '已上市企业',
-        value: formatNumber(overall.ipo_num),
-        sub: `成本 ${formatAmountYi(overall.ipo_cost)} 亿`,
-        drill: { type: 'listedEnterprises', modalType: '已上市' }
-      },
-      {
-        label: '已受理企业',
-        value: formatNumber(overall.sl_num),
-        sub: `成本 ${formatAmountYi(overall.sl_cost)} 亿`,
-        drill: { type: 'listedEnterprises', modalType: '已受理' }
-      },
-      {
-        label: '已辅导企业',
-        value: formatNumber(overall.fd_num),
-        sub: `成本 ${formatAmountYi(overall.fd_cost)} 亿`,
-        drill: { type: 'listedEnterprises', modalType: '辅导备案' }
+        key: 'ct',
+        title: '穿透口径',
+        metrics: [
+          {
+            label: '投资金额(亿)',
+            value: formatAmountYi(overall.project_paidin_ct),
+            sub: `较上月 ${formatSignedYi(overall.project_paidin_change_ct)}`,
+            accent: true,
+            drill: directDrill
+          },
+          { label: 'MOC', value: formatRatio(overall.c_moc), drill: directDrill },
+          { label: 'DPI', value: formatRatio(overall.c_dpi), drill: directDrill },
+          {
+            label: '总价值(亿)',
+            value: formatAmountYi(overall.c_total_value),
+            sub: `较上月 ${formatSignedYi(overall.c_total_value_change)}`,
+            accent: true,
+            drill: directDrill
+          },
+          {
+            label: '回款金额(亿)',
+            value: formatAmountYi(overall.project_receive_ct),
+            sub: `较上月 ${formatSignedYi(overall.project_receive_change_ct)}`,
+            accent: true,
+            drill: directDrill
+          }
+        ]
       }
     ]
   }, [overall])
 
-  const fundPortfolioItems = useMemo(() => {
+  const projectStatusRows = useMemo(() => {
     if (!overall) return []
     return [
       {
-        label: '累计认缴(亿)',
-        value: formatAmountYi(overall.fund_sub),
-        sub: `较上月 ${formatSignedYi(overall.fund_sub_change)}`,
-        accent: true,
-        drill: { type: 'portfolioDetail' }
+        key: 'ipo',
+        label: '已上市',
+        nested: false,
+        status: '已上市',
+        metrics: [
+          { label: '数量', value: formatNumber(overall.ipo_num) },
+          { label: '成本', value: formatAmountYi(overall.ipo_cost_a), unit: '亿' },
+          { label: '总价值', value: formatAmountYi(overall.ipo_valuation_a), unit: '亿' },
+          { label: 'MOC', value: formatRatio(overall.ipo_moc_a) },
+          { label: '成本(穿透)', value: formatAmountYi(overall.ipo_cost), unit: '亿' },
+          { label: '总价值(穿透)', value: formatAmountYi(overall.ipo_valuation), unit: '亿' },
+          { label: 'MOC(穿透)', value: formatRatio(overall.ipo_moc) }
+        ]
       },
       {
-        label: '累计实缴(亿)',
-        value: formatAmountYi(overall.fund_paidin),
-        sub: `较上月 ${formatSignedYi(overall.fund_paidin_change)}`,
-        accent: true,
-        drill: { type: 'portfolioDetail' }
+        key: 'ipo_h',
+        label: '其中：在持上市',
+        nested: true,
+        status: '在持上市',
+        metrics: [
+          { label: '数量', value: formatNumber(overall.ipo_num_h) },
+          { label: '成本', value: formatAmountYi(overall.ipo_cost_h_a), unit: '亿' },
+          { label: '总价值', value: formatAmountYi(overall.ipo_value_h_a), unit: '亿' },
+          { label: 'MOC', value: formatRatio(overall.ipo_moc_h_a) },
+          { label: '成本(穿透)', value: formatAmountYi(overall.ipo_cost_h), unit: '亿' },
+          { label: '总价值(穿透)', value: formatAmountYi(overall.ipo_value_h), unit: '亿' },
+          { label: 'MOC(穿透)', value: formatRatio(overall.ipo_moc_h) }
+        ]
       },
       {
-        label: '累计投资数',
-        value: formatNumber(overall.fund_inv),
-        sub: `较上月 ${formatNumber(overall.fund_inv_change)}`,
-        drill: { type: 'portfolioDetail' }
+        key: 'sl',
+        label: '已受理',
+        nested: false,
+        status: '已受理',
+        metrics: [
+          { label: '数量', value: formatNumber(overall.sl_num) },
+          { label: '成本', value: formatAmountYi(overall.sl_cost_a), unit: '亿' },
+          { label: '总价值', value: formatAmountYi(overall.sl_valuation_a), unit: '亿' },
+          { label: 'MOC', value: formatRatio(overall.sl_moc_a) },
+          { label: '成本(穿透)', value: formatAmountYi(overall.sl_cost), unit: '亿' },
+          { label: '总价值(穿透)', value: formatAmountYi(overall.sl_valuation), unit: '亿' },
+          { label: 'MOC(穿透)', value: formatRatio(overall.sl_moc) }
+        ]
       },
       {
-        label: '累计退出金额(亿)',
-        value: formatAmountYi(overall.fund_exit_amount),
-        sub: `较上月 ${formatSignedYi(overall.fund_exit_amount_change)}`,
-        drill: { type: 'portfolioDetail' }
+        key: 'fd',
+        label: '已辅导',
+        nested: false,
+        status: '辅导备案',
+        metrics: [
+          { label: '数量', value: formatNumber(overall.fd_num) },
+          { label: '成本', value: formatAmountYi(overall.fd_cost_a), unit: '亿' },
+          { label: '总价值', value: formatAmountYi(overall.fd_valuation_a), unit: '亿' },
+          { label: 'MOC', value: formatRatio(overall.fd_moc_a) },
+          { label: '成本(穿透)', value: formatAmountYi(overall.fd_cost), unit: '亿' },
+          { label: '总价值(穿透)', value: formatAmountYi(overall.fd_valuation), unit: '亿' },
+          { label: 'MOC(穿透)', value: formatRatio(overall.fd_moc) }
+        ]
       },
       {
-        label: '累计回款(亿)',
-        value: formatAmountYi(overall.fund_receive),
-        sub: `较上月 ${formatSignedYi(overall.fund_receive_change)}`,
-        drill: { type: 'portfolioDetail' }
+        key: 'o',
+        label: '其他',
+        nested: false,
+        status: '其他',
+        metrics: [
+          { label: '数量', value: formatNumber(overall.o_num) },
+          { label: '成本', value: formatAmountYi(overall.o_cost_a), unit: '亿' },
+          { label: '总价值', value: formatAmountYi(overall.o_valuation_a), unit: '亿' },
+          { label: 'MOC', value: formatRatio(overall.o_moc_a) },
+          { label: '成本(穿透)', value: formatAmountYi(overall.o_cost), unit: '亿' },
+          { label: '总价值(穿透)', value: formatAmountYi(overall.o_valuation), unit: '亿' },
+          { label: 'MOC(穿透)', value: formatRatio(overall.o_moc) }
+        ]
+      }
+    ]
+  }, [overall])
+
+  /** 子基金组合：全部 / 外部 两组（对齐网页版） */
+  const fundPortfolioGroups = useMemo(() => {
+    if (!overall) return []
+    return [
+      {
+        key: 'all',
+        title: '子基金组合',
+        metrics: [
+          {
+            label: '累计投资数量',
+            value: formatNumber(overall.fund_inv),
+            sub: `较上月 ${formatNumber(overall.fund_inv_change)}`,
+            drill: { type: 'portfolioDetail' }
+          },
+          {
+            label: '累计认缴(亿)',
+            value: formatAmountYi(overall.fund_sub),
+            sub: `较上月 ${formatSignedYi(overall.fund_sub_change)}`,
+            accent: true,
+            drill: { type: 'portfolioDetail' }
+          },
+          {
+            label: '累计实缴(亿)',
+            value: formatAmountYi(overall.fund_paidin),
+            sub: `较上月 ${formatSignedYi(overall.fund_paidin_change)}`,
+            accent: true,
+            drill: { type: 'portfolioDetail' }
+          },
+          {
+            label: '累计退出数量',
+            value: formatNumber(overall.fund_exit),
+            sub: `较上月 ${formatNumber(overall.fund_exit_change)}`,
+            drill: { type: 'portfolioDetail' }
+          },
+          {
+            label: '累计退出金额(亿)',
+            value: formatAmountYi(overall.fund_exit_amount),
+            sub: `较上月 ${formatSignedYi(overall.fund_exit_amount_change)}`,
+            drill: { type: 'portfolioDetail' }
+          },
+          {
+            label: '累计回款(亿)',
+            value: formatAmountYi(overall.fund_receive),
+            sub: `较上月 ${formatSignedYi(overall.fund_receive_change)}`,
+            accent: true,
+            drill: { type: 'portfolioDetail' }
+          }
+        ]
       },
       {
-        label: '外部认缴(亿)',
-        value: formatAmountYi(overall.fund_sub_w),
-        sub: `较上月 ${formatSignedYi(overall.fund_sub_change_w)}`,
-        drill: { type: 'portfolioDetail', modalType: 'externalSf' }
-      },
-      {
-        label: '外部实缴(亿)',
-        value: formatAmountYi(overall.fund_paidin_w),
-        sub: `较上月 ${formatSignedYi(overall.fund_paidin_change_w)}`,
-        drill: { type: 'portfolioDetail', modalType: 'externalSf' }
-      },
-      {
-        label: '外部回款(亿)',
-        value: formatAmountYi(overall.fund_receive_w),
-        sub: `较上月 ${formatSignedYi(overall.fund_receive_change_w)}`,
-        drill: { type: 'portfolioDetail', modalType: 'externalSf' }
+        key: 'external',
+        title: '外部子基金',
+        metrics: [
+          {
+            label: '累计投资数量（外部）',
+            value: formatNumber(overall.fund_inv_w),
+            sub: `较上月 ${formatNumber(overall.fund_inv_change_w)}`,
+            drill: { type: 'portfolioDetail', modalType: 'externalSf' }
+          },
+          {
+            label: '累计认缴（外部）(亿)',
+            value: formatAmountYi(overall.fund_sub_w),
+            sub: `较上月 ${formatSignedYi(overall.fund_sub_change_w)}`,
+            accent: true,
+            drill: { type: 'portfolioDetail', modalType: 'externalSf' }
+          },
+          {
+            label: '累计实缴（外部）(亿)',
+            value: formatAmountYi(overall.fund_paidin_w),
+            sub: `较上月 ${formatSignedYi(overall.fund_paidin_change_w)}`,
+            accent: true,
+            drill: { type: 'portfolioDetail', modalType: 'externalSf' }
+          },
+          {
+            label: '累计退出数量（外部）',
+            value: formatNumber(overall.fund_exit_w),
+            sub: `较上月 ${formatNumber(overall.fund_exit_change_w)}`,
+            drill: { type: 'portfolioDetail', modalType: 'externalSf' }
+          },
+          {
+            label: '累计退出金额（外部）(亿)',
+            value: formatAmountYi(overall.fund_exit_amount_w),
+            sub: `较上月 ${formatSignedYi(overall.fund_exit_amount_change_w)}`,
+            drill: { type: 'portfolioDetail', modalType: 'externalSf' }
+          },
+          {
+            label: '累计回款（外部）(亿)',
+            value: formatAmountYi(overall.fund_receive_w),
+            sub: `较上月 ${formatSignedYi(overall.fund_receive_change_w)}`,
+            accent: true,
+            drill: { type: 'portfolioDetail', modalType: 'externalSf' }
+          }
+        ]
       }
     ]
   }, [overall])
@@ -792,16 +956,81 @@ export default function PerformanceBoard() {
             ) : null}
 
             {sectionTab === 'portfolio' ? (
-              <SectionPanel title="投资组合" hint="点击指标查看组合明细">
+              <SectionPanel title="投资组合" hint="点击指标查看组合明细 · 金额单位亿元">
                 <Tabs activeKey={portfolioTab} onChange={setPortfolioTab}>
                   <Tabs.Tab title="直投项目" key="project" />
                   <Tabs.Tab title="子基金组合" key="fund" />
                 </Tabs>
                 <div style={{ marginTop: 10 }}>
-                  <MetricGrid
-                    items={portfolioTab === 'project' ? projectItems : fundPortfolioItems}
-                    onItemClick={handleDrillClick}
-                  />
+                  {portfolioTab === 'project' ? (
+                    <div className="h5-perf__portfolio-stack">
+                      {projectGroups.map((group) => (
+                        <div key={group.key} className="h5-perf__fund-group-block">
+                          <div className="h5-perf__fund-group-block-head">
+                            <span>{group.title}</span>
+                          </div>
+                          <MetricGrid items={group.metrics} onItemClick={handleDrillClick} />
+                        </div>
+                      ))}
+                      <div className="h5-perf__fund-group-block">
+                        <div className="h5-perf__fund-group-block-head">
+                          <span>上市进展</span>
+                        </div>
+                        <div className="h5-perf__status-list">
+                          {projectStatusRows.map((row) => (
+                            <button
+                              key={row.key}
+                              type="button"
+                              className={`h5-perf__status-card${row.nested ? ' h5-perf__status-card--nested' : ''}${
+                                canOpenModal ? ' h5-perf__status-card--clickable' : ''
+                              }`}
+                              onClick={
+                                canOpenModal
+                                  ? () =>
+                                      handleDrillClick({
+                                        type: 'listedEnterprises',
+                                        modalType: row.status
+                                      })
+                                  : undefined
+                              }
+                              disabled={!canOpenModal}
+                            >
+                              <div className="h5-perf__status-card-title">
+                                <span>{row.label}</span>
+                                {canOpenModal ? (
+                                  <RightOutline fontSize={12} className="h5-perf__metric-chevron" />
+                                ) : null}
+                              </div>
+                              <div className="h5-perf__status-metrics">
+                                {row.metrics.map((m) => (
+                                  <div key={m.label} className="h5-perf__status-metric">
+                                    <span className="h5-perf__status-metric-label">{m.label}</span>
+                                    <span className="h5-perf__status-metric-value">
+                                      {m.value}
+                                      {m.unit ? (
+                                        <span className="h5-perf__metric-unit">{m.unit}</span>
+                                      ) : null}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="h5-perf__portfolio-stack">
+                      {fundPortfolioGroups.map((group) => (
+                        <div key={group.key} className="h5-perf__fund-group-block">
+                          <div className="h5-perf__fund-group-block-head">
+                            <span>{group.title}</span>
+                          </div>
+                          <MetricGrid items={group.metrics} onItemClick={handleDrillClick} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </SectionPanel>
             ) : null}

@@ -439,7 +439,7 @@ async function runIpoProgressMatchCleanupAfterBackfill({ logTag = '[上市进展
   for (const r of orphan) {
     await db.execute(
       `UPDATE ipo_project_progress
-       SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = 'system_backfill_cleanup'
+       SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = 'sys_backfill'
        WHERE F_Id = ? AND F_DeleteMark = 0`,
       [r.F_Id]
     );

@@ -508,7 +508,7 @@ async function cleanupOrphanedProgressLinks(dryRun = DRY_RUN) {
     const orphanIds = orphans.map(r => r.F_Id);
     // #17: 分块执行避免 IN 子句占位符超限
     await chunkedInExecute(
-      `UPDATE ipo_project_progress SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = 'system_orphan_cleanup'
+      `UPDATE ipo_project_progress SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = 'sys_orphan'
        WHERE F_Id IN (__IN__)`,
       orphanIds
     );

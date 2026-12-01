@@ -6,17 +6,20 @@
 - 「处理中申请」全量明细（递表/聆讯/失效的完整时间线）港交所**未**提供单一 JSON 接口；
   进度报告页 https://www2.hkexnews.hk/New-Listings/Progress-Report-for-New-Listing-Applications/
   主要是**汇总统计**，不含公司级逐行表。
-- 「新上市信息」页（Main Board / GEM）有**静态 HTML 表格**，列含证券代码、名称，以及「新上市公告」等 PDF 链接；
-  链接 URL 路径中常含日期段，例如 .../sehk/2026/0320/... → 可解析为上市相关日期 2026-03-20。
-- 同一行内「新上市公告 / 招股章程 / 股份配發結果」等多列 PDF 的路径日期可能不同；本模块取**各 PDF 路径日期的最大值**
-  写入「上市日期」与「申请状态更新日期」，以便较晚发布的文件（如配發結果）能落入用户选择的同步区间。
-- **申请/聆讯**等字段仍留空；若路径日期均早于区间，则仍不会生成待写行（与沪深北「更新日落在区间内」一致）。
+- 「新上市信息」页（Main Board / GEM）有**静态 HTML 表格**，列：股份代号 / 名称 / 新上市公告 / 招股章程 / 股份配發結果。
+  当前页面常无「招股中 / 即将上市 / 新上市」分区表头，故按列推断状态：
+  - 有配发结果 PDF → **新上市**（上市日期取配发结果日，无则取公告日）
+  - 无配发、有招股章程 → **开启招股**（状态更新日取章程日；上市日期留空，勿把招股日当上市日）
+  - 仅有新上市公告 → **即将上市**
+- 若页面仍出现分区表头，分区优先；推断作兜底。
 
-若需递表/聆讯级数据，需：手工导出 CSV、或对接商业数据、或对披露搜索（JSF 表单）用 Playwright 自动化。
+港股审核状态口径（与 hk_ipo_sync / 前端筛选项对齐）：
+  递交A1 → 通过聆讯 → 开启招股 →（即将上市）→ 新上市；终态含失效/撤回/拒绝/发回。
 
 补充（hk_ipo_sync 合并）：
-- `fetch_hkex_listing_application_disclosures` 调用披露易 `titleSearchServlet.do`，标题类别 t1code=91000（申請版本、整體協調人公告及聆訊後資料集），
-  `category` 须为 0（全部证券）；用于捕捉 consolidated index 仅有首次登载日时、后续「处理中」发文日落同步区间的情况。
+- `fetch_hkex_listing_application_disclosures` 调用披露易 `titleSearchServlet.do`，
+  t1code=91000，t2Gcode=-1（申請版本/整體協調人/聆訊後資料集），category=0；
+  聆讯后资料集 → 通过聆讯；申请版本 → 递交A1。
 """
 
 from __future__ import annotations
@@ -108,6 +111,7 @@ def _fetch_tier91000_tier2_block(
     t2code: str,
     row_range: int,
 ) -> List[Dict[str, Any]]:
+    # tiertwo_c.json：91000 下 91100/91200/91300 的 t2Gcode 均为 -1（不是 -2）
     params = {
         "sortDir": "0",
         "sortByOptions": "DateTime",
@@ -120,7 +124,7 @@ def _fetch_tier91000_tier2_block(
         "title": "",
         "searchType": "1",
         "t1code": HKEX_TIER1_LISTING_APPLICATION_MATERIAL,
-        "t2Gcode": "-2",
+        "t2Gcode": "-1",
         "t2code": t2code,
         "rowRange": str(row_range),
         "lang": "zh",
@@ -136,33 +140,37 @@ def _fetch_tier91000_tier2_block(
 
 def fetch_hkex_listing_application_disclosures(start_date: str, end_date: str) -> pd.DataFrame:
     """
-    拉取「申請版本 / 整體協調人公告 / 聆訊後資料集」在区间内的披露记录，映射为 hk_ipo_sync 宽表增量行。
-    用于处理 consolidated index 仅有「首次登载日」、后续发文日不落区间的问题（如处理中之当日公告）。
-    同一申请人同一日历日多份文件时保留优先级较高的一类（整体协调人 > 申请版本 > 聆讯后数据集）。
+    拉取「申請版本 / 聆訊後資料集」在区间内的披露记录，映射为 hk_ipo_sync 宽表增量行。
+
+    状态口径：
+    - 91100 聆讯后资料集 → 通过聆讯（填写通过聆讯日期）
+    - 91200 申请版本 → 递交A1（填写申请日期）
+    - 91300 整体协调人公告不写入审核状态（避免噪声）
+
+    同一公司同一日同一状态只保留一条；不同状态可并存（如同日申请版本与聆讯后资料）。
     """
     d0 = date.fromisoformat(start_date[:10])
     d1 = date.fromisoformat(end_date[:10])
     fd = d0.strftime("%Y%m%d")
     td = d1.strftime("%Y%m%d")
 
-    tier2_prio = {
-        HKEX_TIER2_COORDINATOR: 3,
-        HKEX_TIER2_APPLICATION_PROOF: 2,
-        HKEX_TIER2_POST_HEARING: 1,
+    # t2 → (业务状态, 是否写入申请日, 是否写入聆讯日)
+    tier2_status = {
+        HKEX_TIER2_POST_HEARING: ("通过聆讯", False, True),
+        HKEX_TIER2_APPLICATION_PROOF: ("递交A1", True, False),
     }
     row_range = int(os.environ.get("HK_IPO_DISCLOSURE_ROW_RANGE", "1000") or "1000")
 
     sess = _hkex_disclosure_session()
-    by_key: Dict[Tuple[str, str], Tuple[int, str, Dict[str, Any]]] = {}
+    by_key: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
 
-    for t2, prio in sorted(tier2_prio.items(), key=lambda x: -x[1]):
+    for t2, (status, set_apply, set_hear) in tier2_status.items():
         try:
             rows = _fetch_tier91000_tier2_block(sess, fd, td, t2, row_range)
         except Exception as e:
             print(f"[hkex_ipo_scraper] tier91000 t2={t2} 拉取失败: {e}", file=sys.stderr)
             continue
         for row in rows:
-            news_id = str(row.get("NEWS_ID") or "").strip()
             title = str(row.get("TITLE") or "").strip()
             stock_name = str(row.get("STOCK_NAME") or "").strip()
             stock_code = str(row.get("STOCK_CODE") or "").strip()
@@ -170,31 +178,23 @@ def fetch_hkex_listing_application_disclosures(start_date: str, end_date: str) -
             company = _company_from_listing_disclosure(title, stock_name)
             if not company or not upd:
                 continue
-            key = (company, upd)
-            prev = by_key.get(key)
-            if prev is not None and prev[0] > prio:
+            key = (company, upd, status)
+            if key in by_key:
                 continue
-            by_key[key] = (prio, news_id, {"title": title, "stock_code": stock_code, "stock_name": stock_name})
-
-    out_rows: List[dict] = []
-    for (company, upd), (_prio, _nid, meta) in by_key.items():
-        code = meta["stock_code"]
-        short = meta["stock_name"] or (company.split()[0] if company else "")
-        out_rows.append(
-            {
-                "申请日期": "",
-                "通过聆讯日期": "",
+            by_key[key] = {
+                "申请日期": upd if set_apply else "",
+                "通过聆讯日期": upd if set_hear else "",
                 "上市日期": "",
                 "申请状态更新日期": upd,
-                "申请状态": "處理中",
+                "申请状态": status,
                 "公司全称": company,
-                "股票简称": short,
-                "股票代码": code,
+                "股票简称": stock_name or (company.split()[0] if company else ""),
+                "股票代码": stock_code,
                 "板块": "主板",
                 "注册地": "",
             }
-        )
 
+    out_rows = list(by_key.values())
     if not out_rows:
         return pd.DataFrame(
             columns=[
@@ -263,7 +263,7 @@ def _date_from_hkexnews_pdf_url(url: str) -> str:
 
 
 def _max_date_from_pdf_urls(urls: List[str]) -> str:
-    """同一行内多份 PDF（新上市公告/招股章程/配發結果）取路径日期最大值，作为与同步区间对齐的「最近文件日」。"""
+    """多份 PDF 取路径日期最大值。"""
     dates: List[str] = []
     for u in urls:
         d = _date_from_hkexnews_pdf_url(u)
@@ -272,6 +272,57 @@ def _max_date_from_pdf_urls(urls: List[str]) -> str:
     if not dates:
         return ""
     return max(dates)
+
+
+def _pdf_hrefs_from_td(td) -> List[str]:
+    out: List[str] = []
+    if td is None:
+        return out
+    for a in td.find_all("a", href=True):
+        h = (a.get("href") or "").strip()
+        if h and ".pdf" in h.lower():
+            out.append(h)
+    return out
+
+
+def _nli_section_from_text(compact: str) -> str:
+    """分区表头 → 规范 section 名；兼容简繁。"""
+    if not compact:
+        return ""
+    if "招股中" in compact or "公開發售" in compact or "公开发售" in compact:
+        return "招股中"
+    if "即将上市" in compact or "即將上市" in compact:
+        return "即将上市"
+    if "新股上市" in compact or "新上市" in compact:
+        return "新上市"
+    return ""
+
+
+def _nli_status_and_dates(
+    section: str,
+    ann_date: str,
+    prospectus_date: str,
+    allotment_date: str,
+) -> Tuple[str, str, str]:
+    """
+    返回 (申请状态, 上市日期, 申请状态更新日期)。
+    分区优先；无分区时按列推断。招股章程日不得写入上市日期。
+    """
+    if section == "招股中" or (not section and prospectus_date and not allotment_date):
+        sud = prospectus_date or ann_date
+        return "开启招股", "", sud
+    if section == "即将上市" or (not section and ann_date and not prospectus_date and not allotment_date):
+        sud = ann_date
+        return "即将上市", "", sud
+    if section == "新上市" or allotment_date:
+        list_d = allotment_date or ann_date or prospectus_date
+        return "新上市", list_d, list_d
+    # 兜底：有章程按开启招股；否则有任何文件日按即将上市
+    if prospectus_date:
+        return "开启招股", "", prospectus_date or ann_date
+    if ann_date:
+        return "即将上市", "", ann_date
+    return "开启招股", "", ""
 
 
 def _fetch_table(url: str) -> str:
@@ -306,19 +357,16 @@ def _parse_nli_html(html: str, board_label: str) -> List[dict]:
 
     rows_out: List[dict] = []
     tbody = table.find("tbody") or table
-    # 港交所「新上市信息」页面通常按分区展示（如：招股中、即将上市等）
-    # 需要把“招股中”区块映射为业务状态“开启招股”。
+    # 港交所「新上市信息」：现多为无分区扁平表；若仍有分区表头则优先采用。
     current_section = ""
     for tr in tbody.find_all("tr"):
         row_text = tr.get_text(" ", strip=True)
         if row_text:
-            compact = row_text.replace(" ", "")
-            if "招股中" in compact:
-                current_section = "招股中"
-            elif "即将上市" in compact:
-                current_section = "即将上市"
-            elif "新股上市" in compact or "新上市" in compact:
-                current_section = "新上市"
+            compact = row_text.replace(" ", "").replace("\u00a0", "")
+            sec = _nli_section_from_text(compact)
+            if sec and len(tr.find_all("td")) < 3:
+                current_section = sec
+                continue
 
         tds = tr.find_all("td")
         if len(tds) < 3:
@@ -338,23 +386,27 @@ def _parse_nli_html(html: str, board_label: str) -> List[dict]:
         ):
             continue
 
-        # 第 3 列起：新上市公告、招股章程、股份配發結果等，可能含不同日期的 PDF；取最大日期以对齐「区间内更新」
-        pdf_urls: List[str] = []
-        for td in tds[2:]:
-            for a in td.find_all("a", href=True):
-                h = (a.get("href") or "").strip()
-                if h and ".pdf" in h.lower():
-                    pdf_urls.append(h)
+        # 列：0代号 1名称 2新上市公告 3招股章程 4股份配發結果（缺列则空）
+        ann_urls = _pdf_hrefs_from_td(tds[2] if len(tds) > 2 else None)
+        prospectus_urls = _pdf_hrefs_from_td(tds[3] if len(tds) > 3 else None)
+        allotment_urls = _pdf_hrefs_from_td(tds[4] if len(tds) > 4 else None)
+        # 若列数异常（无独立配发列），不把「全部 PDF 最大日」当作上市日
+        ann_date = _max_date_from_pdf_urls(ann_urls)
+        prospectus_date = _max_date_from_pdf_urls(prospectus_urls)
+        allotment_date = _max_date_from_pdf_urls(allotment_urls)
 
-        list_date = _max_date_from_pdf_urls(pdf_urls)
-        row_status = "开启招股" if current_section == "招股中" else "新上市"
+        row_status, list_date, sud = _nli_status_and_dates(
+            current_section, ann_date, prospectus_date, allotment_date
+        )
+        if not sud and not list_date:
+            continue
 
         rows_out.append(
             {
                 "申请日期": "",
                 "通过聆讯日期": "",
                 "上市日期": list_date,
-                "申请状态更新日期": list_date,
+                "申请状态更新日期": sud or list_date,
                 "申请状态": row_status,
                 "公司全称": company or "",
                 "股票简称": (company.split()[0] if company else "") or "",
@@ -448,7 +500,7 @@ def _fetch_consolidated_index(url: str, board_label: str) -> pd.DataFrame:
 def fetch_hkex_web_combined_dataframe() -> pd.DataFrame:
     """
     组合港交所公开网页数据：
-    - 新上市信息（补新上市/上市）
+    - 新上市信息（补开启招股 / 即将上市 / 新上市）
     - consolidated index（补递交A1/失效）
     """
     frames: List[pd.DataFrame] = []

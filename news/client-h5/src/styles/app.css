@@ -909,6 +909,80 @@ a {
   gap: 8px;
 }
 
+.h5-perf__portfolio-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.h5-perf__status-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.h5-perf__status-card {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: #f7f8fa;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.h5-perf__status-card--nested {
+  margin-left: 10px;
+  background: #f0f3f8;
+  box-shadow: inset 3px 0 0 #1677ff;
+}
+
+.h5-perf__status-card--clickable {
+  cursor: pointer;
+}
+
+.h5-perf__status-card--clickable:active {
+  background: #eef3ff;
+}
+
+.h5-perf__status-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.h5-perf__status-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.h5-perf__status-metric {
+  min-width: 0;
+}
+
+.h5-perf__status-metric-label {
+  display: block;
+  font-size: 11px;
+  color: var(--h5-muted);
+  line-height: 1.3;
+}
+
+.h5-perf__status-metric-value {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  word-break: break-all;
+}
+
 .h5-perf__metric {
   display: block;
   width: 100%;

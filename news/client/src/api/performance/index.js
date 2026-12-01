@@ -93,7 +93,7 @@ export const dashboardApi = {
   // 获取上市企业明细
   getIpoCompanies: (version, type) => api.get('/dashboard/ipo-companies', { params: { version, type } }),
 
-  // 直投项目-上市进展企业明细（b_ipo_p，status: 已上市|已受理|辅导备案）
+  // 直投项目-上市进展企业明细（b_ipo_p，status: 已上市|在持上市|已受理|辅导备案|其他）
   getListedEnterprises: (version, status = '已上市') => api.get('/dashboard/listed-enterprises', { params: { version, status } }),
   
   // 获取区域企业明细
