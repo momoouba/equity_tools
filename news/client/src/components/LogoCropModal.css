@@ -1,0 +1,78 @@
+.logo-crop-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.logo-crop-preview-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.logo-crop-canvas {
+  width: 320px;
+  height: 320px;
+  border-radius: 4px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 0 1px #e5e6eb;
+}
+
+.logo-crop-canvas:active {
+  cursor: grabbing;
+}
+
+.logo-crop-favicon-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #86909c;
+  padding-top: 8px;
+}
+
+.logo-crop-favicon-preview {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #e5e6eb;
+  background: #fff;
+}
+
+.logo-crop-controls {
+  width: 100%;
+}
+
+.logo-crop-control-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.logo-crop-label {
+  width: 128px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #4e5969;
+  font-weight: 500;
+}
+
+.logo-crop-value {
+  width: 44px;
+  text-align: right;
+  font-size: 12px;
+  color: #86909c;
+  flex-shrink: 0;
+}
+
+.logo-crop-modal .form-hint {
+  margin-top: 0;
+  margin-left: 140px;
+  font-size: 12px;
+  color: #86909c;
+  line-height: 1.5;
+}

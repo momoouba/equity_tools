@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { Form, Input, Button, Message, Upload } from '@arco-design/web-react'
 import axios from '../utils/axios'
+import LogoCropModal from '../components/LogoCropModal'
+import { applySystemBranding } from '../utils/systemBranding'
 import './BasicSystemConfig.css'
 
 const FormItem = Form.Item
@@ -11,6 +13,8 @@ function BasicSystemConfig() {
   const [systemName, setSystemName] = useState('')
   const [logoPreview, setLogoPreview] = useState('')
   const [backgroundPreview, setBackgroundPreview] = useState('')
+  const [cropVisible, setCropVisible] = useState(false)
+  const [cropFile, setCropFile] = useState(null)
 
   useEffect(() => {
     fetchConfig()
@@ -37,23 +41,13 @@ function BasicSystemConfig() {
     }
   }
 
-  const handleLogoUpload = async (file) => {
-    if (!file.type.startsWith('image/')) {
-      Message.error('请上传图片文件')
-      return false
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      Message.error('图片大小不能超过5MB')
-      return false
-    }
-
+  const uploadLogoFile = async (file) => {
     const formDataToSend = new FormData()
     formDataToSend.append('file', file)
     formDataToSend.append('type', 'logo')
 
+    setLoading(true)
     try {
-      setLoading(true)
       const response = await axios.post('/api/system/upload', formDataToSend, {
         headers: {
           'Content-Type': 'multipart/form-data'
@@ -75,7 +69,33 @@ function BasicSystemConfig() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleLogoSelect = (file) => {
+    if (!file.type.startsWith('image/')) {
+      Message.error('请上传图片文件')
+      return false
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      Message.error('图片大小不能超过5MB')
+      return false
+    }
+
+    setCropFile(file)
+    setCropVisible(true)
     return false
+  }
+
+  const handleCropConfirm = async (croppedFile) => {
+    setCropVisible(false)
+    setCropFile(null)
+    await uploadLogoFile(croppedFile)
+  }
+
+  const handleCropCancel = () => {
+    setCropVisible(false)
+    setCropFile(null)
   }
 
   const handleBackgroundUpload = async (file) => {
@@ -170,6 +190,7 @@ function BasicSystemConfig() {
         setSystemName(latestConfig.system_name || '')
         setLogoPreview(latestConfig.logo ? `/api/uploads/${latestConfig.logo}` : '')
         setBackgroundPreview(latestConfig.login_background ? `/api/uploads/${latestConfig.login_background}` : '')
+        applySystemBranding(latestConfig)
         if (successText) {
           Message.success(successText)
         }
@@ -227,7 +248,7 @@ function BasicSystemConfig() {
               value={systemName}
               onChange={setSystemName}
             />
-            <div className="form-hint">此名称将显示在页面顶部栏</div>
+            <div className="form-hint">此名称将显示在页面顶部栏与浏览器标签标题</div>
           </FormItem>
 
           <FormItem
@@ -253,8 +274,8 @@ function BasicSystemConfig() {
                 </div>
               )}
               <Upload
-                accept="image/*"
-                beforeUpload={handleLogoUpload}
+                accept="image/png,image/jpeg,image/jpg,image/webp"
+                beforeUpload={handleLogoSelect}
                 showUploadList={false}
                 disabled={loading}
               >
@@ -263,7 +284,9 @@ function BasicSystemConfig() {
                 </Button>
               </Upload>
             </div>
-            <div className="form-hint">支持JPG、PNG格式，建议尺寸：120x120px，最大5MB</div>
+            <div className="form-hint">
+              支持 JPG、PNG；建议正方形。上传后可在线调整内容缩放与留白，同步用于顶部栏与浏览器标签小图标。未上传时使用默认图标。
+            </div>
           </FormItem>
 
           <FormItem
@@ -314,9 +337,15 @@ function BasicSystemConfig() {
           </Button>
         </div>
       </Form>
+
+      <LogoCropModal
+        visible={cropVisible}
+        file={cropFile}
+        onCancel={handleCropCancel}
+        onConfirm={handleCropConfirm}
+      />
     </div>
   )
 }
 
 export default BasicSystemConfig
-
