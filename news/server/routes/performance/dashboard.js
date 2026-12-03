@@ -461,7 +461,7 @@ router.get('/spv-detail', async (req, res) => {
       return res.status(400).json({ success: false, message: '版本号不能为空' });
     }
     
-    // 弹窗：内部 SPV，穿透后外部LP实缴(eff_lp)>0 且基金实缴>0（排除纯母基金出资摊到 LP 的行）
+    // 弹窗：内部 SPV，外部LP实缴>0 且基金实缴>0；排除多项目母基金平台（如国方创新）
     const rows = await db.query(
       `SELECT s.fund, s.fund_type, s.set_up_date, s.transaction_type, s.project,
               s.acc_sub, s.acc_paidin, s.acc_exit, s.acc_receive, s.fund_paid, s.lp_paid
@@ -470,8 +470,15 @@ router.get('/spv-detail', async (req, res) => {
          AND COALESCE(s.fund_type, '') LIKE '%内部%'
          AND COALESCE(s.lp_paid, 0) > 0
          AND COALESCE(s.fund_paid, 0) > 0
+         AND s.fund IN (
+           SELECT fund FROM b_investment_spv
+           WHERE version = ? AND F_DeleteMark = 0
+             AND project IS NOT NULL AND TRIM(project) <> ''
+           GROUP BY fund
+           HAVING COUNT(DISTINCT project) = 1
+         )
        ORDER BY s.set_up_date ASC, s.first_date ASC`,
-      [version]
+      [version, version]
     );
     
     res.json({ success: true, data: { list: rows } });

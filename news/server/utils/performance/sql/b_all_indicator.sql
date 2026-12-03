@@ -1,10 +1,13 @@
 -- generate → b_all_indicator（投资组合 / 整体组合指标，含全口径与穿透）
 -- 配置：分层 generate，目标表 b_all_indicator，数据库 investment_tools（不要选外部库）
 -- 输入：b_investment、b_investment_spv、b_ipo_p、b_ipo_spv、perf_fund（须已生成）
--- 口径对齐生产 9.b_all_indicator：
---   全口径 = 直投 + SPV(LP)；穿透 = 仅直投
---   长条穿透读 b_ipo_p（paid_amount/value）；全口径 _a = 穿透 + b_ipo_spv LP
---   其他：ipo_status IS NULL；在持上市：已上市 AND rest_cost > 1000
+-- 口径对齐生产 9.b_all_indicator_整体指标：
+--   全口径总价值 = 直投未实现 + LP未实现 + SPV回款 + 直投回款
+--   穿透总价值   = 直投未实现 + 直投回款
+--   直投 unrealized_h / rest_cost_h：对全部直投项目求和（不按 >1000 过滤；project_h 仍按 >1000）
+--   SPV：fund_type LIKE '%内部%' AND lp_paid > 0，SUM(lp_*/acc_*)
+--   （多项目母基金平台如国方创新：b_investment_spv 置 lp=0，且本 SQL 再按项目数排除）
+-- marker: spv_exclude_multi_project_platform
 -- exec_order 须大于 b_investment / b_investment_spv / b_ipo_spv / b_ipo_p
 WITH input_params AS (
     SELECT
@@ -66,10 +69,12 @@ cur_inv AS (
         COUNT(DISTINCT CASE WHEN acc_exit > 0 AND transaction_type = '直投项目' THEN project END) AS project_exit,
         SUM(CASE WHEN acc_receive IS NOT NULL AND transaction_type = '直投项目' THEN COALESCE(acc_receive, 0) ELSE 0 END) AS project_receive,
         SUM(CASE WHEN change_receive > 0 AND transaction_type = '直投项目' THEN COALESCE(change_receive, 0) ELSE 0 END) AS project_receive_change,
-        /* marker: project_h_direct_dedup_spv_lp — 在持仅直投、按 project 去重 */
+        /* 在持数量仍按剩余成本>1000；成本/未实现按生产 9.x 对全部直投项目求和 */
         COUNT(DISTINCT CASE WHEN transaction_type = '直投项目' AND COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) > 1000 THEN project END) AS project_h,
-        SUM(CASE WHEN transaction_type = '直投项目' AND COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) > 1000 THEN COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) ELSE 0 END) AS rest_cost_h,
-        SUM(CASE WHEN transaction_type = '直投项目' AND COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) > 1000 THEN COALESCE(unrealized, 0) ELSE 0 END) AS unrealized_h
+        SUM(CASE WHEN transaction_type = '直投项目'
+            THEN COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) ELSE 0 END) AS rest_cost_h,
+        SUM(CASE WHEN transaction_type = '直投项目'
+            THEN COALESCE(unrealized, 0) ELSE 0 END) AS unrealized_h
     FROM b_investment
     WHERE version = (SELECT current_version FROM current_version)
       AND F_DeleteMark = 0
@@ -94,89 +99,61 @@ lm_inv AS (
         COUNT(DISTINCT CASE WHEN acc_exit > 0 AND transaction_type = '直投项目' THEN project END) AS project_exit,
         SUM(CASE WHEN acc_receive IS NOT NULL AND transaction_type = '直投项目' THEN COALESCE(acc_receive, 0) ELSE 0 END) AS project_receive,
         COUNT(DISTINCT CASE WHEN transaction_type = '直投项目' AND COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) > 1000 THEN project END) AS project_h,
-        SUM(CASE WHEN transaction_type = '直投项目' AND COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) > 1000 THEN COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) ELSE 0 END) AS rest_cost_h,
-        SUM(CASE WHEN transaction_type = '直投项目' AND COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) > 1000 THEN COALESCE(unrealized, 0) ELSE 0 END) AS unrealized_h
+        SUM(CASE WHEN transaction_type = '直投项目'
+            THEN COALESCE(acc_paidin, 0) - COALESCE(acc_exit_capital, 0) ELSE 0 END) AS rest_cost_h,
+        SUM(CASE WHEN transaction_type = '直投项目'
+            THEN COALESCE(unrealized, 0) ELSE 0 END) AS unrealized_h
     FROM b_investment
     WHERE version = (SELECT last_month_version FROM last_month_version)
       AND F_DeleteMark = 0
       AND COALESCE(fund, '') <> '国方一期产品'
 ),
-/* marker: spv_ext_lp_from_eff_lp — 有外部LP的SPV：lp_paid(eff_lp)>0 且 fund_paid>0；LP按基金去重 */
-spv_has_ext_lp AS (
-    SELECT DISTINCT fund
-    FROM b_investment_spv
-    WHERE version = (SELECT current_version FROM current_version)
-      AND F_DeleteMark = 0
-      AND COALESCE(fund_type, '') LIKE '%内部%'
-      AND COALESCE(lp_paid, 0) > 0
-      AND COALESCE(fund_paid, 0) > 0
-),
-spv_has_ext_lp_lm AS (
-    SELECT DISTINCT fund
-    FROM b_investment_spv
-    WHERE version = (SELECT last_month_version FROM last_month_version)
-      AND F_DeleteMark = 0
-      AND COALESCE(fund_type, '') LIKE '%内部%'
-      AND COALESCE(lp_paid, 0) > 0
-      AND COALESCE(fund_paid, 0) > 0
-),
+/* 内部 SPV 且 lp_paid>0；排除多项目母基金平台（如国方创新） */
 cur_spv AS (
     SELECT
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp)
-            THEN COALESCE(s.acc_paidin, 0) ELSE 0 END) AS spv_paidin,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp)
-            THEN COALESCE(s.acc_receive, 0) ELSE 0 END) AS spv_receive,
-        COALESCE((
-            SELECT SUM(x.lp_paid) FROM (
-                SELECT s2.fund, MAX(s2.lp_paid) AS lp_paid
-                FROM b_investment_spv s2
-                WHERE s2.version = (SELECT current_version FROM current_version)
-                  AND s2.F_DeleteMark = 0
-                  AND COALESCE(s2.fund_type, '') LIKE '%内部%'
-                  AND COALESCE(s2.lp_paid, 0) > 0
-                  AND COALESCE(s2.fund_paid, 0) > 0
-                GROUP BY s2.fund
-            ) x
-        ), 0) AS lp_paid,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp)
-            THEN COALESCE(s.lp_unrealized, 0) ELSE 0 END) AS lp_unrealized,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp)
-            THEN COALESCE(s.lp_rest_cost, 0) ELSE 0 END) AS lp_rest_cost,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp)
-            THEN COALESCE(s.rest_cost, 0) ELSE 0 END) AS spv_rest_cost
+        SUM(COALESCE(s.acc_paidin, 0)) AS spv_paidin,
+        SUM(COALESCE(s.acc_receive, 0)) AS spv_receive,
+        SUM(COALESCE(s.lp_paid, 0)) AS lp_paid,
+        SUM(COALESCE(s.lp_unrealized, 0)) AS lp_unrealized,
+        SUM(COALESCE(s.lp_rest_cost, 0)) AS lp_rest_cost,
+        SUM(COALESCE(s.rest_cost, 0)) AS spv_rest_cost
     FROM b_investment_spv s
     WHERE s.version = (SELECT current_version FROM current_version)
       AND s.F_DeleteMark = 0
+      AND COALESCE(s.fund_type, '') LIKE '%内部%'
+      AND COALESCE(s.lp_paid, 0) > 0
+      AND s.fund IN (
+          SELECT fund FROM b_investment_spv
+          WHERE version = (SELECT current_version FROM current_version)
+            AND F_DeleteMark = 0
+            AND project IS NOT NULL AND TRIM(project) <> ''
+          GROUP BY fund
+          HAVING COUNT(DISTINCT project) = 1
+      )
 ),
 lm_spv AS (
     SELECT
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp_lm)
-            THEN COALESCE(s.acc_paidin, 0) ELSE 0 END) AS spv_paidin,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp_lm)
-            THEN COALESCE(s.acc_receive, 0) ELSE 0 END) AS spv_receive,
-        COALESCE((
-            SELECT SUM(x.lp_paid) FROM (
-                SELECT s2.fund, MAX(s2.lp_paid) AS lp_paid
-                FROM b_investment_spv s2
-                WHERE s2.version = (SELECT last_month_version FROM last_month_version)
-                  AND s2.F_DeleteMark = 0
-                  AND COALESCE(s2.fund_type, '') LIKE '%内部%'
-                  AND COALESCE(s2.lp_paid, 0) > 0
-                  AND COALESCE(s2.fund_paid, 0) > 0
-                GROUP BY s2.fund
-            ) x
-        ), 0) AS lp_paid,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp_lm)
-            THEN COALESCE(s.lp_unrealized, 0) ELSE 0 END) AS lp_unrealized,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp_lm)
-            THEN COALESCE(s.lp_rest_cost, 0) ELSE 0 END) AS lp_rest_cost,
-        SUM(CASE WHEN COALESCE(s.fund_type, '') LIKE '%内部%' AND s.fund IN (SELECT fund FROM spv_has_ext_lp_lm)
-            THEN COALESCE(s.rest_cost, 0) ELSE 0 END) AS spv_rest_cost
+        SUM(COALESCE(s.acc_paidin, 0)) AS spv_paidin,
+        SUM(COALESCE(s.acc_receive, 0)) AS spv_receive,
+        SUM(COALESCE(s.lp_paid, 0)) AS lp_paid,
+        SUM(COALESCE(s.lp_unrealized, 0)) AS lp_unrealized,
+        SUM(COALESCE(s.lp_rest_cost, 0)) AS lp_rest_cost,
+        SUM(COALESCE(s.rest_cost, 0)) AS spv_rest_cost
     FROM b_investment_spv s
     WHERE s.version = (SELECT last_month_version FROM last_month_version)
       AND s.F_DeleteMark = 0
+      AND COALESCE(s.fund_type, '') LIKE '%内部%'
+      AND COALESCE(s.lp_paid, 0) > 0
+      AND s.fund IN (
+          SELECT fund FROM b_investment_spv
+          WHERE version = (SELECT last_month_version FROM last_month_version)
+            AND F_DeleteMark = 0
+            AND project IS NOT NULL AND TRIM(project) <> ''
+          GROUP BY fund
+          HAVING COUNT(DISTINCT project) = 1
+      )
 ),
-/* marker: ipo_card_from_b_ipo_p_total — 长条全口径与弹窗一致：直接汇总 b_ipo_p.total_*，不再另加 b_ipo_spv */
+/* marker: spv_exclude_multi_project_platform — 多项目母基金平台不进SPV汇总 */
 cur_ipo AS (
     SELECT
         COUNT(DISTINCT CASE WHEN ipo_status = '已上市' THEN project END) AS ipo_num,

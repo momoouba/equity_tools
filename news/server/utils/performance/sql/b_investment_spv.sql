@@ -1,8 +1,11 @@
 -- generate → b_investment_spv（SPV 直投项目组合）
 -- 配置：数据接口配置，分层 generate，目标表 b_investment_spv，数据库 investment_tools（不要选外部库）
--- 口径对齐生产 8.b_investment_spv：LP 穿透递归基于本库 b_transaction；SPV 主数据取自 perf_fund
--- 外部 LP ≈ b_transaction.lp 且该名称不在 perf_fund（排除母基金/直投/SPV 等内部主体，对齐生产 lp 维表口径）
--- 特例：湖州国方产投 / 国方数科 eff_lp 硬编码与生产一致
+-- 口径：
+--   lp_unrealized = a1.unrealized(SPV账本未实现) × lp_ratio
+--   last_month_version 取自 b_transaction
+--   外部 LP：b_transaction.lp 且名称不在 perf_fund
+--   ★SPV口径：仅「单项目 + 有直接外部LP（或硬编码）」；多项目母基金平台（如国方创新）LP/未实现置 0，不进 spv_paidin 等汇总
+-- marker: spv_single_project_lp_scope_v1
 WITH RECURSIVE input_params AS (
     SELECT
         '${date}' AS target_date,
@@ -17,9 +20,10 @@ current_version AS (
     ORDER BY CAST(REGEXP_SUBSTR(version, '[0-9]+$') AS UNSIGNED) DESC
     LIMIT 1
 ),
+/* 对齐生产：上月版本从 b_transaction 取，而不是 b_version */
 last_month_version AS (
     SELECT version AS last_month_version
-    FROM b_version
+    FROM b_transaction
     WHERE YEAR(b_date) = YEAR(DATE_SUB((SELECT target_date FROM input_params), INTERVAL 1 MONTH))
       AND MONTH(b_date) = MONTH(DATE_SUB((SELECT target_date FROM input_params), INTERVAL 1 MONTH))
       AND F_DeleteMark = 0
@@ -36,9 +40,13 @@ spv1 AS (
     FROM perf_fund f
     WHERE f.version = (SELECT current_version FROM current_version)
       AND f.F_DeleteMark = 0
-      AND f.fund_type LIKE '%SPV%'
+      AND (
+          f.fund_type LIKE '%SPV%'
+          OR f.fund_type IN ('内部备案SPV', '外部备案SPV', '内部非备案SPV', '外部非备案SPV')
+      )
       AND f.fund IS NOT NULL AND TRIM(f.fund) <> ''
 ),
+/* 外部 LP：排除 perf_fund 中的内部主体（母基金/直投/SPV）；SPV 互投的 lp 也不算外部 */
 lpout AS (
     SELECT DISTINCT t.lp AS lp
     FROM b_transaction t
@@ -95,7 +103,7 @@ spv_total_in AS (
       AND F_DeleteMark = 0
     GROUP BY spv
 ),
-/* marker: eff_lp_as_lp_paid_v4 — eff_lp；lpout排除perf_fund+别名；无直接外部LP则lp_paid=0 */
+/* marker: spv_single_project_lp_scope_v1 */
 spv_exit_capital AS (
     SELECT
         spv AS fund,
@@ -336,10 +344,17 @@ a6 AS (
         SUM(CASE WHEN version = (SELECT last_month_version FROM last_month_version) AND transaction_type = '未实现价值' THEN transaction_amount ELSE 0 END) AS unrealized1
     FROM b_transaction
     WHERE fund IS NOT NULL AND spv IS NOT NULL AND company IS NOT NULL
-      AND COALESCE(fund, '') <> '国方一期产品'
+      AND fund <> '国方一期产品'
       AND transaction_date <= (SELECT target_date FROM input_params)
       AND F_DeleteMark = 0
     GROUP BY 1, 2
+),
+/* 多项目 = 母基金 SPV 平台（如国方创新），不进 SPV 外部LP口径 */
+spv_project_cnt AS (
+    SELECT fund, COUNT(DISTINCT project) AS project_cnt
+    FROM a0
+    WHERE project IS NOT NULL AND TRIM(project) <> ''
+    GROUP BY fund
 )
 SELECT DISTINCT
     a0.b_date AS b_date,
@@ -361,23 +376,49 @@ SELECT DISTINCT
     COALESCE(a1.acc_exit, 0) - COALESCE(a2.acc_exit, 0) AS change_exit,
     COALESCE(a1.acc_receive, 0) - COALESCE(a2.acc_receive, 0) AS change_receive,
     COALESCE(a4.fund_paid, 0) AS fund_paid,
-    /* 仅当本基金有直接外部LP实缴（或硬编码）时落 eff_lp，避免纯穿透残差摊到国方创新等 */
+    /*
+      SPV口径 LP 金额：
+      1) 多项目平台 → 0（归母基金，不进 spv_paidin / 全口径 LP）
+      2) 单项目且有直接外部LP（或硬编码特例）→ eff_lp
+      3) 仅穿透残差、无直接外部LP → 0
+    */
     CASE
+        WHEN COALESCE(pc.project_cnt, 0) > 1 THEN 0
         WHEN a0.fund IN ('国方数科', '湖州产投', '湖州国方产投') THEN COALESCE(sr.eff_lp, 0)
         WHEN COALESCE(sr.own_lp_paid, 0) > 0 THEN COALESCE(sr.eff_lp, 0)
         ELSE 0
     END AS lp_paid,
     CASE
+        WHEN COALESCE(pc.project_cnt, 0) > 1 THEN 0
         WHEN a0.fund IN ('国方数科', '湖州产投', '湖州国方产投') OR COALESCE(sr.own_lp_paid, 0) > 0
             THEN COALESCE(sr.eff_lp, 0) - COALESCE(sr.lp_ratio, 0) * COALESCE(ec.exit_capital, 0)
         ELSE 0
     END AS lp_rest_cost,
-    COALESCE(a4.lp_receive, 0) AS lp_receive,
-    COALESCE(a4.lp_receive, 0) - COALESCE(a5.lp_receive, 0) AS lp_receive_change,
-    CASE WHEN COALESCE(sr.lp_ratio, 0) = 0 THEN 0 ELSE COALESCE(a1.unrealized, 0) * sr.lp_ratio END AS lp_unrealized,
     CASE
+        WHEN COALESCE(pc.project_cnt, 0) > 1 THEN 0
+        WHEN a0.fund IN ('国方数科', '湖州产投', '湖州国方产投') OR COALESCE(sr.own_lp_paid, 0) > 0
+            THEN COALESCE(a4.lp_receive, 0)
+        ELSE 0
+    END AS lp_receive,
+    CASE
+        WHEN COALESCE(pc.project_cnt, 0) > 1 THEN 0
+        WHEN a0.fund IN ('国方数科', '湖州产投', '湖州国方产投') OR COALESCE(sr.own_lp_paid, 0) > 0
+            THEN COALESCE(a4.lp_receive, 0) - COALESCE(a5.lp_receive, 0)
+        ELSE 0
+    END AS lp_receive_change,
+    CASE
+        WHEN COALESCE(pc.project_cnt, 0) > 1 THEN 0
         WHEN COALESCE(sr.lp_ratio, 0) = 0 THEN 0
-        ELSE (COALESCE(a1.unrealized, 0) - COALESCE(a2.unrealized, 0)) * sr.lp_ratio
+        WHEN a0.fund IN ('国方数科', '湖州产投', '湖州国方产投') OR COALESCE(sr.own_lp_paid, 0) > 0
+            THEN COALESCE(a1.unrealized, 0) * sr.lp_ratio
+        ELSE 0
+    END AS lp_unrealized,
+    CASE
+        WHEN COALESCE(pc.project_cnt, 0) > 1 THEN 0
+        WHEN COALESCE(sr.lp_ratio, 0) = 0 THEN 0
+        WHEN a0.fund IN ('国方数科', '湖州产投', '湖州国方产投') OR COALESCE(sr.own_lp_paid, 0) > 0
+            THEN (COALESCE(a1.unrealized, 0) - COALESCE(a2.unrealized, 0)) * sr.lp_ratio
+        ELSE 0
     END AS lp_unrealized_change
 FROM a0
 LEFT JOIN a1 ON a1.fund = a0.fund AND a1.project = a0.project
@@ -388,6 +429,7 @@ LEFT JOIN a5 ON a5.fund = a0.fund
 LEFT JOIN a6 ON a0.fund = a6.spv AND a0.project = a6.company
 LEFT JOIN spv_exit_capital ec ON ec.fund = a0.fund
 LEFT JOIN spv_ratio_final sr ON sr.fund = a0.fund
+LEFT JOIN spv_project_cnt pc ON pc.fund = a0.fund
 WHERE NOT ((SELECT target_date FROM input_params) < '2026-09-01' AND a0.project = '可灵智能')
 ORDER BY a3.fund_type, a3.set_up_date, a1.transaction_date
 ;

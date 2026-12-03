@@ -461,7 +461,7 @@ router.post('/portfolio-detail', checkExportPermission, async (req, res) => {
       [version]
     );
 
-    // 获取SPV投资组合明细（与看板弹窗一致：内部 SPV 且 lp_paid>0 且 fund_paid>0）
+    // 获取SPV投资组合明细（与看板弹窗一致：排除多项目母基金平台）
     const spvRows = await db.query(
       `SELECT s.*
        FROM b_investment_spv s
@@ -469,8 +469,15 @@ router.post('/portfolio-detail', checkExportPermission, async (req, res) => {
          AND COALESCE(s.fund_type, '') LIKE '%内部%'
          AND COALESCE(s.lp_paid, 0) > 0
          AND COALESCE(s.fund_paid, 0) > 0
+         AND s.fund IN (
+           SELECT fund FROM b_investment_spv
+           WHERE version = ? AND F_DeleteMark = 0
+             AND project IS NOT NULL AND TRIM(project) <> ''
+           GROUP BY fund
+           HAVING COUNT(DISTINCT project) = 1
+         )
        ORDER BY s.fund, s.transaction_type, s.first_date ASC`,
-      [version]
+      [version, version]
     );
     
     // 获取数据明细
@@ -553,7 +560,7 @@ router.post('/spv-detail', checkExportPermission, async (req, res) => {
       return res.status(400).json({ success: false, message: '版本号不能为空' });
     }
 
-    // 获取SPV投资组合明细（与看板弹窗一致：内部 SPV 且 lp_paid>0 且 fund_paid>0）
+    // 获取SPV投资组合明细（与看板弹窗一致：排除多项目母基金平台）
     const spvRows = await db.query(
       `SELECT s.*
        FROM b_investment_spv s
@@ -561,8 +568,15 @@ router.post('/spv-detail', checkExportPermission, async (req, res) => {
          AND COALESCE(s.fund_type, '') LIKE '%内部%'
          AND COALESCE(s.lp_paid, 0) > 0
          AND COALESCE(s.fund_paid, 0) > 0
+         AND s.fund IN (
+           SELECT fund FROM b_investment_spv
+           WHERE version = ? AND F_DeleteMark = 0
+             AND project IS NOT NULL AND TRIM(project) <> ''
+           GROUP BY fund
+           HAVING COUNT(DISTINCT project) = 1
+         )
        ORDER BY s.fund, s.transaction_type, s.first_date ASC`,
-      [version]
+      [version, version]
     );
 
     // 获取数据明细

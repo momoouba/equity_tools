@@ -168,8 +168,8 @@ async function ensureExternalSubfundSqlConfig(dbPool) {
     await upsertGenerateSql(
       'b_all_indicator',
       'b_all_indicator.sql',
-      'ipo_card_from_b_ipo_p_total',
-      '上市进展长条全口径与弹窗一致（汇总b_ipo_p.total_*）'
+      'spv_exclude_multi_project_platform',
+      'SPV汇总排除多项目母基金平台（如国方创新）'
     );
     await upsertGenerateSql(
       'b_manage_indicator',
@@ -186,8 +186,8 @@ async function ensureExternalSubfundSqlConfig(dbPool) {
     await upsertGenerateSql(
       'b_investment_spv',
       'b_investment_spv.sql',
-      'eff_lp_as_lp_paid_v4',
-      '外部LP实缴=eff_lp；无直接外部LP则不落穿透残差'
+      'spv_single_project_lp_scope_v1',
+      'SPV口径仅单项目+直接外部LP；多项目平台LP置0（如国方创新）'
     );
 
     const ipoSpvSql = loadGenerateSqlTemplate('b_ipo_spv.sql');
@@ -260,6 +260,66 @@ async function ensureExternalSubfundSqlConfig(dbPool) {
     }
   } catch (err) {
     console.warn('初始化直投改版 b_sql 配置时出现了警告:', err.message);
+  }
+}
+
+/**
+ * wash → b_transaction：用仓库模板整份同步（含直投基金 SPV 通道预处理）
+ * 新环境无 wash 行时插入；旧环境缺 marker 时整份更新。
+ */
+async function ensureTransactionWashSql(dbPool) {
+  const MARKER = 'txn_align_prod_a3a6_spv_unreal_v1';
+  try {
+    const { generateId } = require('./utils/idGenerator');
+    const sql = loadGenerateSqlTemplate('b_transaction.sql');
+    if (!sql) return;
+
+    const [rows] = await dbPool.query(
+      `SELECT F_Id, sql_content, sql_layer, exec_order FROM b_sql
+       WHERE target_table = 'b_transaction' AND F_DeleteMark = 0
+       ORDER BY CASE WHEN sql_layer = 'wash' THEN 0 ELSE 1 END, exec_order ASC
+       LIMIT 1`
+    );
+
+    if (!rows.length) {
+      const id = await generateId('b_sql', dbPool);
+      await dbPool.query(
+        `INSERT INTO b_sql
+         (F_Id, database_name, interface_name, sql_content, exec_order, sql_layer,
+          external_db_config_id, target_table, remark,
+          F_CreatorUserId, F_CreatorTime, F_DeleteMark)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), 0)`,
+        [
+          id,
+          null,
+          '2.交易明细表',
+          sql,
+          2,
+          'wash',
+          null,
+          'b_transaction',
+          '交易明细洗数（对齐生产a3/a6择优+SPV未实现）',
+          null
+        ]
+      );
+      console.log('  ✓ 已插入 b_transaction wash SQL 模板');
+      return;
+    }
+
+    const row = rows[0];
+    if (String(row.sql_content || '').includes(MARKER)) return;
+
+    await logSqlContentChange(dbPool, generateId, row.F_Id, '同步仓库 b_transaction.sql（a3/a6择优+SPV未实现对齐生产）');
+    await dbPool.query(
+      `UPDATE b_sql SET sql_content = ?, sql_layer = COALESCE(NULLIF(sql_layer, ''), 'wash'),
+          remark = COALESCE(NULLIF(remark, ''), '交易明细洗数（对齐生产a3/a6择优+SPV未实现）'),
+          F_LastModifyTime = NOW()
+       WHERE F_Id = ? AND F_DeleteMark = 0`,
+      [sql, row.F_Id]
+    );
+    console.log('  ✓ 已用仓库模板更新 b_transaction wash SQL');
+  } catch (err) {
+    console.warn('同步 b_transaction wash SQL 时出现警告:', err.message);
   }
 }
 
@@ -5447,6 +5507,7 @@ async function initializeTables(dbPool) {
   } catch (e) { /* ignore */ }
 
   await ensureExternalSubfundSqlConfig(dbPool);
+  await ensureTransactionWashSql(dbPool);
 
   // 为已有的 b_* 表补齐列注释（除 b_sql、b_sql_change_log、b_indicator_describe 外）
   await ensureBTableComments(dbPool);
