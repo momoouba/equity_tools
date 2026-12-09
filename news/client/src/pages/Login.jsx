@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Form, Input, Button, Message, Alert, Checkbox } from '@arco-design/web-react'
 import axios from '../utils/axios'
 import { setUserSession, isLoggedIn } from '../utils/auth'
@@ -15,6 +15,10 @@ function Login() {
   const [systemName, setSystemName] = useState('')
   const [backgroundImage, setBackgroundImage] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
+  const [step, setStep] = useState('password')
+  const [loginTicket, setLoginTicket] = useState('')
+  const [phoneMask, setPhoneMask] = useState('')
+  const [resendLeft, setResendLeft] = useState(0)
   const navigate = useNavigate()
   const canvasRef = useRef(null)
   const animationFrameRef = useRef(null)
@@ -234,18 +238,52 @@ function Login() {
     }
   }, [backgroundImage])
 
+  useEffect(() => {
+    if (resendLeft <= 0) return undefined
+    const timer = setTimeout(() => setResendLeft((n) => n - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [resendLeft])
+
   const handleSubmit = async (values) => {
     setLoading(true)
     setLoginError('')
     try {
+      if (step === 'sms') {
+        const response = await axios.post('/api/auth/login/verify', {
+          loginTicket,
+          code: values.code,
+          rememberMe,
+        })
+        if (response.data.success) {
+          setUserSession({
+            ...response.data.user,
+            sessionToken: response.data.sessionToken,
+          }, rememberMe)
+          Message.success(rememberMe ? '登录成功（已记住 30 天，使用中会顺延）' : '登录成功')
+          navigate('/dashboard')
+        }
+        return
+      }
       const response = await axios.post('/api/auth/login', {
         account: values.account,
-        password: values.password
+        password: values.password,
+        rememberMe,
       })
-      if (response.data.success) {
-        setUserSession(response.data.user, rememberMe)
-        Message.success(rememberMe ? '登录成功（已记住 30 天）' : '登录成功')
+      if (response.data.success && response.data.sessionToken) {
+        setUserSession({
+          ...response.data.user,
+          sessionToken: response.data.sessionToken,
+        }, rememberMe)
+        Message.success(response.data.message || '登录成功')
         navigate('/dashboard')
+        return
+      }
+      if (response.data.success && response.data.needSms) {
+        setLoginTicket(response.data.loginTicket)
+        setPhoneMask(response.data.phoneMask || '')
+        setResendLeft(Number(response.data.resendAfter) || 60)
+        setStep('sms')
+        form.setFieldValue('code', '')
       }
     } catch (err) {
       const status = err.response?.status
@@ -295,25 +333,42 @@ function Login() {
           layout="vertical"
           autoComplete="off"
         >
-          <FormItem
-            label="账号"
-            field="account"
-            rules={[{ required: true, message: '请输入账号' }]}
-          >
-            <Input placeholder="请输入账号" />
-          </FormItem>
-          
-          <FormItem
-            label="密码"
-            field="password"
-            rules={[{ required: true, message: '请输入密码' }]}
-          >
-            <Input.Password placeholder="请输入密码" />
-          </FormItem>
+          {step === 'password' ? (
+            <>
+              <FormItem
+                label="账号"
+                field="account"
+                rules={[{ required: true, message: '请输入账号' }]}
+              >
+                <Input placeholder="请输入账号" />
+              </FormItem>
+
+              <FormItem
+                label="密码"
+                field="password"
+                rules={[{ required: true, message: '请输入密码' }]}
+              >
+                <Input.Password placeholder="请输入密码" />
+              </FormItem>
+            </>
+          ) : (
+            <>
+              <div className="form-hint" style={{ marginBottom: 16 }}>
+                验证码已发送至 {phoneMask}
+              </div>
+              <FormItem
+                label="验证码"
+                field="code"
+                rules={[{ required: true, message: '请输入验证码' }, { match: /^\d{6}$/, message: '请输入6位数字验证码' }]}
+              >
+                <Input placeholder="6位数字验证码" maxLength={6} autoComplete="one-time-code" />
+              </FormItem>
+            </>
+          )}
 
           <FormItem style={{ marginBottom: 16 }}>
-            <Checkbox checked={rememberMe} onChange={setRememberMe}>
-              记住我 30 天
+            <Checkbox checked={rememberMe} onChange={setRememberMe} disabled={step === 'sms'}>
+              记住我 30 天（使用中自动顺延）
             </Checkbox>
           </FormItem>
 
@@ -324,13 +379,44 @@ function Login() {
               long
               loading={loading}
             >
-              {loading ? '登录中...' : '登录'}
+              {loading ? '登录中...' : (step === 'sms' ? '确认登录' : '登录')}
             </Button>
           </FormItem>
+          {step === 'sms' ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: -8 }}>
+              <Button
+                type="text"
+                htmlType="button"
+                disabled={loading}
+                onClick={() => {
+                  setStep('password')
+                  setLoginError('')
+                  setLoginTicket('')
+                }}
+              >
+                返回
+              </Button>
+              <Button
+                type="text"
+                htmlType="button"
+                disabled={loading || resendLeft > 0}
+                onClick={async () => {
+                  setLoginError('')
+                  try {
+                    const response = await axios.post('/api/auth/login/sms', { loginTicket })
+                    setResendLeft(Number(response.data?.resendAfter) || 60)
+                    if (response.data?.phoneMask) setPhoneMask(response.data.phoneMask)
+                    Message.success('验证码已重新发送')
+                  } catch (err) {
+                    setLoginError(err.response?.data?.message || '验证码发送失败')
+                  }
+                }}
+              >
+                {resendLeft > 0 ? `${resendLeft}秒后可重发` : '重新获取验证码'}
+              </Button>
+            </div>
+          ) : null}
 
-          <div className="register-link">
-            还没有账号？<Link to="/register">立即注册</Link>
-          </div>
         </Form>
       </div>
     </div>

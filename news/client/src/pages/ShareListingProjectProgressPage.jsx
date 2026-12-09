@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react'
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { Table, Input, Button, Message, Space, Tabs } from '@arco-design/web-react'
 import {
@@ -29,7 +29,7 @@ function saveBlobAsCsv(res) {
 }
 
 /** 分享页「IPO审核进展」：布局与 ListingIpoProgressPage 一致，只读无操作列 */
-function ShareIpoAuditTab({ token }) {
+function ShareIpoAuditTab({ token, sharePassword = '' }) {
   const [loading, setLoading] = useState(false)
   const [data, setData] = useState([])
   const [total, setTotal] = useState(0)
@@ -53,7 +53,7 @@ function ShareIpoAuditTab({ token }) {
     if (!token) return
     setLoading(true)
     try {
-      const res = await fetchListingIpoProgressShareData(token, { page, pageSize, keyword: kwSearch })
+      const res = await fetchListingIpoProgressShareData(token, { page, pageSize, keyword: kwSearch, sharePassword })
       if (res.data?.success) {
         const d = res.data.data || {}
         setData(normalizeRecordList(d.list || []))
@@ -67,19 +67,19 @@ function ShareIpoAuditTab({ token }) {
     } finally {
       setLoading(false)
     }
-  }, [token, page, pageSize, kwSearch])
+  }, [token, page, pageSize, kwSearch, sharePassword])
 
   const loadStats = useCallback(async () => {
     if (!token) return
     try {
-      const res = await fetchListingIpoProgressShareStats(token)
+      const res = await fetchListingIpoProgressShareStats(token, { sharePassword })
       if (res.data?.success && res.data?.data) {
         setStats(res.data.data)
       }
     } catch {
       /* 统计失败不阻断列表 */
     }
-  }, [token])
+  }, [token, sharePassword])
 
   useEffect(() => {
     load()
@@ -103,7 +103,7 @@ function ShareIpoAuditTab({ token }) {
 
   const handleExport = async () => {
     try {
-      const res = await downloadListingIpoProgressShareExport(token, { keyword: kwSearch })
+      const res = await downloadListingIpoProgressShareExport(token, { keyword: kwSearch, sharePassword })
       saveBlobAsCsv(res)
       Message.success('已开始下载')
     } catch (e) {
@@ -258,6 +258,8 @@ export default function ShareListingProjectProgressPage() {
   const [verifying, setVerifying] = useState(true)
   const [needPassword, setNeedPassword] = useState(false)
   const [password, setPassword] = useState('')
+  const sharePasswordRef = useRef('')
+  sharePasswordRef.current = password
   const [verified, setVerified] = useState(false)
   const [loading, setLoading] = useState(false)
   const [list, setList] = useState([])
@@ -328,6 +330,7 @@ export default function ShareListingProjectProgressPage() {
         pageSize: ps,
         rangePreset: rangePreset === 'all' ? '' : rangePreset,
         ...(projectSearchKeyword ? { keyword: projectSearchKeyword } : {}),
+        sharePassword: sharePasswordRef.current,
       })
       if (res.data?.success) {
         const data = res.data.data || {}
@@ -349,6 +352,7 @@ export default function ShareListingProjectProgressPage() {
       const res = await downloadListingProjectProgressShareExport(token, {
         rangePreset: rangePreset === 'all' ? '' : rangePreset,
         ...(projectSearchKeyword ? { keyword: projectSearchKeyword } : {}),
+        sharePassword: sharePasswordRef.current,
       })
       const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8' })
       const url = URL.createObjectURL(blob)
@@ -510,7 +514,7 @@ export default function ShareListingProjectProgressPage() {
           />
         </TabPane>
         <TabPane key="ipo" title="IPO审核进展">
-          {shareTab === 'ipo' && token ? <ShareIpoAuditTab token={token} /> : null}
+          {shareTab === 'ipo' && token ? <ShareIpoAuditTab token={token} sharePassword={password} /> : null}
         </TabPane>
       </Tabs>
     </div>

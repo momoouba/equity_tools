@@ -303,7 +303,12 @@ function Dashboard() {
     }
   }, [])
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await axios.post('/api/auth/logout')
+    } catch {
+      /* 本地会话仍会清掉 */
+    }
     clearUser()
     Message.success('已退出登录')
     navigate('/login')

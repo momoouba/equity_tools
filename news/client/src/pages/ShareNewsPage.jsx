@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import axios from '../utils/axios'
 import { formatNewsSentiment } from '../utils/newsSentiment'
@@ -92,6 +92,8 @@ function ShareNewsPage() {
   const [detailNews, setDetailNews] = useState(null)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
   const [password, setPassword] = useState('')
+  const sharePasswordRef = useRef('')
+  sharePasswordRef.current = password
   const [passwordError, setPasswordError] = useState('')
   const [verifying, setVerifying] = useState(true)
   const [verified, setVerified] = useState(false)
@@ -221,7 +223,9 @@ function ShareNewsPage() {
         params.search = search
       }
 
-      const response = await axios.get(`/api/news-share/news/${token}`, { params })
+      const headers = {}
+      if (sharePasswordRef.current) headers['x-share-password'] = sharePasswordRef.current
+      const response = await axios.get(`/api/news-share/news/${token}`, { params, headers })
 
       if (response.data.success) {
         let allNewsData = response.data.data || []
@@ -402,7 +406,8 @@ function ShareNewsPage() {
       }, {
         responseType: 'blob',
         headers: {
-          'share-token': token
+          'share-token': token,
+          ...(sharePasswordRef.current ? { 'x-share-password': sharePasswordRef.current } : {}),
         }
       })
 

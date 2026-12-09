@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const db = require('../db');
+const { assertSharePassword } = require('../utils/sharePassword');
 const { generateId } = require('../utils/idGenerator');
 const { createShanghaiDate, formatDateOnly, addDaysCalendar } = require('../utils/listing/listingBeijingDate');
 const { rowsToCsv, sendCsv, formatCsvDateYmdSlash } = require('../utils/listing/listingCsv');
@@ -195,6 +196,11 @@ async function getShareLinkOrError(req, res) {
   const link = rows[0];
   if (link.has_expiry === 1 && link.expiry_time && new Date() > new Date(link.expiry_time)) {
     res.status(410).json({ success: false, message: '分享链接已过期' });
+    return null;
+  }
+  const passwordResult = await assertSharePassword(link, req);
+  if (!passwordResult.ok) {
+    res.status(passwordResult.status).json({ success: false, message: passwordResult.message });
     return null;
   }
   return link;

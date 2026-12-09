@@ -37,14 +37,8 @@ axiosInstance.interceptors.request.use(
       return config
     }
     const user = touchSession() || getUser()
-    if (user) {
-      const id = user.id || user.F_Id
-      if (id) {
-        config.headers['x-user-id'] = id
-      }
-      if (user.role) {
-        config.headers['x-user-role'] = user.role
-      }
+    if (user?.sessionToken) {
+      config.headers.Authorization = `Bearer ${user.sessionToken}`
     }
     return config
   },

@@ -2608,6 +2608,14 @@ router.get('/basic-config', async (req, res) => {
 // 更新系统基础配置
 router.put('/basic-config', async (req, res) => {
   try {
+    const userId = req.headers['x-user-id'] || null;
+    const userRole = req.headers['x-user-role'] || 'user';
+    if (!userId) {
+      return res.status(401).json({ success: false, message: '未登录' });
+    }
+    if (userRole !== 'admin') {
+      return res.status(403).json({ success: false, message: '仅管理员可修改系统配置' });
+    }
     const { system_name, logo, login_background } = req.body;
     
     const configs = [];

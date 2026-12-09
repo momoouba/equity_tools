@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const db = require('../db');
+const { assertSharePassword } = require('../utils/sharePassword');
 const { generateId } = require('../utils/idGenerator');
 const { IE_NEWS_APP_FILTER_SQL_IE } = require('../utils/investedEnterpriseNewsAppSql');
 
@@ -505,9 +506,7 @@ router.post('/verify-password/:token', async (req, res) => {
 
     res.json({
       success: true,
-      data: {
-        userId: link.user_id
-      }
+      message: '验证成功'
     });
   } catch (error) {
     console.error('验证密码失败:', error);
@@ -529,7 +528,7 @@ router.get('/news/:token', async (req, res) => {
 
     // 验证token
     const links = await db.query(
-      `SELECT user_id, status, has_expiry, expiry_time
+      `SELECT user_id, status, has_expiry, expiry_time, has_password, password_hash
        FROM news_share_links
        WHERE share_token = ?`,
       [token]
@@ -563,6 +562,11 @@ router.get('/news/:token', async (req, res) => {
         });
       }
     }
+    const passwordResult = await assertSharePassword(link, req);
+    if (!passwordResult.ok) {
+      return res.status(passwordResult.status).json({ success: false, message: passwordResult.message });
+    }
+
 
     const userId = link.user_id;
 

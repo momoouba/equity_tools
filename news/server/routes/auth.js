@@ -4,10 +4,23 @@ const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
+const { beginLoginSms, resendLoginSms, consumeLoginSms } = require('../utils/auth/loginSms');
+const { describeLoginSms } = require('../utils/sms/smsNotifyService');
+const { createSession, revokeSessionToken, revokeUserSessions, readBearer } = require('../utils/auth/sessionStore');
+const { buildClientUser } = require('../utils/auth/clientUser');
 
 const router = express.Router();
 
-// 注册接口
+function clientIp(req) {
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return (forwarded || req.ip || '').slice(0, 64);
+}
+
+function wantsRemember(value) {
+  return value === true || value === 1 || value === '1' || value === 'true';
+}
+
+// 创建用户（仅管理员会话）
 router.post('/register', [
   body('account').notEmpty().withMessage('账号不能为空'),
   body('phone').matches(/^1[3-9]\d{9}$/).withMessage('手机号格式不正确'),
@@ -16,6 +29,18 @@ router.post('/register', [
   body('company_name').optional(),
 ], async (req, res) => {
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能创建用户' });
+    }
+    const actorId = String(req.headers['x-user-id'] || '').trim();
+    const actorRole = String(req.headers['x-user-role'] || '');
+    if (!actorId) {
+      return res.status(401).json({ success: false, message: '请先登录' });
+    }
+    if (actorRole !== 'admin') {
+      return res.status(403).json({ success: false, message: '只有管理员可以创建用户' });
+    }
+
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({ success: false, errors: errors.array() });
@@ -77,14 +102,13 @@ router.post('/register', [
 
     res.json({
       success: true,
-      message: '注册成功',
+      message: '用户已创建',
       user: {
         id: userId,
         account,
         phone,
         email,
         company_name: company_name || '',
-        api_token: apiToken
       }
     });
   } catch (error) {
@@ -160,82 +184,101 @@ router.post('/login', [
       return res.status(403).json({ success: false, message: '账号已被禁用' });
     }
 
-    // 登录时若该用户尚无 API Token，则生成并写入 user 表（后续不自动更新）
-    if (!user.api_token) {
-      const apiToken = crypto.randomBytes(32).toString('hex');
-      await db.execute(
-        'UPDATE users SET api_token = ?, api_token_updated_at = NOW() WHERE F_Id = ?',
-        [apiToken, user.id]
-      );
-      user.api_token = apiToken;
-    }
-
-    // 获取用户的应用权限（通过 membership_levels 关联 applications）
-    const appPermissions = [];
-    if (user.app_id && user.app_name) {
-      appPermissions.push({
-        app_id: user.app_id,
-        app_name: user.app_name,
-        membership_level_id: user.membership_level_id || null
+    const sms = await describeLoginSms();
+    if (!sms.ready) {
+      const clientUser = await buildClientUser(user.id);
+      const session = await createSession({
+        userId: user.id,
+        rememberMe: wantsRemember(req.body?.rememberMe),
+        ip: clientIp(req),
+        userAgent: req.headers['user-agent'],
+      });
+      return res.json({
+        success: true,
+        smsSkipped: true,
+        message: sms.hasAccount
+          ? '系统验证码未启用，已按密码登录。请到系统设置打开「系统验证码通知」。'
+          : '当前库还没有短信账号，已按密码登录。请到系统设置 → 短信通知，保存阿里云账号和验证码模板。',
+        sessionToken: session.token,
+        expiresAt: session.expiresAt,
+        rememberMe: session.rememberMe,
+        user: clientUser,
       });
     }
 
-    // 如果 app_permissions 字段有值，也解析它（JSON 格式），并补全 app_name
-    if (user.app_permissions) {
-      try {
-        const parsedPermissions = JSON.parse(user.app_permissions);
-        if (Array.isArray(parsedPermissions)) {
-          const missingName = parsedPermissions.filter(
-            p => p.membership_level_id && !p.app_name
-          );
-          let levelRows = [];
-          if (missingName.length > 0) {
-            const levelIds = missingName.map(p => p.membership_level_id);
-            levelRows = await db.query(
-              `SELECT ml.F_Id AS membership_level_id, a.F_Id AS app_id, a.app_name
-               FROM membership_levels ml
-               JOIN applications a ON ml.app_id = a.F_Id
-               WHERE ml.F_Id IN (${levelIds.map(() => '?').join(',')})`,
-              levelIds
-            );
-          }
+    const pending = await beginLoginSms(user, { ip: clientIp(req) });
+    res.json({
+      success: true,
+      needSms: true,
+      message: '验证码已发送',
+      loginTicket: pending.loginTicket,
+      phoneMask: pending.phoneMask,
+      expiresIn: pending.expiresIn,
+      resendAfter: pending.resendAfter,
+    });
+  } catch (error) {
+    const status = error.statusCode || 500;
+    if (status >= 500) console.error('登录错误：', error);
+    res.status(status).json({ success: false, message: error.statusCode ? error.message : '服务器错误' });
+  }
+});
 
-          parsedPermissions.forEach(perm => {
-            let enriched = { ...perm };
-            if (perm.membership_level_id && !perm.app_name && levelRows.length) {
-              const match = levelRows.find(
-                r => r.membership_level_id === perm.membership_level_id
-              );
-              if (match) {
-                enriched.app_name = match.app_name;
-                enriched.app_id = match.app_id;
-              }
-            }
-            if (
-              enriched.app_id &&
-              !appPermissions.find(p => p.app_id === enriched.app_id)
-            ) {
-              appPermissions.push(enriched);
-            }
-          });
-        }
-      } catch (e) {
-        console.warn('解析app_permissions失败:', e);
-      }
+router.post('/login/sms', async (req, res) => {
+  try {
+    const pending = await resendLoginSms(req.body?.loginTicket);
+    res.json({
+      success: true,
+      message: '验证码已发送',
+      phoneMask: pending.phoneMask,
+      expiresIn: pending.expiresIn,
+      resendAfter: pending.resendAfter,
+    });
+  } catch (error) {
+    const status = error.statusCode || 500;
+    if (status >= 500) console.error('重发登录验证码失败：', error);
+    res.status(status).json({ success: false, message: error.statusCode ? error.message : '验证码发送失败' });
+  }
+});
+
+router.post('/login/verify', async (req, res) => {
+  try {
+    const userId = await consumeLoginSms(req.body?.loginTicket, req.body?.code);
+    const user = await buildClientUser(userId);
+    if (!user) {
+      return res.status(401).json({ success: false, message: '账号或密码错误' });
     }
-
-    const { password: _, app_id, app_name, application_id, ...userInfo } = user;
+    if (user.account_status !== 'active') {
+      return res.status(403).json({ success: false, message: '账号已被禁用' });
+    }
+    const rememberMe = wantsRemember(req.body?.rememberMe);
+    const session = await createSession({
+      userId,
+      rememberMe,
+      ip: clientIp(req),
+      userAgent: req.headers['user-agent'],
+    });
     res.json({
       success: true,
       message: '登录成功',
-      user: {
-        ...userInfo,
-        app_permissions: appPermissions
-      }
+      sessionToken: session.token,
+      expiresAt: session.expiresAt,
+      rememberMe: session.rememberMe,
+      user,
     });
   } catch (error) {
-    console.error('登录错误：', error);
-    res.status(500).json({ success: false, message: '服务器错误' });
+    const status = error.statusCode || 500;
+    if (status >= 500) console.error('校验登录验证码失败：', error);
+    res.status(status).json({ success: false, message: error.statusCode ? error.message : '登录失败' });
+  }
+});
+
+router.post('/logout', async (req, res) => {
+  try {
+    await revokeSessionToken(readBearer(req));
+    res.json({ success: true, message: '已退出登录' });
+  } catch (error) {
+    console.error('退出登录失败：', error);
+    res.status(500).json({ success: false, message: '退出登录失败' });
   }
 });
 
@@ -321,7 +364,7 @@ router.get('/me', async (req, res) => {
       }
     }
 
-    const { password, app_id, app_name, application_id, ...userInfo } = user;
+    const { password, api_token, app_id, app_name, application_id, ...userInfo } = user;
     return res.json({
       success: true,
       user: {
@@ -795,10 +838,11 @@ router.put('/change-password', [
       'UPDATE users SET password = ? WHERE F_Id = ?',
       [hashedPassword, userId]
     );
+    await revokeUserSessions(userId);
 
     res.json({
       success: true,
-      message: '密码修改成功'
+      message: '密码修改成功，请重新登录'
     });
   } catch (error) {
     console.error('修改密码失败：', error);
@@ -831,6 +875,7 @@ router.put('/users/:id/reset-password', async (req, res) => {
       'UPDATE users SET password = ? WHERE F_Id = ?',
       [hashedPassword, id]
     );
+    await revokeUserSessions(id);
 
     res.json({
       success: true,

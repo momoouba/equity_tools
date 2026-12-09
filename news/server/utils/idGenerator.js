@@ -116,6 +116,8 @@ async function generateIdUnlocked(tableName, connection) {
       'sourcing_competitor_relation',
       'sms_notify_config',
       'sms_notify_log',
+      'user_sessions',
+      'login_sms_challenges',
       'sourcing_competitor_run_step_log',
       'sourcing_competitor_comparable_pref',
       'sourcing_pre_investment_competitor_run',

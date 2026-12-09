@@ -90,7 +90,8 @@ function httpsPostJson(url, { headers, body, timeout = 15000 }) {
 
 async function loadConfigRow() {
   const rows = await db.query(
-    `SELECT F_Id, provider, access_key_id, access_key_secret, sign_name, template_code, sdk_app_id, is_active
+    `SELECT F_Id, provider, access_key_id, access_key_secret, sign_name, template_code, sdk_app_id, is_active,
+            login_template_code, login_is_active
      FROM sms_notify_config
      WHERE F_DeleteMark = 0
      ORDER BY F_LastModifyTime DESC, F_Id DESC
@@ -108,6 +109,8 @@ function toPublicConfig(row) {
       template_code: '',
       sdk_app_id: '',
       is_active: true,
+      login_template_code: 'SMS_315540279',
+      login_is_active: true,
       has_secret: false,
     };
   }
@@ -118,6 +121,8 @@ function toPublicConfig(row) {
     template_code: row.template_code || '',
     sdk_app_id: row.sdk_app_id || '',
     is_active: Number(row.is_active) === 1,
+    login_template_code: row.login_template_code || '',
+    login_is_active: Number(row.login_is_active) === 1,
     has_secret: !!String(row.access_key_secret || '').trim(),
   };
 }
@@ -139,6 +144,8 @@ async function saveSmsNotifyConfig(body) {
   const sdkAppId = trimTo(body?.sdk_app_id, 64);
   const secretInput = trimTo(body?.access_key_secret, 255);
   const isActive = body?.is_active === false || body?.is_active === 0 ? 0 : 1;
+  const loginTemplateCode = trimTo(body?.login_template_code, 64);
+  const loginIsActive = body?.login_is_active === false || body?.login_is_active === 0 ? 0 : 1;
   if (!accessKeyId) {
     const e = new Error('请填写用户编号');
     e.code = 400;
@@ -159,6 +166,11 @@ async function saveSmsNotifyConfig(body) {
     e.code = 400;
     throw e;
   }
+  if (loginIsActive && !loginTemplateCode) {
+    const e = new Error('请填写系统验证码模板编号');
+    e.code = 400;
+    throw e;
+  }
 
   const existing = await loadConfigRow();
   const secret = secretInput || (existing ? String(existing.access_key_secret || '').trim() : '');
@@ -172,24 +184,24 @@ async function saveSmsNotifyConfig(body) {
     await db.execute(
       `UPDATE sms_notify_config
        SET provider = ?, access_key_id = ?, access_key_secret = ?, sign_name = ?, template_code = ?,
-           sdk_app_id = ?, is_active = ?, F_LastModifyTime = NOW()
+           sdk_app_id = ?, is_active = ?, login_template_code = ?, login_is_active = ?, F_LastModifyTime = NOW()
        WHERE F_Id = ?`,
-      [provider, accessKeyId, secret, signName, templateCode, sdkAppId || null, isActive, existing.F_Id]
+      [provider, accessKeyId, secret, signName, templateCode, sdkAppId || null, isActive, loginTemplateCode || null, loginIsActive, existing.F_Id]
     );
   } else {
     const id = await generateId('sms_notify_config');
     await db.execute(
       `INSERT INTO sms_notify_config (
          F_Id, provider, access_key_id, access_key_secret, sign_name, template_code, sdk_app_id, is_active,
-         F_CreatorTime, F_LastModifyTime, F_DeleteMark
-       ) VALUES (?,?,?,?,?,?,?,?,NOW(),NOW(),0)`,
-      [id, provider, accessKeyId, secret, signName, templateCode, sdkAppId || null, isActive]
+         login_template_code, login_is_active, F_CreatorTime, F_LastModifyTime, F_DeleteMark
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),NOW(),0)`,
+      [id, provider, accessKeyId, secret, signName, templateCode, sdkAppId || null, isActive, loginTemplateCode || null, loginIsActive]
     );
   }
   return getSmsNotifyConfigPublic();
 }
 
-async function sendAliyun({ accessKeyId, accessKeySecret, signName, templateCode, phone, enterpriseFullName }) {
+async function sendAliyun({ accessKeyId, accessKeySecret, signName, templateCode, phone, enterpriseFullName, templateParam }) {
   const params = {
     AccessKeyId: accessKeyId,
     Action: 'SendSms',
@@ -201,7 +213,7 @@ async function sendAliyun({ accessKeyId, accessKeySecret, signName, templateCode
     SignatureNonce: crypto.randomUUID(),
     SignatureVersion: '1.0',
     TemplateCode: templateCode,
-    TemplateParam: JSON.stringify({ name: enterpriseFullName }),
+    TemplateParam: JSON.stringify(templateParam || { name: enterpriseFullName }),
     Timestamp: aliyunTimestamp(),
     Version: '2017-05-25',
   };
@@ -232,6 +244,7 @@ async function sendTencent({
   templateCode,
   phone,
   enterpriseFullName,
+  templateParamSet,
 }) {
   const host = 'sms.tencentcloudapi.com';
   const service = 'sms';
@@ -249,7 +262,7 @@ async function sendTencent({
     SmsSdkAppId: sdkAppId,
     SignName: signName,
     TemplateId: templateCode,
-    TemplateParamSet: [enterpriseFullName],
+    TemplateParamSet: templateParamSet || [enterpriseFullName],
   });
   const canonicalHeaders = `content-type:application/json; charset=utf-8\nhost:${host}\n`;
   const signedHeaders = 'content-type;host';
@@ -420,10 +433,81 @@ async function notifyCompetitorAnalysisDone({ subjectType, runId, subjectId, ent
   }
 }
 
+async function describeLoginSms() {
+  const config = await loadConfigRow();
+  const templateCode = String(config?.login_template_code || '').trim();
+  const hasAccount = !!(
+    config
+    && String(config.access_key_id || '').trim()
+    && String(config.access_key_secret || '').trim()
+    && String(config.sign_name || '').trim()
+  );
+  const ready = hasAccount && Number(config.login_is_active) === 1 && !!templateCode;
+  return { ready, hasAccount };
+}
+
+async function sendLoginVerifyCode({ phone, code, userId }) {
+  const config = await loadConfigRow();
+  const templateCode = String(config?.login_template_code || '').trim();
+  const described = await describeLoginSms();
+  if (!described.ready) {
+    const err = new Error(described.hasAccount
+      ? '系统验证码未启用，请到系统设置打开「系统验证码通知」'
+      : '还没有短信账号配置，请到系统设置 → 短信通知保存后再登录');
+    err.statusCode = 503;
+    throw err;
+  }
+  const provider = config.provider === 'tencent' ? 'tencent' : 'aliyun';
+  const digits = String(code || '');
+  try {
+    const providerMessage = provider === 'tencent'
+      ? await sendTencent({
+        accessKeyId: config.access_key_id,
+        accessKeySecret: config.access_key_secret,
+        sdkAppId: config.sdk_app_id,
+        signName: config.sign_name,
+        templateCode,
+        phone,
+        templateParamSet: [digits],
+      })
+      : await sendAliyun({
+        accessKeyId: config.access_key_id,
+        accessKeySecret: config.access_key_secret,
+        signName: config.sign_name,
+        templateCode,
+        phone,
+        templateParam: { code: digits },
+      });
+    await writeSendLog({
+      provider,
+      phone,
+      templateCode,
+      subjectType: 'login_code',
+      userId: userId || null,
+      status: 'success',
+      message: providerMessage,
+    });
+    return providerMessage;
+  } catch (err) {
+    await writeSendLog({
+      provider,
+      phone,
+      templateCode,
+      subjectType: 'login_code',
+      userId: userId || null,
+      status: 'failed',
+      message: err.message,
+    });
+    throw err;
+  }
+}
+
 module.exports = {
   normalizeNotifyPhone,
   getSmsNotifyConfigPublic,
   saveSmsNotifyConfig,
   getLastNotifyPhone,
   notifyCompetitorAnalysisDone,
+  sendLoginVerifyCode,
+  describeLoginSms,
 };

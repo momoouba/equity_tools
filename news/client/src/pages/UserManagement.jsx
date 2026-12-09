@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Table, Button, Pagination, Modal, Message, Skeleton, Tag, Select, Form } from '@arco-design/web-react'
+import { Table, Button, Pagination, Modal, Message, Skeleton, Tag, Select } from '@arco-design/web-react'
 import axios from '../utils/axios'
 import SheetModal, { SheetActions, sheetPopupContainer } from '../components/SheetModal'
 import { ListOpButton, ListOps } from '../components/listTableOps'
@@ -7,7 +7,15 @@ import '../styles/listTable.css'
 import './UserManagement.css'
 
 const Option = Select.Option
-const FormItem = Form.Item
+
+const emptyCreateForm = {
+  account: '',
+  phone: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+  company_name: ''
+}
 
 function UserManagement() {
   const [users, setUsers] = useState([])
@@ -20,6 +28,9 @@ function UserManagement() {
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingUser, setEditingUser] = useState(null)
   const [userMembershipConfig, setUserMembershipConfig] = useState({})
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [createForm, setCreateForm] = useState(emptyCreateForm)
 
   useEffect(() => {
     fetchUsers()
@@ -87,6 +98,68 @@ function UserManagement() {
       }
     } catch (error) {
       console.error('获取应用列表失败:', error)
+    }
+  }
+
+  const closeCreate = () => {
+    setShowCreateModal(false)
+    setCreateForm(emptyCreateForm)
+  }
+
+  const updateCreateField = (field, value) => {
+    setCreateForm((prev) => ({ ...prev, [field]: value }))
+  }
+
+  const handleCreate = async () => {
+    const account = createForm.account.trim()
+    const phone = createForm.phone.trim()
+    const email = createForm.email.trim()
+    const password = createForm.password
+    const companyName = createForm.company_name.trim()
+    if (!account) {
+      Message.error('请输入账号')
+      return
+    }
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+      Message.error('请输入正确的手机号')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      Message.error('请输入正确的邮箱地址')
+      return
+    }
+    if (password.length < 6) {
+      Message.error('密码至少需要6位')
+      return
+    }
+    if (password !== createForm.confirmPassword) {
+      Message.error('两次输入的密码不一致')
+      return
+    }
+
+    setCreating(true)
+    try {
+      const response = await axios.post('/api/auth/register', {
+        account,
+        phone,
+        email,
+        password,
+        company_name: companyName
+      })
+      if (response.data?.success) {
+        Message.success(response.data.message || '用户已创建')
+        closeCreate()
+        if (currentPage === 1) {
+          fetchUsers()
+        } else {
+          setCurrentPage(1)
+        }
+      }
+    } catch (error) {
+      const data = error.response?.data
+      Message.error(data?.message || data?.errors?.[0]?.msg || '创建用户失败')
+    } finally {
+      setCreating(false)
     }
   }
 
@@ -247,12 +320,14 @@ function UserManagement() {
     <div className="user-management list-table-page" style={{ '--list-ops-col-width': '168px' }}>
       <div className="management-header">
         <h2>用户管理</h2>
-        <Button
-          onClick={fetchUsers}
-          loading={loading}
-        >
-          刷新
-        </Button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Button type="primary" onClick={() => setShowCreateModal(true)}>
+            新建用户
+          </Button>
+          <Button onClick={fetchUsers} loading={loading}>
+            刷新
+          </Button>
+        </div>
       </div>
 
       <div className="table-container">
@@ -292,6 +367,80 @@ function UserManagement() {
           />
         </div>
       )}
+
+      <SheetModal visible={showCreateModal} title="新建用户" onClose={closeCreate}>
+        <div className="enterprise-form enterprise-form--sheet">
+          <div className="modal-body enterprise-form-grid">
+            <div className="form-group">
+              <label>账号</label>
+              <input
+                type="text"
+                value={createForm.account}
+                autoComplete="off"
+                placeholder="请输入账号"
+                onChange={(e) => updateCreateField('account', e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label>手机号</label>
+              <input
+                type="text"
+                value={createForm.phone}
+                autoComplete="off"
+                placeholder="请输入手机号"
+                onChange={(e) => updateCreateField('phone', e.target.value)}
+              />
+            </div>
+            <div className="form-group form-span-2">
+              <label>邮箱</label>
+              <input
+                type="text"
+                value={createForm.email}
+                autoComplete="off"
+                placeholder="请输入邮箱地址"
+                onChange={(e) => updateCreateField('email', e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label>密码</label>
+              <input
+                type="password"
+                value={createForm.password}
+                autoComplete="new-password"
+                placeholder="至少6位"
+                onChange={(e) => updateCreateField('password', e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label>确认密码</label>
+              <input
+                type="password"
+                value={createForm.confirmPassword}
+                autoComplete="new-password"
+                placeholder="请再次输入密码"
+                onChange={(e) => updateCreateField('confirmPassword', e.target.value)}
+              />
+            </div>
+            <div className="form-group form-span-2">
+              <label>公司名称</label>
+              <input
+                type="text"
+                value={createForm.company_name}
+                autoComplete="off"
+                placeholder="可选"
+                onChange={(e) => updateCreateField('company_name', e.target.value)}
+              />
+            </div>
+          </div>
+          <SheetActions
+            onCancel={closeCreate}
+            submitLabel="创建"
+            submitType="button"
+            submitLoading={creating}
+            onSubmitClick={handleCreate}
+          />
+        </div>
+      </SheetModal>
 
       <SheetModal
         visible={showEditModal}

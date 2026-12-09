@@ -24,7 +24,6 @@ const PUBLISH_PREFIXES = {
     '/api/enterprises',
     '/api/companies/search',
     '/api/qichacha/search',
-    '/api/system/database-configs',
   ],
 };
 

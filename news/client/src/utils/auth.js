@@ -104,7 +104,7 @@ function readStoredUser() {
     if (!raw) return null
 
     const user = JSON.parse(raw)
-    if (!user || !(user.id || user.F_Id)) {
+    if (!user || !(user.id || user.F_Id) || !user.sessionToken) {
       clearUser()
       return null
     }
@@ -194,6 +194,9 @@ export function updateStoredUser(partialOrFull) {
   if (!next.id && next.F_Id) next.id = next.F_Id
   // 保留会话元数据
   if (remember) {
+  if (!next.sessionToken) next.sessionToken = current.sessionToken
+  delete next.password
+  delete next.api_token
     next.rememberMe = true
     next.expiresAt = current.expiresAt
     next.loginAt = current.loginAt

@@ -36,6 +36,9 @@ async function requireProjectSourcingAccess(req, res, next) {
 
 async function requireAdmin(req, res, next) {
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能执行管理操作' });
+    }
     const user = await getUserFromHeader(req);
     if (!user) {
       return res.status(401).json({ success: false, message: '未登录' });

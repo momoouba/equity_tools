@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import Login from './pages/Login'
-import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import ShareNewsPage from './pages/ShareNewsPage'
 // 业绩看板应用扩展 - 导入业绩看板分享页
@@ -49,7 +48,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
+        <Route path="/register" element={<Navigate to="/login" replace />} />
         <Route path="/dashboard/*" element={<Dashboard />} />
         {/* 业绩看板应用扩展 - 业绩看板分享路由 */}
         <Route path="/share/app/:token" element={<PublishErrorBoundary><AppPublishPage /></PublishErrorBoundary>}>

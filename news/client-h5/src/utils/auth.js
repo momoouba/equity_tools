@@ -44,7 +44,7 @@ function readStoredUser() {
     if (!raw) return null
 
     const user = JSON.parse(raw)
-    if (!user || !(user.id || user.F_Id)) {
+    if (!user || !(user.id || user.F_Id) || !user.sessionToken) {
       clearUser()
       return null
     }
@@ -80,6 +80,8 @@ export function getUser() {
 export function setUserSession(user, rememberMe = false) {
   if (!user) return
   const payload = { ...user }
+  delete payload.password
+  delete payload.api_token
   if (!payload.id && payload.F_Id) payload.id = payload.F_Id
 
   try {

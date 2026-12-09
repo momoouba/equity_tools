@@ -1,5 +1,6 @@
 import { Button, Dialog } from 'antd-mobile'
 import { useNavigate } from 'react-router-dom'
+import axios from '../utils/axios'
 import { clearUser, getUser, hasNewsPermission } from '../utils/auth'
 
 export default function Me() {
@@ -11,6 +12,11 @@ export default function Me() {
   const logout = async () => {
     const ok = await Dialog.confirm({ content: '确定退出登录？' })
     if (!ok) return
+    try {
+      await axios.post('/api/auth/logout')
+    } catch {
+      /* 本地会话仍会清掉 */
+    }
     clearUser()
     navigate('/login', { replace: true })
   }

@@ -1111,46 +1111,7 @@ router.post('/clean-invalid-associations-selected', async (req, res) => {
   try {
     const userId = req.headers['x-user-id'];
     const userRole = req.headers['x-user-role'];
-    const shareToken = req.headers['share-token'];
-    
-    // 支持管理员或通过share-token访问
-    let isAuthorized = false;
-    if (userId && userRole === 'admin') {
-      isAuthorized = true;
-    } else if (shareToken) {
-      // 验证share-token
-      const links = await db.query(
-        `SELECT user_id, status, has_expiry, expiry_time
-         FROM news_share_links
-         WHERE share_token = ? AND status = 'active'`,
-        [shareToken]
-      );
-      if (links.length > 0) {
-        const link = links[0];
-        // 检查有效期
-        if (link.has_expiry && link.expiry_time) {
-          const now = new Date();
-          const expiryTime = new Date(link.expiry_time);
-          if (now > expiryTime) {
-            return res.status(403).json({
-              success: false,
-              message: '分享链接已过期'
-            });
-          }
-        }
-        // 检查用户是否为管理员
-        const users = await db.query(
-          'SELECT role FROM users WHERE F_Id = ?',
-          [link.user_id]
-        );
-        if (users.length > 0 && users[0].role === 'admin') {
-          isAuthorized = true;
-          userId = link.user_id;
-        }
-      }
-    }
-    
-    if (!isAuthorized) {
+    if (!userId || userRole !== 'admin') {
       return res.status(403).json({
         success: false,
         message: '只有管理员可以执行清理操作'

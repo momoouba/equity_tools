@@ -215,22 +215,31 @@ export function verifyListingProjectProgressSharePassword(token, body) {
   return axios.post(`/api/listing-share/verify-password/${token}`, body)
 }
 
+function shareRequest(params, extra = {}) {
+  const query = { ...(params || {}) }
+  const sharePassword = query.sharePassword
+  delete query.sharePassword
+  const headers = { ...(extra.headers || {}) }
+  if (sharePassword) headers['x-share-password'] = sharePassword
+  return { ...extra, params: query, headers }
+}
+
 export function fetchListingProjectProgressShareData(token, params) {
-  return axios.get(`/api/listing-share/data/${token}`, { params })
+  return axios.get(`/api/listing-share/data/${token}`, shareRequest(params))
 }
 
 export function downloadListingProjectProgressShareExport(token, params) {
-  return axios.get(`/api/listing-share/project-progress-export/${token}`, { params, responseType: 'blob' })
+  return axios.get(`/api/listing-share/project-progress-export/${token}`, shareRequest(params, { responseType: 'blob' }))
 }
 
-export function fetchListingIpoProgressShareStats(token) {
-  return axios.get(`/api/listing-share/ipo-progress-stats/${token}`)
+export function fetchListingIpoProgressShareStats(token, params) {
+  return axios.get(`/api/listing-share/ipo-progress-stats/${token}`, shareRequest(params))
 }
 
 export function fetchListingIpoProgressShareData(token, params) {
-  return axios.get(`/api/listing-share/ipo-progress-data/${token}`, { params })
+  return axios.get(`/api/listing-share/ipo-progress-data/${token}`, shareRequest(params))
 }
 
 export function downloadListingIpoProgressShareExport(token, params) {
-  return axios.get(`/api/listing-share/ipo-progress-export/${token}`, { params, responseType: 'blob' })
+  return axios.get(`/api/listing-share/ipo-progress-export/${token}`, shareRequest(params, { responseType: 'blob' }))
 }

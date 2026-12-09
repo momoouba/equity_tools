@@ -42,6 +42,7 @@ const listingRoutes = require('./routes/listing');
 const listingShareRoutes = require('./routes/listingShare');
 const appPublishRoutes = require('./routes/appPublish');
 const { publishAuthMiddleware } = require('./middleware/publishAuth');
+const { sessionAuthMiddleware } = require('./middleware/sessionAuth');
 const projectSourcingRoutes = require('./routes/project-sourcing');
 const weweProbeRoutes = require('./routes/weweProbe');
 const { router: weweLiveQrRoutes, liveQrHtml } = require('./routes/weweLiveQr');
@@ -107,6 +108,7 @@ app.use((req, res, next) => {
 
 // 发布嵌入：在业务路由之前把 x-publish-token 解析成发布人身份
 app.use('/api', publishAuthMiddleware);
+app.use('/api', sessionAuthMiddleware);
 
 // API 路由禁用 Etag/304 缓存，避免浏览器缓存旧 JSON 响应
 app.use('/api', (req, res, next) => {
