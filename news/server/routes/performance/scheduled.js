@@ -9,6 +9,15 @@ const { generateId } = require('../../utils/idGenerator');
 const { getCurrentUser } = require('../../middleware/auth');
 
 router.use(getCurrentUser);
+router.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const user = req.currentUser;
+  if (!user) return res.status(401).json({ success: false, message: '请先登录' });
+  const admin = String(user.role || '').toLowerCase() === 'admin'
+    || String(user.account || '').toLowerCase() === 'admin';
+  if (!admin) return res.status(403).json({ success: false, message: '只有管理员可以修改业绩定时任务' });
+  return next();
+});
 
 // 定时任务执行并发锁（防止同一任务类型同时执行）
 const runningTaskLocks = new Set();

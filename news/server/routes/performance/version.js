@@ -124,6 +124,11 @@ async function ensureRowIds(rows, targetTable, connection) {
 
 // 应用自定义中间件获取当前用户
 router.use(getCurrentUser);
+router.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  if (!req.currentUser) return res.status(401).json({ success: false, message: '请先登录' });
+  return next();
+});
 
 /**
  * 获取目标表的实际列名集合（带缓存），用于向下兼容写入：

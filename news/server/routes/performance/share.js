@@ -12,6 +12,12 @@ const { getCurrentUser } = require('../../middleware/auth');
 const { fetchDashboardData } = require('./dashboardQueries');
 
 router.use(getCurrentUser);
+router.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const userId = String(req.headers['x-user-id'] || req.currentUserId || '').trim();
+  if (!userId) return res.status(401).json({ success: false, message: '请先登录' });
+  return next();
+});
 
 /**
  * 创建/更新分享链接

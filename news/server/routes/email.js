@@ -6,6 +6,12 @@ const { generateId } = require('../utils/idGenerator');
 const { truncateContentForEmailLog } = require('../utils/emailSender');
 
 const router = express.Router();
+const { requireSession, requireAdminSession } = require('../middleware/requireWriteSession');
+router.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') return requireSession(req, res, next);
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return requireAdminSession(req, res, next);
+  return next();
+});
 
 // 获取邮件收发记录（分页）
 router.get('/records', async (req, res) => {

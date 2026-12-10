@@ -104,6 +104,8 @@ async function getFundAndSubFundFromEnterprise(enterpriseFullName, unifiedCredit
 }
 
 const router = express.Router();
+const { requireMutationSession } = require('../middleware/requireWriteSession');
+router.use(requireMutationSession);
 
 /**
  * 将 send_frequency 和 send_time 转换为 Cron 表达式

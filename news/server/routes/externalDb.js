@@ -17,6 +17,7 @@ const router = express.Router();
 
 async function resolveDbConfigAccess(req) {
   const user = await getUserFromHeader(req);
+  if (req.publishLink) return { ok: false, status: 403, message: '发布链接不能访问数据库连接配置' };
   if (!user) return { ok: false, status: 401, message: '未登录' };
   const userRole = req.headers['x-user-role'] || 'user';
   if (userRole === 'admin' || user.account === 'admin') {
@@ -39,8 +40,8 @@ function checkDatabaseConfigPermission(mode = 'read') {
       if (!access.ok) {
         return res.status(access.status || 403).json({ success: false, message: access.message || '无权限' });
       }
-      if (mode === 'write' && access.scope === 'advanced') {
-        return res.status(403).json({ success: false, message: '权限不足：仅上市进展VIP会员或管理员可修改数据库连接配置' });
+      if (mode === 'write' && access.scope !== 'admin') {
+        return res.status(403).json({ success: false, message: '只有管理员可以修改数据库连接' });
       }
       req.currentUserId = access.userId;
       req.dbConfigAccessScope = access.scope;

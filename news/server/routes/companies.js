@@ -5,6 +5,8 @@ const { logCompanyChange } = require('../utils/logger');
 const { generateId } = require('../utils/idGenerator');
 
 const router = express.Router();
+const { requireMutationSession } = require('../middleware/requireWriteSession');
+router.use(requireMutationSession);
 
 // 获取企业列表
 router.get('/', async (req, res) => {

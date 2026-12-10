@@ -17,6 +17,15 @@ const {
 } = require('../../utils/performance/sqlLayers');
 
 router.use(getCurrentUser);
+router.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const user = req.currentUser;
+  if (!user) return res.status(401).json({ success: false, message: '请先登录' });
+  const admin = String(user.role || '').toLowerCase() === 'admin'
+    || String(user.account || '').toLowerCase() === 'admin';
+  if (!admin) return res.status(403).json({ success: false, message: '只有管理员可以修改业绩配置' });
+  return next();
+});
 
 /** 允许的 SQL 首词：SELECT、WITH（CTE）、INSERT（INSERT...SELECT 写入目标表） */
 const ALLOWED_SQL_STARTS = ['SELECT', 'WITH', 'INSERT'];

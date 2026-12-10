@@ -38,6 +38,22 @@ const excelUpload = multer({
 });
 
 const router = express.Router();
+const { requireSession, requireAdminSession } = require('../middleware/requireWriteSession');
+
+// 系统配置写入只认管理员会话。登录页只公开基础配置（名称、Logo）。
+const PUBLIC_SYSTEM_GET = new Set(['/basic-config']);
+router.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    if (PUBLIC_SYSTEM_GET.has(req.path)) return next();
+    return requireSession(req, res, next);
+  }
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    if (req.path === '/cron/parse') return requireSession(req, res, next);
+    return requireAdminSession(req, res, next);
+  }
+  return next();
+});
+
 const HOLIDAY_TYPES = ['周末', '调休', '法定节假日', '工作日'];
 
 // 获取企查查配置列表（支持分页）
@@ -3403,7 +3419,25 @@ router.get('/holidays/:id/logs', async (req, res) => {
   }
 });
 
-// 数据库连接配置相关路由
+// 数据库连接配置相关路由。写入只认管理员会话，避免未登录请求往 external_db_config 插记录。
+function rejectUnlessDbConfigSession(req, res, { admin = false } = {}) {
+  if (req.publishLink) {
+    res.status(403).json({ success: false, message: '发布链接不能访问数据库连接配置' });
+    return false;
+  }
+  const userId = String(req.headers['x-user-id'] || '').trim();
+  const userRole = String(req.headers['x-user-role'] || '');
+  if (!userId) {
+    res.status(401).json({ success: false, message: '请先登录' });
+    return false;
+  }
+  if (admin && userRole !== 'admin') {
+    res.status(403).json({ success: false, message: '只有管理员可以修改数据库连接' });
+    return false;
+  }
+  return true;
+}
+
 function buildExternalDbWhere(isAdmin, userId) {
   const parts = ['F_DeleteMark = 0'];
   const params = [];
@@ -3417,6 +3451,7 @@ function buildExternalDbWhere(isAdmin, userId) {
 // 获取数据库配置列表（支持分页）。管理员看全部，普通用户只看自己创建的
 router.get('/database-configs', async (req, res) => {
   try {
+    if (!rejectUnlessDbConfigSession(req, res)) return;
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 10;
     const offset = (page - 1) * pageSize;
@@ -3459,6 +3494,7 @@ router.get('/database-configs', async (req, res) => {
 // 获取单个数据库配置（不包含密码）。普通用户只能查看自己创建的
 router.get('/database-config/:id', async (req, res) => {
   try {
+    if (!rejectUnlessDbConfigSession(req, res)) return;
     const { id } = req.params;
     const userRole = req.headers['x-user-role'] || 'user';
     const userId = req.headers['x-user-id'] || null;
@@ -3493,6 +3529,7 @@ router.post('/database-config', [
   body('is_active').optional().isBoolean().withMessage('is_active必须是布尔值'),
 ], async (req, res) => {
   try {
+    if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({ success: false, errors: errors.array() });
@@ -3553,6 +3590,7 @@ router.put('/database-config/:id', [
   body('is_active').optional().isBoolean().withMessage('is_active必须是布尔值'),
 ], async (req, res) => {
   try {
+    if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({ success: false, errors: errors.array() });
@@ -3561,16 +3599,11 @@ router.put('/database-config/:id', [
     const { id } = req.params;
     const { name, host, port, user, password, database, is_active } = req.body;
 
-    const userRole = req.headers['x-user-role'] || 'user';
-    const userId = req.headers['x-user-id'] || null;
-    const isAdmin = userRole === 'admin';
+    const userId = String(req.headers['x-user-id'] || '').trim();
 
     const existingConfigs = await db.query('SELECT * FROM external_db_config WHERE F_Id = ? AND F_DeleteMark = 0', [id]);
     if (existingConfigs.length === 0) {
       return res.status(404).json({ success: false, message: '配置不存在' });
-    }
-    if (!isAdmin && existingConfigs[0].F_CreatorUserId !== userId) {
-      return res.status(403).json({ success: false, message: '无权修改该配置' });
     }
 
     // 如果更新配置名称，检查是否重复
@@ -3636,20 +3669,16 @@ router.put('/database-config/:id', [
   }
 });
 
-// 删除数据库配置。普通用户只能删除自己创建的
+// 删除数据库配置。仅管理员会话可删
 router.delete('/database-config/:id', async (req, res) => {
   try {
+    if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const { id } = req.params;
-    const userRole = req.headers['x-user-role'] || 'user';
-    const userId = req.headers['x-user-id'] || null;
-    const isAdmin = userRole === 'admin';
+    const userId = String(req.headers['x-user-id'] || '').trim();
 
     const existing = await db.query('SELECT F_Id, F_CreatorUserId FROM external_db_config WHERE F_Id = ? AND F_DeleteMark = 0', [id]);
     if (existing.length === 0) {
       return res.status(404).json({ success: false, message: '配置不存在' });
-    }
-    if (!isAdmin && existing[0].F_CreatorUserId !== userId) {
-      return res.status(403).json({ success: false, message: '无权删除该配置' });
     }
 
     await db.execute(
@@ -3669,6 +3698,7 @@ router.delete('/database-config/:id', async (req, res) => {
 // 测试数据库连接（使用表单数据）
 router.post('/database-config/test', async (req, res) => {
   try {
+    if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const { db_type, host, port, user, password, database } = req.body;
 
     if (!host || !port || !user || !password || !database) {
@@ -3721,6 +3751,7 @@ router.post('/database-config/test', async (req, res) => {
 // 测试数据库连接（使用已保存的配置）
 router.post('/database-config/:id/test', async (req, res) => {
   try {
+    if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const { id } = req.params;
     const configs = await db.query('SELECT * FROM external_db_config WHERE F_Id = ? AND F_DeleteMark = 0', [id]);
     if (configs.length === 0) {
