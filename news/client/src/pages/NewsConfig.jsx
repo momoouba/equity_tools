@@ -699,7 +699,6 @@ function NewsConfig({ financingSourceMode = false }) {
             className="modal-content modal-content--sheet modal-content-wide"
             role="dialog"
             aria-modal="true"
-            onMouseDown={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
               <h3>

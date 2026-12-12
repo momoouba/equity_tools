@@ -17,7 +17,6 @@ export default function SheetModal({ visible, title, onClose, children, classNam
         className={`modal-content modal-content--sheet modal-content-wide ${className}`.trim()}
         role="dialog"
         aria-modal="true"
-        onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <h3>{title}</h3>
