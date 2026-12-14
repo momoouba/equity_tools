@@ -64,6 +64,22 @@ function parseAdditionalAccountTagCodes(raw) {
   return selected.map((x) => String(x));
 }
 
+/** 收件是否选择了企业类型。空 / null / [] 表示不发送企业端新闻。 */
+function hasRecipientEntityTypeSelection(recipientConfig) {
+  if (!recipientConfig) return false;
+  let raw = recipientConfig.entity_type;
+  if (raw === null || raw === undefined || raw === '') return false;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch (e) {
+      raw = raw.trim() ? [raw] : [];
+    }
+  }
+  if (!Array.isArray(raw)) raw = raw ? [raw] : [];
+  return raw.map((x) => String(x || '').trim()).filter(Boolean).length > 0;
+}
+
 /**
  * 按收件管理配置的 industry 标签筛选第三方公众号来源新闻。
  * - additional_account_tag_codes 为 NULL 或 []（前端「不发送」）：排除所有「未挂企业」的额外公众号新闻
@@ -1002,17 +1018,34 @@ async function getUserVisibleYesterdayNews(userId, recipientConfig = null, skipF
     );
     const investedEnterpriseCount = Number(enterpriseCountRows[0]?.cnt || 0);
     
-    if (enterprises.length === 0 && investedEnterpriseCount === 0) {
-      console.log('[邮件发送] 管理员：没有满足条件的被投企业');
+    // 第三方公众号：与普通用户一致，按「是否发送邮件」并入查询，不再要求关键词含榜单/获奖
+    const additionalAccountRows = await db.query(
+      `SELECT DISTINCT wechat_account_id
+       FROM additional_wechat_accounts
+       WHERE send_email = 1
+         AND F_DeleteMark = 0
+         AND wechat_account_id IS NOT NULL
+         AND wechat_account_id != ''`
+    );
+    const additionalAccountIds = [];
+    additionalAccountRows.forEach((row) => {
+      const id = row.wechat_account_id != null ? String(row.wechat_account_id).trim() : '';
+      if (id) additionalAccountIds.push(id);
+    });
+
+    if (enterprises.length === 0 && investedEnterpriseCount === 0 && additionalAccountIds.length === 0) {
+      console.log('[邮件发送] 管理员：没有满足条件的被投企业，也没有可发信的第三方公众号');
       return [];
     }
     
-    // 拆分逗号分隔的公众号ID
+    // 拆分逗号分隔的公众号ID，并并入可发信第三方公众号
     const accountIds = [];
     enterprises.forEach(e => {
       const ids = splitAccountIds(e.wechat_official_account_id);
       accountIds.push(...ids);
     });
+    accountIds.push(...additionalAccountIds);
+    console.log(`[邮件发送] 管理员：并入可发信第三方公众号 ${additionalAccountIds.length} 个（随后按行业标签筛选）`);
     
     // 去重公众号ID（允许为空：仅靠企业全称匹配司法诉讼）
     const uniqueAccountIds = [...new Set(accountIds)];
@@ -1119,6 +1152,10 @@ async function getUserVisibleYesterdayNews(userId, recipientConfig = null, skipF
         });
         if (conditions.length > 0) {
           entityTypeCondition = `AND (${conditions.join(' OR ')})`;
+          // 第三方公众号来源不受企业类型条件限制，避免只选子基金等类型时把行业稿滤掉
+          if (additionalAccountIds.length > 0) {
+            entityTypeCondition = `AND ((${conditions.join(' OR ')}) OR nd.wechat_account IN (SELECT wechat_account_id FROM additional_wechat_accounts WHERE send_email = 1 AND F_DeleteMark = 0 AND wechat_account_id IS NOT NULL AND wechat_account_id != ''))`;
+          }
           entityTypeSubqueryFilter = `AND (${subqueryConditions.join(' OR ')})`;
           // 调试：验证entityTypeSubqueryFilter不包含nd.前缀
           if (entityTypeSubqueryFilter.includes('nd.')) {
@@ -1247,21 +1284,6 @@ async function getUserVisibleYesterdayNews(userId, recipientConfig = null, skipF
               AND F_DeleteMark = 0
               ${entityTypeSubqueryFilter}
             )
-          ))
-         OR
-         -- 额外公众号新闻：包含"榜单"或"获奖"标签且企业名称为空
-         (nd.enterprise_full_name IS NULL 
-          AND nd.wechat_account IN (
-            SELECT wechat_account_id 
-            FROM additional_wechat_accounts 
-            WHERE send_email = 1 
-            AND F_DeleteMark = 0
-          )
-          AND (
-            nd.keywords LIKE '%"榜单"%'
-            OR nd.keywords LIKE '%"获奖"%'
-            OR nd.keywords LIKE '%榜单%'
-            OR nd.keywords LIKE '%获奖%'
           ))
        )
        AND nd.F_CreatorTime >= ? 
@@ -2820,11 +2842,11 @@ async function sendNewsEmailWithExcel(recipientConfig, emailConfig, newsList) {
     
     console.log(`[邮件发送] 原始新闻数: ${newsList.length}, 过滤后新闻数: ${filteredNewsList.length}, 过滤掉广告新闻: ${newsList.length - filteredNewsList.length} 条`);
     
-    // 分组逻辑：优先以 entity_type 判断归属（企业类型模式只看 entity_type + 企业简称，不考虑来源公众号）；
-    // 仅当 entity_type 为空且无企业全称时，才归入「第三方公众号」按公众号分组。
-    // 收件「第三方公众号」为不发送（空标签）时，禁止写入第三方区块。
+    // 未选企业类型：整封邮件只按第三方公众号分组，不把有企业全称的稿改挂到「被投企业」。
+    // 选了企业类型：有企业归属的进对应企业类型；没有企业归属的，仅在选了第三方标签时进「第三方公众号」。
     const allowThirdPartySection =
       parseAdditionalAccountTagCodes(recipientConfig?.additional_account_tag_codes).length > 0;
+    const enableEnterpriseGrouping = hasRecipientEntityTypeSelection(recipientConfig);
     const newsByEntityTypeAndEnterprise = {};
     const validEntityTypesForEmail = ['被投企业', '基金', '基金相关主体', '子基金', '子基金管理人', '子基金GP', '其他'];
     filteredNewsList.forEach((news, idx) => {
@@ -2843,7 +2865,16 @@ async function sendNewsEmailWithExcel(recipientConfig, emailConfig, newsList) {
       let categoryKey;
       let groupKey;
 
-      if (hasValidEntityType) {
+      if (!enableEnterpriseGrouping) {
+        if (!allowThirdPartySection) {
+          if (idx < 10) {
+            console.log(`[邮件发送] 跳过新闻（收件未选企业类型且未选第三方标签）: ID=${news.id}`);
+          }
+          return;
+        }
+        categoryKey = '第三方公众号';
+        groupKey = (news.account_name || news.wechat_account || '').trim() || '其他公众号';
+      } else if (hasValidEntityType) {
         // 有明确的 entity_type → 按企业类型分组，不考虑来源公众号
         categoryKey = entityType;
         groupKey = (hasEnterpriseName && news.enterprise_full_name.trim())

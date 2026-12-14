@@ -536,23 +536,24 @@ function RecipientManagement() {
       width: 170,
       className: 'recipient-entity-type-col',
       render: (text) => {
-        if (!text) return '全部'
-        // 处理JSON字符串或数组
+        // 空值与表单、发信一致：不选企业类型 = 不发送企业端新闻，不是「全部」
+        if (text == null || text === '') return '不发送'
         let types = text
         if (typeof text === 'string') {
           try {
             types = JSON.parse(text)
           } catch (e) {
-            // 如果不是JSON，可能是单个值
             types = [text]
           }
         }
         if (!Array.isArray(types)) {
           types = [types]
         }
+        types = types.map((item) => String(item || '').trim()).filter(Boolean)
+        if (types.length === 0) return '不发送'
         return (
           <span className="recipient-entity-type-text">
-            {types.length > 0 ? types.join('、') : '全部'}
+            {types.join('、')}
           </span>
         )
       }
