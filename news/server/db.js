@@ -2130,6 +2130,24 @@ async function initializeTables(dbPool) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
+  await dbPool.query(`
+    CREATE TABLE IF NOT EXISTS security_audit (
+      F_Id VARCHAR(19) PRIMARY KEY COMMENT '数据ID：年月日时分秒+5位自增序列',
+      request_id VARCHAR(64) NULL COMMENT '与 Nginx $request_id 对齐',
+      user_id VARCHAR(32) NULL COMMENT '操作者，来自服务器会话',
+      method VARCHAR(8) NULL,
+      path VARCHAR(255) NULL,
+      action VARCHAR(64) NOT NULL,
+      target_name VARCHAR(255) NULL COMMENT '账号或配置名称，不含口令',
+      result VARCHAR(32) NULL,
+      http_status INT NULL,
+      F_CreatorTime TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_security_audit_time (F_CreatorTime),
+      INDEX idx_security_audit_action (action),
+      INDEX idx_security_audit_user (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
   // 重新启用外键检查
   await dbPool.query('SET FOREIGN_KEY_CHECKS = 1');
 

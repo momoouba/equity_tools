@@ -7,6 +7,7 @@ const {
   initializeExternalDatabases,
   closeExternalPool
 } = require('../utils/externalDb');
+const { isDrillName, recordSecurityEvent } = require('../utils/securityAudit');
 const {
   LISTING_LEVEL,
   getUserFromHeader,
@@ -162,8 +163,20 @@ router.post('/', [
       const configs = await db.query(
         'SELECT * FROM external_db_config WHERE F_DeleteMark = 0 AND is_active = 1'
       );
-      await initializeExternalDatabases(configs);
+      await initializeExternalDatabases(configs, {
+        userId: req.currentUserId,
+        requestId: req.requestId
+      });
     }
+
+    await recordSecurityEvent({
+      req,
+      action: 'external_db.create',
+      target: name,
+      result: 'success',
+      httpStatus: 200,
+      alertKind: isDrillName(name) ? 'drill_name' : null
+    });
 
     res.json({
       success: true,
@@ -268,8 +281,20 @@ router.put('/:id', [
       const configs = await db.query(
         'SELECT * FROM external_db_config WHERE F_DeleteMark = 0 AND is_active = 1'
       );
-      await initializeExternalDatabases(configs);
+      await initializeExternalDatabases(configs, {
+        userId: req.currentUserId,
+        requestId: req.requestId
+      });
     }
+
+    await recordSecurityEvent({
+      req,
+      action: 'external_db.update',
+      target: name || existing[0].name,
+      result: 'success',
+      httpStatus: 200,
+      alertKind: isDrillName(name || existing[0].name) ? 'drill_name' : null
+    });
 
     res.json({
       success: true,
@@ -287,7 +312,7 @@ router.delete('/:id', checkDatabaseConfigPermission('write'), async (req, res) =
     const { id } = req.params;
 
     const existing = await db.query(
-      'SELECT F_Id FROM external_db_config WHERE F_Id = ? AND F_DeleteMark = 0',
+      'SELECT F_Id, name FROM external_db_config WHERE F_Id = ? AND F_DeleteMark = 0',
       [id]
     );
 
@@ -299,6 +324,15 @@ router.delete('/:id', checkDatabaseConfigPermission('write'), async (req, res) =
       'UPDATE external_db_config SET F_DeleteMark = 1, F_DeleteTime = NOW(), F_DeleteUserId = ? WHERE F_Id = ?',
       [req.currentUserId, id]
     );
+
+    await recordSecurityEvent({
+      req,
+      action: 'external_db.delete',
+      target: existing[0].name,
+      result: 'success',
+      httpStatus: 200,
+      alertKind: isDrillName(existing[0].name) ? 'drill_name' : null
+    });
 
     // 关闭该配置的连接
     await closeExternalPool(id);
@@ -329,6 +363,15 @@ router.post('/:id/test', checkDatabaseConfigPermission('write'), async (req, res
 
     const config = configs[0];
     const result = await testExternalConnection(config);
+
+    await recordSecurityEvent({
+      req,
+      action: 'external_db.test',
+      target: config.name,
+      result: result.success ? 'success' : 'failed',
+      httpStatus: 200,
+      alertKind: isDrillName(config.name) ? 'drill_name' : null
+    });
 
     res.json({
       success: result.success,

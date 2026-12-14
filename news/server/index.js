@@ -10,6 +10,7 @@ process.on('warning', (w) => {
   console.warn(w.stack || w);
 });
 
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const cron = require('node-cron');
@@ -110,8 +111,14 @@ app.use((req, res, next) => {
 app.use('/api', publishAuthMiddleware);
 app.use('/api', sessionAuthMiddleware);
 
-// API 路由禁用 Etag/304 缓存，避免浏览器缓存旧 JSON 响应
+// API 路由禁用 Etag/304 缓存，避免浏览器缓存旧 JSON 响应。
+// 请求编号与 Nginx $request_id 对齐；操作者只写给访问日志，不返回给浏览器。
 app.use('/api', (req, res, next) => {
+  const incoming = String(req.headers['x-request-id'] || '').trim();
+  req.requestId = incoming ? incoming.slice(0, 64) : crypto.randomBytes(8).toString('hex');
+  res.set('X-Request-Id', req.requestId);
+  const uid = String(req.headers['x-user-id'] || '').trim();
+  if (uid) res.set('X-Audit-User', uid.slice(0, 32));
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.set('Pragma', 'no-cache');
   res.set('Expires', '0');

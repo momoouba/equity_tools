@@ -1,5 +1,6 @@
 require('dotenv').config();
 const mysql = require('mysql2/promise');
+const { noteConnectionFailures } = require('./securityAudit');
 const { Pool: PgPool } = require('pg');
 
 // 存储所有外部数据库连接池
@@ -80,7 +81,6 @@ async function createExternalPool(config) {
       return pool;
     }
   } catch (error) {
-    console.error(`创建外部数据库连接池失败 (${config.F_Id}):`, error.message);
     throw error;
   }
 }
@@ -89,9 +89,9 @@ async function createExternalPool(config) {
  * 初始化外部数据库连接
  * @param {Array} configs - 外部数据库配置列表
  */
-async function initializeExternalDatabases(configs) {
+async function initializeExternalDatabases(configs, context) {
+  const ctx = context || {};
   try {
-    // 关闭所有现有连接
     for (const [id, pool] of externalPools.entries()) {
       try {
         await pool.end();
@@ -102,22 +102,30 @@ async function initializeExternalDatabases(configs) {
     externalPools.clear();
     externalPoolMeta.clear();
 
-    // 创建新连接
+    const failedNames = [];
     for (const config of configs) {
       if (config.is_active === 1 && !config.F_DeleteMark) {
         try {
           const pool = await createExternalPool(config);
           externalPools.set(config.F_Id, pool);
-          console.log(`✓ 外部数据库连接已建立: ${config.name} (${config.host}:${config.port}/${config.database})`);
         } catch (error) {
-          console.error(`✗ 外部数据库连接失败: ${config.name}`, error.message);
+          failedNames.push(config.name || config.F_Id);
         }
       }
     }
 
-    console.log(`✓ 外部数据库初始化完成，共 ${externalPools.size} 个连接`);
+    const actor = ctx.userId ? ` 操作者 ${ctx.userId}` : '';
+    const rid = ctx.requestId ? ` 请求 ${ctx.requestId}` : '';
+    if (failedNames.length > 0) {
+      console.error(
+        `[外部数据库] 初始化完成，成功 ${externalPools.size}，失败 ${failedNames.length}：${failedNames.join('、')}。${actor}${rid}`.trim()
+      );
+      noteConnectionFailures(failedNames, ctx);
+    } else {
+      console.log(`[外部数据库] 初始化完成，成功 ${externalPools.size} 个连接。${actor}${rid}`.trim());
+    }
   } catch (error) {
-    console.error('初始化外部数据库失败:', error.message);
+    console.error('初始化外部数据库失败:', error.code || error.message);
     throw error;
   }
 }

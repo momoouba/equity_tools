@@ -8,6 +8,7 @@ const { beginLoginSms, resendLoginSms, consumeLoginSms } = require('../utils/aut
 const { describeLoginSms } = require('../utils/sms/smsNotifyService');
 const { createSession, revokeSessionToken, revokeUserSessions, readBearer } = require('../utils/auth/sessionStore');
 const { buildClientUser } = require('../utils/auth/clientUser');
+const { isDrillName, recordSecurityEvent } = require('../utils/securityAudit');
 
 const router = express.Router();
 
@@ -18,6 +19,14 @@ function clientIp(req) {
 
 function wantsRemember(value) {
   return value === true || value === 1 || value === '1' || value === 'true';
+}
+
+function membershipSignature(list) {
+  const rows = Array.isArray(list) ? list : [];
+  return rows
+    .map((item) => `${item.app_id || ''}:${item.membership_level_id || ''}`)
+    .sort()
+    .join(',');
 }
 
 // 创建用户（仅管理员会话）
@@ -99,6 +108,16 @@ router.post('/register', [
       'UPDATE users SET api_token = ?, api_token_updated_at = NOW() WHERE F_Id = ?',
       [apiToken, userId]
     );
+
+    const drill = isDrillName(account) || isDrillName(company_name);
+    await recordSecurityEvent({
+      req,
+      action: 'user.create',
+      target: account,
+      result: 'success',
+      httpStatus: 200,
+      alertKind: drill ? 'drill_name' : null
+    });
 
     res.json({
       success: true,
@@ -561,7 +580,7 @@ router.put('/users/:id/memberships', [
     const { memberships } = req.body; // [{app_id, membership_level_id}, ...]
 
     // 检查用户是否存在
-    const users = await db.query('SELECT F_Id, app_permissions FROM users WHERE F_Id = ?', [id]);
+    const users = await db.query('SELECT F_Id, account, app_permissions FROM users WHERE F_Id = ?', [id]);
     if (users.length === 0) {
       return res.status(404).json({ success: false, message: '用户不存在' });
     }
@@ -610,10 +629,22 @@ router.put('/users/:id/memberships', [
     });
 
     // 更新数据库
+    const nextPermissions = JSON.stringify(updatedPermissions);
     await db.execute(
       'UPDATE users SET app_permissions = ? WHERE F_Id = ?',
-      [JSON.stringify(updatedPermissions), id]
+      [nextPermissions, id]
     );
+
+    if (membershipSignature(appPermissions) !== membershipSignature(updatedPermissions)) {
+      await recordSecurityEvent({
+        req,
+        action: 'user.membership',
+        target: user.account || id,
+        result: 'changed',
+        httpStatus: 200,
+        alertKind: 'membership_change'
+      });
+    }
 
     res.json({
       success: true,
@@ -639,16 +670,27 @@ router.put('/users/:id/main-membership', [
     const { membership_level_id } = req.body;
 
     // 检查用户是否存在
-    const users = await db.query('SELECT F_Id FROM users WHERE F_Id = ?', [id]);
+    const users = await db.query('SELECT F_Id, account, membership_level_id FROM users WHERE F_Id = ?', [id]);
     if (users.length === 0) {
       return res.status(404).json({ success: false, message: '用户不存在' });
     }
 
-    // 更新主会员等级
+    const nextLevel = membership_level_id || null;
     await db.execute(
       'UPDATE users SET membership_level_id = ? WHERE F_Id = ?',
-      [membership_level_id || null, id]
+      [nextLevel, id]
     );
+
+    if (String(users[0].membership_level_id || '') !== String(nextLevel || '')) {
+      await recordSecurityEvent({
+        req,
+        action: 'user.membership',
+        target: users[0].account || id,
+        result: 'changed',
+        httpStatus: 200,
+        alertKind: 'membership_change'
+      });
+    }
 
     res.json({
       success: true,
