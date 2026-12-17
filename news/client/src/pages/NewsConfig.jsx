@@ -67,7 +67,7 @@ function NewsConfig({ financingSourceMode = false }) {
     app_id: '',
     interface_type: '新榜',
     news_type: '新闻舆情',
-    request_url: 'https://api.newrank.cn/api/sync/weixin/account/articles_content',
+    request_url: '',
     content_type: 'application/x-www-form-urlencoded;charset=utf-8',
     api_key: '',
     cron_expression: '0 0 0 * * ? *', // 默认每天0点执行
@@ -91,7 +91,7 @@ function NewsConfig({ financingSourceMode = false }) {
       setFormData(prev => ({
         ...prev,
         news_type: '新闻舆情',
-        request_url: prev.request_url || 'https://api.qichacha.com/CompanyNews/SearchNews',
+        request_url: prev.request_url || '',
         cron_expression: prev.cron_expression || '0 0 0 ? * 1 *' // 默认每周一0点执行
       }))
     }
@@ -99,7 +99,7 @@ function NewsConfig({ financingSourceMode = false }) {
       setFormData(prev => ({
         ...prev,
         news_type: '新闻舆情',
-        request_url: prev.request_url || 'http://114.141.181.181:8000/dofp/v2/ipaas/query/newsAndPubnote',
+        request_url: prev.request_url || '',
         cron_expression: prev.cron_expression || '0 0 0 ? * 1 *' // 默认每周一0点执行
       }))
     }
@@ -198,7 +198,7 @@ function NewsConfig({ financingSourceMode = false }) {
       app_id: '',
       interface_type: '新榜',
       news_type: '新闻舆情',
-      request_url: 'https://api.newrank.cn/api/sync/weixin/account/articles_content',
+      request_url: '',
       content_type: 'application/x-www-form-urlencoded;charset=utf-8',
       api_key: '',
       cron_expression: '0 0 0 * * ? *', // 默认每天0点执行
@@ -262,7 +262,7 @@ function NewsConfig({ financingSourceMode = false }) {
           app_id: config.app_id,
           interface_type: config.interface_type || '新榜',
           news_type: config.news_type || '新闻舆情',
-          request_url: config.request_url || 'https://api.newrank.cn/api/sync/weixin/account/articles_content',
+          request_url: config.request_url || '',
           content_type: config.content_type || 'application/x-www-form-urlencoded;charset=utf-8',
           api_key: '',
           cron_expression: cronExpression,
@@ -313,7 +313,7 @@ function NewsConfig({ financingSourceMode = false }) {
           app_id: config.app_id,
           interface_type: config.interface_type || '新榜',
           news_type: config.news_type || '新闻舆情',
-          request_url: config.request_url || 'https://api.newrank.cn/api/sync/weixin/account/articles_content',
+          request_url: config.request_url || '',
           content_type: config.content_type || 'application/x-www-form-urlencoded;charset=utf-8',
           api_key: '', // 复制时不包含 api_key，需要用户重新输入
           cron_expression: cronExpression,
@@ -823,12 +823,12 @@ function NewsConfig({ financingSourceMode = false }) {
                     onChange={(value) => handleChange('request_url', value)}
                     placeholder={
                       formData.interface_type === '企查查'
-                        ? 'https://api.qichacha.com/CompanyNews/SearchNews'
+                        ? '填写企查查接口地址'
                         : formData.interface_type === '上海国际集团'
-                          ? 'http://114.141.181.181:8000/dofp/v2/ipaas/query/newsAndPubnote'
+                          ? '填写集团舆情接口地址'
                           : formData.interface_type === FINANCING_INTERFACE_TYPE
-                            ? '请填写国际集团投融资查询接口 URL（见接口文档）'
-                            : 'https://api.newrank.cn/api/sync/weixin/account/articles_content'
+                            ? '填写集团投融资查询接口地址'
+                            : '填写新闻接口地址'
                     }
                   />
                   <p className="form-hint">

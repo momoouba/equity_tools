@@ -335,22 +335,7 @@ function AIConfig() {
     }))
   }
 
-  const getDefaultEndpoint = (provider, usageType = 'content_analysis', modelName = '') => {
-    const isVisionModel = usageType === 'image_recognition' || 
-                         (modelName && (modelName.toLowerCase().includes('vl') || modelName.toLowerCase().includes('vision')))
-    
-    const endpoints = {
-      alibaba: isVisionModel
-        ? 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'
-        : 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
-      gateway: 'https://direct-gateway.di-matrix.ai/v1',
-      openai: 'https://api.openai.com/v1',
-      baidu: 'https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop/chat/completions',
-      tencent: 'https://hunyuan.tencentcloudapi.com/',
-      volcengine: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
-    }
-    return endpoints[provider] || ''
-  }
+  const getDefaultEndpoint = () => ''
 
   const columns = [
     {
@@ -569,7 +554,7 @@ function AIConfig() {
                 <Input
                   value={formData.api_endpoint}
                   onChange={(value) => handleChange('api_endpoint', value)}
-                  placeholder="网关填 https://direct-gateway.di-matrix.ai/v1；阿里填 compatible-mode 地址"
+                  placeholder="填写该供应商的接口地址"
                 />
               </div>
 

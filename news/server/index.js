@@ -43,6 +43,7 @@ const listingRoutes = require('./routes/listing');
 const listingShareRoutes = require('./routes/listingShare');
 const appPublishRoutes = require('./routes/appPublish');
 const { publishAuthMiddleware } = require('./middleware/publishAuth');
+const { requireApiSession } = require('./middleware/requireApiSession');
 const { sessionAuthMiddleware } = require('./middleware/sessionAuth');
 const projectSourcingRoutes = require('./routes/project-sourcing');
 const weweProbeRoutes = require('./routes/weweProbe');
@@ -59,6 +60,7 @@ const { initializeScheduledTaskFromConfig: initializeNewsReanalysisTask } = requ
 const { ensureUploadsDir } = require('./utils/uploadsPath');
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 3001;
 
 /** mysql2 等连接错误下 message 可能为空，避免日志只显示「Error」而无原因 */
@@ -79,14 +81,32 @@ function formatStartupError(err) {
 // 服务器就绪标志（在服务器完全初始化前为false）
 let serverReady = false;
 
+const allowedOrigins = new Set([
+  'https://news.gf-dsai.com',
+  'https://aileading.gf-dsai.com',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+]);
+
 // 中间件
-app.use(cors());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(null, false);
+  },
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Publish-Token', 'X-Publish-Password', 'X-Request-Id', 'share-token', 'x-share-password'],
+  maxAge: 600,
+}));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // 发布嵌入：在业务路由之前把 x-publish-token 解析成发布人身份
 app.use('/api', publishAuthMiddleware);
 app.use('/api', sessionAuthMiddleware);
+app.use('/api', requireApiSession);
 
 // API 路由禁用 Etag/304 缓存，避免浏览器缓存旧 JSON 响应。
 // 请求编号与 Nginx $request_id 对齐；操作者只写给访问日志，不返回给浏览器。
@@ -430,6 +450,13 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
+app.use((req, res) => {
+  if (String(req.path || '').startsWith('/api')) {
+    return res.status(404).json({ success: false, message: '接口不存在' });
+  }
+  res.status(404).type('text/plain').send('Not Found');
+});
+
 // 等待数据库初始化完成后启动服务器
 async function startServer() {
   try {
@@ -437,6 +464,7 @@ async function startServer() {
     try {
       await db.query('SELECT 1');
       console.log('✓ 数据库连接已就绪');
+      console.log('✓ 登录限流已启用：同一来源连续失败会变慢并返回 429，正确密码仍可登录');
       if (typeof db.runPendingMigrations === 'function') {
         await db.runPendingMigrations();
       }

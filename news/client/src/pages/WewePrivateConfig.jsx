@@ -94,7 +94,7 @@ function CollectorAdminEmbed({ baseUrl = '' }) {
     <div className="wewe-rss-embed">
       <div className="wewe-rss-embed__toolbar">
         <Typography.Text type="secondary" style={{ flex: 1 }}>
-          {`嵌入 we-mp-rss 管理页（订阅公众号、微信读书登录）。浏览器走本域 8443；专队 Base URL 仍填 http://we-mp-rss:8001 给服务端使用。`}
+          {`嵌入 we-mp-rss 管理页（订阅公众号、微信读书登录）。浏览器走本域 8443；采集地址由服务端配置。`}
         </Typography.Text>
         <Space>
           <Button size="small" onClick={loadEmbed}>
@@ -869,7 +869,7 @@ function WewePrivateConfig() {
                       采集后端
                       <Input value="we-mp-rss" readOnly />
                       <span className="wewe-private-config__hint">
-                        只使用 we-mp-rss。服务端 Base URL 填 <code>http://we-mp-rss:8001</code>。
+                        只使用 we-mp-rss。采集地址由服务端配置，不写在页面里。
                       </span>
                     </label>
                     <label>
@@ -877,10 +877,10 @@ function WewePrivateConfig() {
                       <Input
                         value={config.wewe_base_url || ''}
                         onChange={(v) => setConfig({ ...config, wewe_base_url: v })}
-                        placeholder="http://we-mp-rss:8001"
+                        placeholder="由服务端配置的采集地址"
                       />
                       <span className="wewe-private-config__hint">
-                        给服务端贴链接用。生产填 http://we-mp-rss:8001。浏览器管理页走本域 8443。
+                        给服务端贴链接用。浏览器管理页走本域 8443。
                       </span>
                     </label>
                     <label>

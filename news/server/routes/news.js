@@ -2100,6 +2100,9 @@ router.post('/sync', requireAdminSession, async (req, res) => {
 // 获取用户相关的舆情统计信息
 router.get('/user-stats', async (req, res) => {
   try {
+    if (req.publishLink || !String(req.headers['x-user-id'] || '').trim()) {
+      return res.status(401).json({ success: false, message: '请先登录' });
+    }
     // 获取当前用户信息
     const userId = req.headers['x-user-id'] || null;
     const userRole = req.headers['x-user-role'] || 'user';
@@ -2241,6 +2244,9 @@ router.get('/user-stats', async (req, res) => {
 // 获取用户相关的舆情信息（根据用户创建的被投企业的微信公众号）
 router.get('/user-news', async (req, res) => {
   try {
+    if (req.publishLink || !String(req.headers['x-user-id'] || '').trim()) {
+      return res.status(401).json({ success: false, message: '请先登录' });
+    }
     // 获取当前用户信息
     const userId = req.headers['x-user-id'] || null;
     const userRole = req.headers['x-user-role'] || 'user';

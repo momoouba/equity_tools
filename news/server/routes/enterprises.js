@@ -30,8 +30,8 @@ const TEMPLATE_HEADERS = ['项目简称', '被投企业全称', '统一信用代
 async function assertEnterpriseDataAppPermission(userId, userRole, dataAppName) {
   if (userRole === 'admin') return;
   if (!userId) {
-    const err = new Error('FORBIDDEN');
-    err.statusCode = 403;
+    const err = new Error('UNAUTHORIZED');
+    err.statusCode = 401;
     throw err;
   }
   if (dataAppName === DATA_APP_NEWS_SENTIMENT) {
@@ -679,6 +679,9 @@ router.get('/', async (req, res) => {
       await assertEnterpriseDataAppPermission(userId, userRole, dataAppName);
     } catch (e) {
       const code = e.statusCode || 500;
+      if (code === 401) {
+        return res.status(401).json({ success: false, message: '请先登录' });
+      }
       if (code === 403) {
         return res.status(403).json({
           success: false,
@@ -845,6 +848,9 @@ router.get('/export', async (req, res) => {
       await assertEnterpriseDataAppPermission(userId, userRole, dataAppName);
     } catch (e) {
       const code = e.statusCode || 500;
+      if (code === 401) {
+        return res.status(401).json({ success: false, message: '请先登录' });
+      }
       if (code === 403) {
         return res.status(403).json({
           success: false,

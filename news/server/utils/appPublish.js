@@ -12,6 +12,7 @@ const { getApplicationIdByAppName } = require('./applicationIdResolve');
 const { DATA_APP_COMPETITOR_ANALYSIS } = require('./enterpriseDataApp');
 const { APP_NAME_PROJECT_VALUATION } = require('./valuation/constants');
 const { shouldUseViteFrontendHost } = require('./devHost');
+const { requestPublicProtocol } = require('./requestPublicProtocol');
 
 const APP_COMPETITOR = DATA_APP_COMPETITOR_ANALYSIS;
 const APP_VALUATION = APP_NAME_PROJECT_VALUATION;
@@ -152,16 +153,6 @@ function publisherView(link) {
     account: link.publisher_account || '',
     role: link.publisher_role || 'user',
   };
-}
-
-/** Nginx 终结 TLS 后转给 Node 的是 HTTP，对外协议以 X-Forwarded-Proto 为准。 */
-function requestPublicProtocol(req) {
-  const forwarded = String(req.headers['x-forwarded-proto'] || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  if (forwarded === 'https' || forwarded === 'http') return forwarded;
-  return req.protocol || 'http';
 }
 
 function buildShareUrl(req, token) {

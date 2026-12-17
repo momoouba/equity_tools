@@ -9,6 +9,7 @@ const { rowsToCsv, sendCsv, formatCsvDateYmdSlash } = require('../utils/listing/
 const { IPP_ORDER_BY_PLAIN } = require('../utils/listing/listingProjectProgressOrder');
 const { IPP_LIST_DEDUPE_ROW_NUMBER_PLAIN_SQL } = require('../utils/listing/listingProjectProgressDedupe');
 const { shouldUseViteFrontendHost } = require('../utils/devHost');
+const { requestPublicProtocol } = require('../utils/requestPublicProtocol');
 
 const router = express.Router();
 
@@ -45,7 +46,8 @@ async function ensureListingShareTable() {
 function buildShareUrl(req, token) {
   const isDev = shouldUseViteFrontendHost(req);
   const frontendHost = isDev ? 'localhost:5173' : (process.env.FRONTEND_HOST || req.get('host'));
-  return `${req.protocol}://${frontendHost}/share/listing-project-progress/${token}`;
+  const protocol = isDev ? 'http' : requestPublicProtocol(req);
+  return `${protocol}://${frontendHost}/share/listing-project-progress/${token}`;
 }
 
 router.post('/create', checkAuth, async (req, res) => {

@@ -9,6 +9,24 @@ const { describeLoginSms } = require('../utils/sms/smsNotifyService');
 const { createSession, revokeSessionToken, revokeUserSessions, readBearer } = require('../utils/auth/sessionStore');
 const { buildClientUser } = require('../utils/auth/clientUser');
 const { isDrillName, recordSecurityEvent } = require('../utils/securityAudit');
+const {
+  loginClientAddress,
+  recordLoginFailure,
+  clearLoginFailures,
+  ipIsHot,
+  wrongPasswordDelayMs,
+} = require('../utils/auth/loginThrottle');
+
+async function rejectPassword(res, account, ip) {
+  recordLoginFailure(account, ip);
+  if (ipIsHot(ip)) {
+    res.set('Retry-After', '120');
+    return res.status(429).json({ success: false, message: '登录尝试过多，请稍后再试' });
+  }
+  const delayMs = wrongPasswordDelayMs(account);
+  if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+  return res.status(401).json({ success: false, message: '账号或密码错误' });
+}
 
 const router = express.Router();
 
@@ -176,6 +194,7 @@ router.post('/login', [
     }
 
     const { account, password } = req.body;
+    const ip = loginClientAddress(req);
 
     const users = await db.query(
       `SELECT u.F_Id AS id, u.account, u.phone, u.email, u.password, u.company_name,
@@ -190,14 +209,15 @@ router.post('/login', [
     );
 
     if (!users.length) {
-      return res.status(401).json({ success: false, message: '账号或密码错误' });
+      return rejectPassword(res, account, ip);
     }
 
     const user = users[0];
     const isValidPassword = await bcrypt.compare(password, user.password);
     if (!isValidPassword) {
-      return res.status(401).json({ success: false, message: '账号或密码错误' });
+      return rejectPassword(res, account, ip);
     }
+    clearLoginFailures(account);
 
     if (user.account_status !== 'active') {
       return res.status(403).json({ success: false, message: '账号已被禁用' });
@@ -532,6 +552,12 @@ router.get('/users', async (req, res) => {
 // 获取所有应用列表
 router.get('/applications', async (req, res) => {
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能查看应用列表' });
+    }
+    if (!String(req.headers['x-user-id'] || '').trim()) {
+      return res.status(401).json({ success: false, message: '请先登录' });
+    }
     const applications = await db.query('SELECT F_Id AS id, app_name FROM applications ORDER BY app_name');
     res.json({
       success: true,

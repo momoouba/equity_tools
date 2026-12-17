@@ -8,6 +8,7 @@ const { IE_NEWS_APP_FILTER_SQL_IE } = require('../utils/investedEnterpriseNewsAp
 
 const router = express.Router();
 const { shouldUseViteFrontendHost } = require('../utils/devHost');
+const { requestPublicProtocol } = require('../utils/requestPublicProtocol');
 
 /** 舆情分享。未写入类型的旧链接视为舆情；业绩链接不能走这些接口。 */
 const NEWS_LINK_SQL = "(link_type = 'news' OR link_type IS NULL)";
@@ -116,7 +117,8 @@ router.post('/create', checkAuth, async (req, res) => {
       // 生产环境：使用环境变量或从请求头获取
       frontendHost = process.env.FRONTEND_HOST || req.get('host');
     }
-    const shareUrl = `${req.protocol}://${frontendHost}/share/${shareToken}`;
+    const protocol = shouldUseViteFrontendHost(req) ? 'http' : requestPublicProtocol(req);
+    const shareUrl = `${protocol}://${frontendHost}/share/${shareToken}`;
 
     res.json({
       success: true,
@@ -188,7 +190,7 @@ router.get('/current', checkAuth, async (req, res) => {
       data: {
         id: link.F_Id,
         shareToken: link.share_token,
-        shareUrl: `${req.protocol}://${frontendHost}/share/${link.share_token}`,
+        shareUrl: `${shouldUseViteFrontendHost(req) ? 'http' : requestPublicProtocol(req)}://${frontendHost}/share/${link.share_token}`,
         status: link.status,
         hasExpiry: link.has_expiry === 1,
         expiryTime: link.expiry_time,
@@ -230,7 +232,7 @@ router.get('/list', checkAuth, async (req, res) => {
     }
     const linksWithUrl = links.map(link => ({
       ...link,
-      shareUrl: `${req.protocol}://${frontendHost}/share/${link.share_token}`
+      shareUrl: `${shouldUseViteFrontendHost(req) ? 'http' : requestPublicProtocol(req)}://${frontendHost}/share/${link.share_token}`
     }));
 
     res.json({
