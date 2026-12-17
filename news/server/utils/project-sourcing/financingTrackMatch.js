@@ -41,7 +41,7 @@ function loosePieceHitsRow(row, pieces) {
 async function loadActiveRules() {
   const rows = await db.query(`
     SELECT
-      lv3.id AS lv3_id,
+      lv3.F_Id AS lv3_id,
       lv3.name AS leaf_name,
       lv3.match_industry_lv1,
       lv3.match_industry_lv2,
