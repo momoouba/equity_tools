@@ -19,6 +19,7 @@ const {
   extractGeminiText,
 } = require('./llm/adapters/geminiGenerateContent');
 const { normalizeDashScopeChatEndpoint, isDashScopeCompatibleModeEndpoint, isDashScopeNativeGenerationEndpoint } = require('./dashScopeOpenAICompat');
+const { openSecret } = require('./secretBox');
 
 const TEST_MSG = "你好，请回复'测试成功'";
 
@@ -28,6 +29,7 @@ function parseNum(v, fallback) {
 }
 
 async function testLlmConfig(config) {
+  config = config ? { ...config, api_key: openSecret(config.api_key) } : config;
   const profile = resolveLlmProfile(config);
   const temperature = parseNum(config.temperature, 0.7);
   const maxTokens = Math.min(parseNum(config.max_tokens, 2000), 100);

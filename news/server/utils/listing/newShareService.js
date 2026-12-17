@@ -1,4 +1,5 @@
 const db = require('../../db');
+const { openSecret } = require('../secretBox');
 const axios = require('axios');
 const { normalizeDashScopeChatEndpoint, formatDashScopeHttpError } = require('../dashScopeOpenAICompat');
 const { createShanghaiDate, formatDateOnly } = require('./listingBeijingDate');
@@ -400,7 +401,7 @@ function mapAiModelConfigRow(row) {
     provider: row.provider,
     model_name: row.model_name,
     api_type: row.api_type,
-    api_key: row.api_key,
+    api_key: openSecret(row.api_key),
     api_endpoint: row.api_endpoint,
     temperature: row.temperature,
     max_tokens: row.max_tokens,

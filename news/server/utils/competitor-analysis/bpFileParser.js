@@ -10,6 +10,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const db = require('../../db');
+const { openSecret } = require('../secretBox');
 const {
   callDashScopeOpenAIChat,
   withFinancingAiConcurrency,
@@ -105,7 +106,7 @@ async function resolveBpModelConfig() {
       llm_model_config_id: rows[0].id,
       config: {
         model_name: rows[0].model_name,
-        api_key: rows[0].api_key,
+        api_key: openSecret(rows[0].api_key),
         api_endpoint: rows[0].api_endpoint,
         temperature: rows[0].temperature,
         max_tokens: rows[0].max_tokens,

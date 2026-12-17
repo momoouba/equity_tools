@@ -163,19 +163,13 @@ function DatabaseConfig() {
   }
 
   const handleTest = async () => {
-    const password = (formData.password === '****' || formData.password === '') ? '' : formData.password
-    if (!formData.host || !formData.port || !formData.user || !password || !formData.database) {
-      Message.warning('请先填写完整的数据库配置信息')
-      return
-    }
-
+    const typed = (formData.password === '****' || formData.password === '') ? '' : formData.password
     setTesting('form')
     setTestResult('')
 
     try {
-      if (editingConfig && editingConfig.id) {
+      if (editingConfig && editingConfig.id && !typed) {
         const response = await axios.post(`/api/system/database-config/${editingConfig.id}/test`)
-
         if (response.data.success) {
           setTestResult('success: ' + (response.data.message || '连接成功'))
           Message.success('数据库连接测试成功！\n' + response.data.message)
@@ -183,32 +177,26 @@ function DatabaseConfig() {
           setTestResult('error: ' + (response.data.message || '连接失败'))
           Message.error('连接失败：' + (response.data.message || '未知错误'))
         }
+        return
+      }
+      if (!formData.host || !formData.port || !formData.user || !typed || !formData.database) {
+        Message.warning('请先填写完整的数据库配置信息')
+        return
+      }
+      const response = await axios.post('/api/system/database-config/test', {
+        db_type: formData.db_type,
+        host: formData.host,
+        port: formData.port,
+        user: formData.user,
+        password: typed,
+        database: formData.database
+      })
+      if (response.data.success) {
+        setTestResult('success: ' + (response.data.message || '连接成功'))
+        Message.success('数据库连接测试成功！\n' + response.data.message)
       } else {
-        let password = formData.password
-        if (password === '****') {
-          Message.warning('请先输入数据库密码才能进行测试')
-          setTesting(null)
-          return
-        }
-        
-        const testData = {
-          db_type: formData.db_type,
-          host: formData.host,
-          port: formData.port,
-          user: formData.user,
-          password: password,
-          database: formData.database
-        }
-        
-        const response = await axios.post('/api/system/database-config/test', testData)
-
-        if (response.data.success) {
-          setTestResult('success: ' + (response.data.message || '连接成功'))
-          Message.success('数据库连接测试成功！\n' + response.data.message)
-        } else {
-          setTestResult('error: ' + (response.data.message || '连接失败'))
-          Message.error('连接失败：' + (response.data.message || '未知错误'))
-        }
+        setTestResult('error: ' + (response.data.message || '连接失败'))
+        Message.error('连接失败：' + (response.data.message || '未知错误'))
       }
     } catch (error) {
       console.error('测试失败:', error)
@@ -425,7 +413,7 @@ function DatabaseConfig() {
             <div className="form-group">
               <label>密码 *</label>
               <Input.Password
-                value={hasPassword && !formData.password ? '****' : formData.password}
+                value={formData.password}
                 onChange={(value) => handleChange('password', value)}
                 onFocus={(e) => {
                   if (hasPassword && e.target.value === '****') {
@@ -433,7 +421,7 @@ function DatabaseConfig() {
                     setFormData({ ...formData, password: '' })
                   }
                 }}
-                placeholder={editingConfig ? (hasPassword ? '****' : '留空则不更新密码') : '请输入数据库密码'}
+                placeholder={editingConfig && hasPassword ? '已配置，留空则不修改' : '请输入数据库密码'}
               />
               <p className="form-hint">{editingConfig ? '留空则不更新密码' : '请输入数据库密码'}</p>
             </div>

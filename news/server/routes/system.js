@@ -10,6 +10,7 @@ const multer = require('multer');
 const { logWithTag, errorWithTag, warnWithTag } = require('../utils/logUtils');
 const psNewsIf = require('./project-sourcing/newsInterfaceConfigHelpers');
 const { initializeExternalDatabases } = require('../utils/externalDb');
+const { openSecret, sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
 
 async function refreshActiveExternalDbPools() {
   const configs = await db.query(
@@ -95,7 +96,8 @@ router.get('/qichacha-config/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const configs = await db.query(`
-      SELECT qc.F_Id AS id, qc.app_id, a.app_name, qc.qichacha_app_key, qc.qichacha_daily_limit, qc.interface_type, qc.is_active, qc.F_CreatorTime, qc.F_LastModifyTime
+      SELECT qc.F_Id AS id, qc.app_id, a.app_name, qc.qichacha_app_key, qc.qichacha_daily_limit, qc.interface_type, qc.is_active, qc.F_CreatorTime, qc.F_LastModifyTime,
+             (qc.qichacha_secret_key IS NOT NULL AND qc.qichacha_secret_key <> '') AS has_secret
       FROM qichacha_config qc
       LEFT JOIN applications a ON qc.app_id = a.F_Id
       WHERE qc.F_Id = ? AND qc.F_DeleteMark = 0
@@ -117,14 +119,14 @@ router.get('/config', async (req, res) => {
     const configs = await db.query('SELECT * FROM qichacha_config WHERE F_DeleteMark = 0 ORDER BY F_Id DESC LIMIT 1');
     const configMap = {
       qichacha_app_key: '',
-      qichacha_secret_key: '',
+      has_secret: false,
       qichacha_daily_limit: '100'
     };
     
     if (configs.length > 0) {
       const config = configs[0];
       configMap.qichacha_app_key = config.qichacha_app_key || '';
-      configMap.qichacha_secret_key = config.qichacha_secret_key || '';
+      configMap.has_secret = !!String(config.qichacha_secret_key || '').trim();
       configMap.qichacha_daily_limit = String(config.qichacha_daily_limit || 100);
     }
 
@@ -197,7 +199,7 @@ router.get('/news-config/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const configs = await db.query(`
-      SELECT nic.F_Id AS id, nic.app_id, a.app_name, nic.interface_type, nic.news_type, nic.request_url, nic.content_type, nic.api_key, nic.frequency_type, nic.frequency_value, nic.cron_expression, nic.send_frequency, nic.send_time, nic.weekday, nic.month_day, nic.skip_holiday, nic.last_sync_time, nic.is_active, nic.F_CreatorTime AS created_at, nic.F_LastModifyTime AS updated_at, nic.entity_type
+      SELECT nic.F_Id AS id, nic.app_id, a.app_name, nic.interface_type, nic.news_type, nic.request_url, nic.content_type, (nic.api_key IS NOT NULL AND nic.api_key <> '') AS api_key_configured, nic.frequency_type, nic.frequency_value, nic.cron_expression, nic.send_frequency, nic.send_time, nic.weekday, nic.month_day, nic.skip_holiday, nic.last_sync_time, nic.is_active, nic.F_CreatorTime AS created_at, nic.F_LastModifyTime AS updated_at, nic.entity_type
       FROM news_interface_config nic
       LEFT JOIN applications a ON nic.app_id = a.F_Id
       WHERE nic.F_Id = ?
@@ -449,6 +451,17 @@ router.post('/news-config', [
     // 如果使用 frequency_type（旧方式），则设置这些字段
     const finalFrequencyType = cron_expression ? null : (frequency_type || null);
     const finalFrequencyValue = cron_expression ? null : (frequency_value || null);
+
+    let storedNewsApiKey = '';
+    if (!isSecretPlaceholder(api_key)) {
+      storedNewsApiKey = sealSecret(api_key);
+    } else if (req.body.copy_from_id) {
+      const copied = await db.query(
+        'SELECT api_key FROM news_interface_config WHERE F_Id = ? AND F_DeleteMark = 0',
+        [req.body.copy_from_id]
+      );
+      storedNewsApiKey = copied[0] ? sealSecret(copied[0].api_key) : '';
+    }
     
     await db.execute(
       `INSERT INTO news_interface_config 
@@ -461,7 +474,7 @@ router.post('/news-config', [
         finalNewsType,
         request_url,
         finalContentType,
-        api_key || '', // 企查查接口可以为空
+        storedNewsApiKey,
         cron_expression || null,
         finalFrequencyType,
         finalFrequencyValue,
@@ -593,9 +606,9 @@ router.put('/news-config/:id', [
       updateFields.push('content_type = ?');
       updateValues.push(content_type);
     }
-    if (api_key !== undefined) {
+    if (api_key !== undefined && !isSecretPlaceholder(api_key)) {
       updateFields.push('api_key = ?');
-      updateValues.push(api_key);
+      updateValues.push(sealSecret(api_key));
     }
     if (frequency_type !== undefined) {
       updateFields.push('frequency_type = ?');
@@ -859,7 +872,7 @@ router.post('/qichacha-config', [
         configId,
         app_id,
         qichacha_app_key,
-        qichacha_secret_key,
+        sealSecret(qichacha_secret_key),
         qichacha_daily_limit || 100,
         interface_type || '企业信息'
       ]
@@ -948,9 +961,9 @@ router.put('/qichacha-config/:id', [
       updateFields.push('qichacha_app_key = ?');
       updateValues.push(qichacha_app_key);
     }
-    if (qichacha_secret_key !== undefined) {
+    if (qichacha_secret_key !== undefined && !isSecretPlaceholder(qichacha_secret_key)) {
       updateFields.push('qichacha_secret_key = ?');
-      updateValues.push(qichacha_secret_key);
+      updateValues.push(sealSecret(qichacha_secret_key));
     }
     if (qichacha_daily_limit !== undefined) {
       updateFields.push('qichacha_daily_limit = ?');
@@ -1057,7 +1070,7 @@ router.post('/qichacha-config/:id/test', async (req, res) => {
     }
     const config = configs[0];
     const appKey = config.qichacha_app_key || '';
-    const secretKey = config.qichacha_secret_key || '';
+    const secretKey = openSecret(config.qichacha_secret_key || '');
     const interfaceType = config.interface_type || '企业信息';
 
     if (!appKey || !secretKey) {
@@ -1150,7 +1163,8 @@ router.get('/shanghai-international-group-config/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const configs = await db.query(`
-      SELECT sigc.F_Id AS id, sigc.app_id, a.app_name, sigc.x_app_id, sigc.api_key, sigc.daily_limit, sigc.is_active, sigc.F_CreatorTime, sigc.F_LastModifyTime
+      SELECT sigc.F_Id AS id, sigc.app_id, a.app_name, sigc.x_app_id, sigc.daily_limit, sigc.is_active, sigc.F_CreatorTime, sigc.F_LastModifyTime,
+             (sigc.api_key IS NOT NULL AND sigc.api_key <> '') AS api_key_configured
       FROM shanghai_international_group_config sigc
       LEFT JOIN applications a ON sigc.app_id = a.F_Id
       WHERE sigc.F_Id = ? AND sigc.F_DeleteMark = 0
@@ -1194,7 +1208,7 @@ router.post('/shanghai-international-group-config', [
     const configId = await generateId('shanghai_international_group_config');
     await db.execute(
       'INSERT INTO shanghai_international_group_config (F_Id, app_id, x_app_id, api_key, daily_limit) VALUES (?, ?, ?, ?, ?)',
-      [configId, app_id, x_app_id, api_key, daily_limit || 100]
+      [configId, app_id, x_app_id, sealSecret(api_key), daily_limit || 100]
     );
 
     const userId = req.headers['x-user-id'] || null;
@@ -1267,9 +1281,9 @@ router.put('/shanghai-international-group-config/:id', [
       updateFields.push('x_app_id = ?');
       updateValues.push(x_app_id);
     }
-    if (api_key !== undefined) {
+    if (api_key !== undefined && !isSecretPlaceholder(api_key)) {
       updateFields.push('api_key = ?');
-      updateValues.push(api_key);
+      updateValues.push(sealSecret(api_key));
     }
     if (daily_limit !== undefined) {
       updateFields.push('daily_limit = ?');
@@ -1364,7 +1378,7 @@ router.post('/shanghai-international-group-config/:id/test', async (req, res) =>
     }
     const config = configs[0];
     const xAppId = config.x_app_id || '';
-    const apiKey = config.api_key || '';
+    const apiKey = openSecret(config.api_key || '');
     const apiUrl = request_url || 'http://114.141.181.181:8000/dofp/v2/ipaas/query/newsAndPubnote';
 
     if (!xAppId || !apiKey) {
@@ -1768,9 +1782,9 @@ router.put('/config', [
         updateValues.push(qichacha_app_key);
       }
       
-      if (qichacha_secret_key !== undefined) {
+      if (qichacha_secret_key !== undefined && !isSecretPlaceholder(qichacha_secret_key)) {
         updateFields.push('qichacha_secret_key = ?');
-        updateValues.push(qichacha_secret_key);
+        updateValues.push(sealSecret(qichacha_secret_key));
       }
       
       if (qichacha_daily_limit !== undefined) {
@@ -1793,7 +1807,7 @@ router.put('/config', [
         [
           configId,
           qichacha_app_key || '',
-          qichacha_secret_key || '',
+          qichacha_secret_key ? sealSecret(qichacha_secret_key) : '',
           qichacha_daily_limit || 100
         ]
       );
@@ -1933,14 +1947,14 @@ router.post('/email-config', [
         smtp_port,
         smtp_secure ? 1 : 0,
         smtp_user,
-        smtp_password,
+        sealSecret(smtp_password),
         from_email,
         from_name || '',
         pop_host || null,
         pop_port || null,
         pop_secure ? 1 : 0,
         pop_user || null,
-        pop_password || null
+        pop_password ? sealSecret(pop_password) : null
       ]
     );
 
@@ -2041,9 +2055,9 @@ router.put('/email-config/:id', [
       updateValues.push(smtp_user);
     }
     // 只有明确提供了非空密码时才更新
-    if (smtp_password !== undefined && smtp_password !== null && smtp_password !== '') {
+    if (smtp_password !== undefined && smtp_password !== null && !isSecretPlaceholder(smtp_password)) {
       updateFields.push('smtp_password = ?');
-      updateValues.push(smtp_password);
+      updateValues.push(sealSecret(smtp_password));
     }
     if (from_email !== undefined) {
       updateFields.push('from_email = ?');
@@ -2069,9 +2083,9 @@ router.put('/email-config/:id', [
       updateFields.push('pop_user = ?');
       updateValues.push(pop_user || null);
     }
-    if (pop_password !== undefined && pop_password !== '') {
+    if (pop_password !== undefined && !isSecretPlaceholder(pop_password)) {
       updateFields.push('pop_password = ?');
-      updateValues.push(pop_password);
+      updateValues.push(sealSecret(pop_password));
     }
 
     if (updateFields.length > 0) {
@@ -2286,7 +2300,7 @@ router.post('/email-config/:id/test', async (req, res) => {
       port: port,
       auth: {
         user: config.smtp_user,
-        pass: config.smtp_password
+        pass: openSecret(config.smtp_password)
       }
     };
 
@@ -3432,7 +3446,7 @@ function rejectUnlessDbConfigSession(req, res, { admin = false } = {}) {
     return false;
   }
   if (admin && userRole !== 'admin') {
-    res.status(403).json({ success: false, message: '只有管理员可以修改数据库连接' });
+    res.status(403).json({ success: false, message: '只有管理员可以查看或修改数据库连接' });
     return false;
   }
   return true;
@@ -3448,18 +3462,15 @@ function buildExternalDbWhere(isAdmin, userId) {
   return { clause: `WHERE ${parts.join(' AND ')}`, params };
 }
 
-// 获取数据库配置列表（支持分页）。管理员看全部，普通用户只看自己创建的
+// 获取数据库配置列表（支持分页）。只允许管理员查看。
 router.get('/database-configs', async (req, res) => {
   try {
-    if (!rejectUnlessDbConfigSession(req, res)) return;
+    if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 10;
     const offset = (page - 1) * pageSize;
-    const userRole = req.headers['x-user-role'] || 'user';
-    const userId = req.headers['x-user-id'] || null;
 
-    const isAdmin = userRole === 'admin';
-    const { clause: whereClause, params: whereParams } = buildExternalDbWhere(isAdmin, userId);
+    const { clause: whereClause, params: whereParams } = buildExternalDbWhere(true, null);
     const countParams = [...whereParams];
     const listParams = [...whereParams, pageSize, offset];
 
@@ -3491,20 +3502,17 @@ router.get('/database-configs', async (req, res) => {
   }
 });
 
-// 获取单个数据库配置（不包含密码）。普通用户只能查看自己创建的
+// 获取单个数据库配置（不包含密码）。只允许管理员查看。
 router.get('/database-config/:id', async (req, res) => {
   try {
-    if (!rejectUnlessDbConfigSession(req, res)) return;
+    if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const { id } = req.params;
-    const userRole = req.headers['x-user-role'] || 'user';
-    const userId = req.headers['x-user-id'] || null;
-    const isAdmin = userRole === 'admin';
 
     const configs = await db.query(
       `SELECT F_Id AS id, name, db_type, host, port, \`user\`, \`database\`, is_active, F_CreatorTime, F_LastModifyTime
        FROM external_db_config
-       WHERE F_Id = ? AND F_DeleteMark = 0 ${isAdmin ? '' : 'AND F_CreatorUserId = ?'}`,
-      isAdmin ? [id] : [id, userId]
+       WHERE F_Id = ? AND F_DeleteMark = 0`,
+      [id]
     );
     if (configs.length > 0) {
       res.json({ success: true, data: configs[0] });
@@ -3772,7 +3780,7 @@ router.post('/database-config/:id/test', async (req, res) => {
         host: config.host,
         port: config.port,
         user: config.user,
-        password: config.password,
+        password: openSecret(config.password),
         database: config.database,
         connectTimeout: 5000
       });

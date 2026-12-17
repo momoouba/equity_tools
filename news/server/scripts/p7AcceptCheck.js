@@ -94,9 +94,7 @@ function line(ok, name, detail) {
     `wewe/enqueue/extract/ingest/remind = ${c.wewe_enabled}/${c.enqueue_enabled}/${c.extract_enabled}/${c.ingest_enabled}/${c.remind_enabled}`
   );
   const health = await req('GET', '/api/wewe-probe/health');
-  mark('wewe-rss 可达', health.status === 200 && health.json?.success, health.json?.config?.baseUrl);
-  const boot = await req('GET', '/api/wewe-probe/team/wewe-auth-bootstrap');
-  mark('嵌入 AUTH 票据', boot.status === 200 && Boolean(boot.json?.embedTicket), boot.json?.embedDashPath);
+  mark('we-mp-rss 可达', health.status === 200 && health.json?.success, health.json?.config?.baseUrl);
 
   // ---------- P7.1 已映射 → stage → news_detail APItype ----------
   console.log('\n--- P7.1 专队已映射号：提取记录 + 入库 APItype=私有公众号 ---');

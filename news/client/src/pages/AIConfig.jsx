@@ -177,7 +177,7 @@ function AIConfig() {
     provider: row.provider || 'alibaba',
     model_name: row.model_name || '',
     api_type: row.api_type || 'chat',
-    api_key: row.api_key || '',
+    api_key: '',
     api_endpoint: row.api_endpoint != null ? String(row.api_endpoint) : '',
     temperature: row.temperature != null ? Number(row.temperature) : 0.7,
     max_tokens: row.max_tokens != null ? Number(row.max_tokens) : 2000,
@@ -560,7 +560,7 @@ function AIConfig() {
                 <Input.Password
                   value={formData.api_key}
                   onChange={(value) => handleChange('api_key', value)}
-                  placeholder="请输入API Key"
+                  placeholder={currentConfig && (currentConfig.api_key_configured || currentConfig.api_key) ? '已配置，留空则不修改' : '请输入API Key'}
                 />
               </div>
 

@@ -12,6 +12,7 @@ const { invokeGeminiGenerateContentWithFallback } = require('./adapters/geminiGe
 const { withGatewayLlmConcurrency } = require('./gatewayConcurrency');
 const { withVolcengineLlmConcurrency } = require('./volcengineConcurrency');
 const { isGatewayAsyncResponsesEnabled } = require('./gatewayAsync');
+const { openSecret } = require('../secretBox');
 
 class LlmSearchRequiredError extends Error {
   constructor(message, meta = {}) {
@@ -27,6 +28,7 @@ class LlmSearchRequiredError extends Error {
  * @param {{ systemContent?: string, userContent: string, wantSearch?: boolean, searchRequired?: boolean, timeout?: number, logPrefix?: string }} opts
  */
 async function llmInvoke(config, opts = {}) {
+  config = config ? { ...config, api_key: openSecret(config.api_key) } : config;
   const {
     systemContent = '',
     userContent,

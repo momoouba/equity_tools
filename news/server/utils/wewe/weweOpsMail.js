@@ -3,6 +3,7 @@
  */
 const nodemailer = require('nodemailer');
 const db = require('../../db');
+const { openSecret } = require('../secretBox');
 const { generateId } = require('../idGenerator');
 const {
   getEmailConfigForRecipient,
@@ -26,7 +27,7 @@ function buildTransporter(config) {
   const transporterConfig = {
     host: config.smtp_host,
     port,
-    auth: { user: config.smtp_user, pass: config.smtp_password }
+    auth: { user: config.smtp_user, pass: openSecret(config.smtp_password) }
   };
   if (port === 465) {
     transporterConfig.secure = true;

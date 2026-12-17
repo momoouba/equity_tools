@@ -64,7 +64,6 @@ async function logDataChange(tableName, recordId, oldData, newData, userId) {
       fields = [
         'app_id',
         'x_app_id',
-        'api_key',
         'daily_limit',
         'is_active'
       ];

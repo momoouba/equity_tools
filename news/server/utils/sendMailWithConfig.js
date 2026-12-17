@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 const db = require('../db');
+const { openSecret } = require('./secretBox');
 const { generateId } = require('./idGenerator');
 
 /**
@@ -40,7 +41,7 @@ async function sendMailWithConfig({
     port,
     auth: {
       user: config.smtp_user,
-      pass: config.smtp_password,
+      pass: openSecret(config.smtp_password),
     },
   };
 

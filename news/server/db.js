@@ -10464,7 +10464,7 @@ async function initializeTables(dbPool) {
         extract_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '允许夜间提取',
         ingest_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '允许工作日入库',
         remind_enabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '允许催扫/待订阅邮件',
-        wewe_base_url VARCHAR(500) NULL COMMENT 'wewe-rss 根地址',
+        wewe_base_url VARCHAR(500) NULL COMMENT 'we-mp-rss 根地址',
         extract_start VARCHAR(10) NOT NULL DEFAULT '21:00',
         catchup_extract_start VARCHAR(10) NOT NULL DEFAULT '06:00' COMMENT '隔日补抓开始 HH:mm，抓昨天21:00后的稿',
         ingest_at VARCHAR(10) NOT NULL DEFAULT '00:00',
@@ -10494,7 +10494,7 @@ async function initializeTables(dbPool) {
         `INSERT INTO wewe_private_config
          (F_Id, wewe_enabled, enqueue_enabled, extract_enabled, ingest_enabled, remind_enabled, wewe_base_url)
          VALUES (?, 0, 0, 0, 0, 0, ?)`,
-        [cfgId, process.env.WEWE_RSS_BASE_URL || 'http://127.0.0.1:4000']
+        [cfgId, process.env.MP_RSS_BASE_URL || 'http://we-mp-rss:8001']
       );
       console.log('✓ wewe_private_config 已插入默认行（全部开关默认关）');
     }
@@ -10510,11 +10510,24 @@ async function initializeTables(dbPool) {
     if (!providerCols.length) {
       await dbPool.query(
         `ALTER TABLE wewe_private_config
-         ADD COLUMN collector_provider VARCHAR(20) NOT NULL DEFAULT 'wewe'
-         COMMENT '采集后端 wewe|werss' AFTER wewe_base_url`
+         ADD COLUMN collector_provider VARCHAR(20) NOT NULL DEFAULT 'werss'
+         COMMENT '采集后端，固定 werss（we-mp-rss）' AFTER wewe_base_url`
       );
       console.log('✓ wewe_private_config.collector_provider 已添加');
     }
+    await dbPool.query(
+      `UPDATE wewe_private_config
+       SET collector_provider = 'werss'
+       WHERE collector_provider IS NULL OR collector_provider = '' OR collector_provider = 'wewe'`
+    );
+    await dbPool.query(
+      `UPDATE wewe_private_config
+       SET wewe_base_url = ?
+       WHERE wewe_base_url IS NULL OR wewe_base_url = ''
+          OR wewe_base_url LIKE '%wewe-rss%'
+          OR wewe_base_url LIKE '%:4000%'`,
+      [process.env.MP_RSS_BASE_URL || 'http://we-mp-rss:8001']
+    );
   } catch (err) {
     console.warn('迁移 collector_provider 时出现警告:', err.message);
   }
@@ -10765,6 +10778,16 @@ async function init() {
       console.warn('初始化项目估值表结构时出现警告:', valSchemaErr.message);
     }
 
+    try {
+      const { migrateStoredSecrets } = require('./utils/migrateStoredSecrets');
+      const nSealed = await migrateStoredSecrets(pool);
+      if (nSealed > 0) {
+        console.log(`✓ 已将 ${nSealed} 条外部口令/密钥加密入库`);
+      }
+    } catch (secretMigErr) {
+      console.warn('加密存量口令时出现警告:', secretMigErr.message);
+    }
+
     console.log('✓ 数据库初始化完成');
   } catch (error) {
     const detail =
@@ -10849,7 +10872,9 @@ async function runPendingMigrations() {
   const n1 = await ensureAiEnrichLogSearchColumns(pool);
   const n2 = await ensureAiModelConfigEnrichFlags(pool);
   const n3 = await migrateOverseasNameNormalization(pool);
-  return n1 + n2 + n3;
+  const { migrateStoredSecrets } = require('./utils/migrateStoredSecrets');
+  const n4 = await migrateStoredSecrets(pool);
+  return n1 + n2 + n3 + n4;
 }
 
 module.exports = {

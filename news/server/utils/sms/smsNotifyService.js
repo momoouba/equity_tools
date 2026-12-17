@@ -3,6 +3,7 @@ const https = require('https');
 const db = require('../../db');
 const { generateId } = require('../idGenerator');
 const { normalizeNotifyPhone, maskNotifyPhone } = require('./smsNotifyPhone');
+const { openSecret, sealSecret, isSecretPlaceholder } = require('../secretBox');
 
 function trimTo(value, max) {
   const s = String(value == null ? '' : value).trim();
@@ -173,7 +174,9 @@ async function saveSmsNotifyConfig(body) {
   }
 
   const existing = await loadConfigRow();
-  const secret = secretInput || (existing ? String(existing.access_key_secret || '').trim() : '');
+  const typedSecret = isSecretPlaceholder(secretInput) ? '' : secretInput;
+  const secretPlain = typedSecret || openSecret(existing ? existing.access_key_secret : '');
+  const secret = sealSecret(secretPlain);
   if (!secret) {
     const e = new Error('请填写用户密钥');
     e.code = 400;
@@ -404,7 +407,7 @@ async function notifyCompetitorAnalysisDone({ subjectType, runId, subjectId, ent
       provider === 'tencent'
         ? await sendTencent({
             accessKeyId: config.access_key_id,
-            accessKeySecret: config.access_key_secret,
+            accessKeySecret: openSecret(config.access_key_secret),
             sdkAppId: config.sdk_app_id,
             signName: config.sign_name,
             templateCode: config.template_code,
@@ -413,7 +416,7 @@ async function notifyCompetitorAnalysisDone({ subjectType, runId, subjectId, ent
           })
         : await sendAliyun({
             accessKeyId: config.access_key_id,
-            accessKeySecret: config.access_key_secret,
+            accessKeySecret: openSecret(config.access_key_secret),
             signName: config.sign_name,
             templateCode: config.template_code,
             phone,
@@ -463,7 +466,7 @@ async function sendLoginVerifyCode({ phone, code, userId }) {
     const providerMessage = provider === 'tencent'
       ? await sendTencent({
         accessKeyId: config.access_key_id,
-        accessKeySecret: config.access_key_secret,
+        accessKeySecret: openSecret(config.access_key_secret),
         sdkAppId: config.sdk_app_id,
         signName: config.sign_name,
         templateCode,
@@ -472,7 +475,7 @@ async function sendLoginVerifyCode({ phone, code, userId }) {
       })
       : await sendAliyun({
         accessKeyId: config.access_key_id,
-        accessKeySecret: config.access_key_secret,
+        accessKeySecret: openSecret(config.access_key_secret),
         signName: config.sign_name,
         templateCode,
         phone,

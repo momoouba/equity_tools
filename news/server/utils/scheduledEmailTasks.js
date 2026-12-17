@@ -1,5 +1,6 @@
 const cron = require('node-cron');
 const db = require('../db');
+const { openSecret } = require('./secretBox');
 const {
   sendNewsEmailToRecipient,
   getYesterdayNewsByEnterprise,
@@ -2671,7 +2672,7 @@ async function sendNewsEmailWithExcel(recipientConfig, emailConfig, newsList) {
       port: port,
       auth: {
         user: emailConfig.smtp_user,
-        pass: emailConfig.smtp_password
+        pass: openSecret(emailConfig.smtp_password)
       }
     };
     

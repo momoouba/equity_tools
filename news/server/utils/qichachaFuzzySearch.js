@@ -3,6 +3,7 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const db = require('../db');
+const { openSecret } = require('./secretBox');
 const { maskSearchKeyForLog, previewBodyForLog } = require('./qichachaApiLog');
 
 /**
@@ -37,7 +38,7 @@ async function fetchQichachaFuzzyCompanies(keyword, opts = {}) {
     throw e;
   }
   const appKey = String(configs[0].qichacha_app_key || '').trim();
-  const secretKey = String(configs[0].qichacha_secret_key || '').trim();
+  const secretKey = openSecret(configs[0].qichacha_secret_key).trim();
   if (!appKey || !secretKey) {
     console.warn(`[企查查API] FuzzySearch/GetList 凭证为空 searchKey=${keyHint} pageIndex=${pageIndex}`);
     const e = new Error('企查查应用凭证或秘钥为空');

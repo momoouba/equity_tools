@@ -8,11 +8,8 @@ const {
   closeExternalPool
 } = require('../utils/externalDb');
 const { isDrillName, recordSecurityEvent } = require('../utils/securityAudit');
-const {
-  LISTING_LEVEL,
-  getUserFromHeader,
-  getListingMembershipLevelName,
-} = require('../utils/listing/listingAuth');
+const { sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
+const { getUserFromHeader } = require('../utils/listing/listingAuth');
 
 const router = express.Router();
 
@@ -24,14 +21,7 @@ async function resolveDbConfigAccess(req) {
   if (userRole === 'admin' || user.account === 'admin') {
     return { ok: true, userId: user.id, scope: 'admin' };
   }
-  const listingLevelName = await getListingMembershipLevelName(user.id);
-  if (listingLevelName === LISTING_LEVEL.VIP) {
-    return { ok: true, userId: user.id, scope: 'vip' };
-  }
-  if (listingLevelName === LISTING_LEVEL.ADVANCED) {
-    return { ok: true, userId: user.id, scope: 'advanced' };
-  }
-  return { ok: false, status: 403, message: '权限不足：仅上市进展高级会员/VIP会员或管理员可访问数据库连接配置' };
+  return { ok: false, status: 403, message: '只有管理员可以查看或修改数据库连接' };
 }
 
 function checkDatabaseConfigPermission(mode = 'read') {
@@ -70,10 +60,9 @@ router.get('/', checkDatabaseConfigPermission('read'), async (req, res) => {
       [parseInt(pageSize), offset]
     );
 
-    // 隐藏密码字段
     const safeConfigs = configs.map(config => ({
       ...config,
-      password: '***' // 不返回真实密码
+      password_configured: true
     }));
 
     const [totalResult] = await db.query('SELECT COUNT(*) as total FROM external_db_config WHERE F_DeleteMark = 0');
@@ -107,8 +96,8 @@ router.get('/:id', checkDatabaseConfigPermission('read'), async (req, res) => {
     }
 
     const config = configs[0];
-    // 隐藏密码字段
-    config.password = '***';
+    config.password_configured = !!config.password;
+    delete config.password;
 
     res.json({
       success: true,
@@ -155,7 +144,7 @@ router.post('/', [
       `INSERT INTO external_db_config 
        (F_Id, name, db_type, host, port, user, password, database, is_active, F_CreatorUserId) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [configId, name, db_type, host, port, user, password, database, is_active ? 1 : 0, req.currentUserId]
+      [configId, name, db_type, host, port, user, sealSecret(password), database, is_active ? 1 : 0, req.currentUserId]
     );
 
     // 如果配置是启用状态，立即初始化连接
@@ -254,9 +243,9 @@ router.put('/:id', [
       updateFields.push('user = ?');
       updateValues.push(user);
     }
-    if (password !== undefined) {
+    if (password !== undefined && !isSecretPlaceholder(password)) {
       updateFields.push('password = ?');
-      updateValues.push(password);
+      updateValues.push(sealSecret(password));
     }
     if (database !== undefined) {
       updateFields.push('database = ?');

@@ -10,6 +10,7 @@ const db = require('../../db');
 const { generateId } = require('../../utils/idGenerator');
 const { getCurrentUser } = require('../../middleware/auth');
 const { fetchDashboardData } = require('./dashboardQueries');
+const { readIndicatorDescribe } = require('./config');
 
 router.use(getCurrentUser);
 router.use((req, res, next) => {
@@ -252,8 +253,11 @@ router.get('/data', async (req, res) => {
       }
     }
 
-    // 实时获取看板四大板块数据
-    const dashboard = await fetchDashboardData(version);
+    // 实时获取看板四大板块数据。指标说明一并返回，分享页不再直连配置接口。
+    const [dashboard, indicatorConfig] = await Promise.all([
+      fetchDashboardData(version),
+      readIndicatorDescribe(),
+    ]);
     
     res.json({
       success: true,
@@ -264,6 +268,7 @@ router.get('/data', async (req, res) => {
         funds: dashboard.funds,
         portfolio: dashboard.portfolio,
         underlying: dashboard.underlying,
+        config: indicatorConfig || {},
       }
     });
   } catch (error) {

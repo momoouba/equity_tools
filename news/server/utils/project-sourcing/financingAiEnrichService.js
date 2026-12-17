@@ -2,6 +2,7 @@ const axios = require('axios');
 const FormDataMultipart = require('form-data');
 const crypto = require('crypto');
 const db = require('../../db');
+const { openSecret } = require('../secretBox');
 const newsAnalysis = require('../newsAnalysis');
 const {
   searchMetaFromLlmCall,
@@ -996,7 +997,7 @@ async function resolveLlmConfig(promptBundle, promptMeta) {
       llm_model_config_id: c.id || null,
       config: mapAiModelConfigRow(c) || {
         model_name: c.model_name,
-        api_key: c.api_key,
+        api_key: openSecret(c.api_key),
         api_endpoint: c.api_endpoint,
         temperature: c.temperature,
         max_tokens: c.max_tokens,
@@ -1605,7 +1606,7 @@ async function pollAndApplyLargeBatchFileFinancingAiEnrich({
 
     const contentUrl = `${baseUrl}/files/${outputFileId}/content`;
     financingAiJobLog(batchId, 'batch_file', 'download_start', `GET files/.../content output_file_id=${outputFileId}`);
-    const outResp = await fetch(contentUrl, { headers: { Authorization: `Bearer ${config.api_key}` } });
+    const outResp = await fetch(contentUrl, { headers: { Authorization: `Bearer ${openSecret(config.api_key)}` } });
     const outText = await outResp.text();
     if (!outResp.ok) {
       throw new Error(`下载 Batch 输出失败 HTTP ${outResp.status}: ${outText.slice(0, 500)}`);
@@ -1848,7 +1849,7 @@ async function callDashScopeOpenAiChatNoSearch(systemContent, userContent, confi
   try {
     const response = await axios.post(endpoint, body, {
       headers: {
-        Authorization: `Bearer ${config.api_key}`,
+        Authorization: `Bearer ${openSecret(config.api_key)}`,
         'Content-Type': 'application/json',
       },
       timeout: 120000,

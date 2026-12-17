@@ -227,7 +227,7 @@ function ScheduledTaskManagement() {
           }
           
           if (isCopyTask && originalCopyData) {
-            createData.api_key = originalCopyData.api_key || ''
+            createData.copy_from_id = originalCopyData.id
             createData.content_type = originalCopyData.content_type || null
             if (originalCopyData.frequency_value) {
               createData.frequency_value = originalCopyData.frequency_value

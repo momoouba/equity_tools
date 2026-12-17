@@ -7,7 +7,6 @@ const crypto = require('crypto');
 function getSecret() {
   return (
     process.env.WEWE_LIVE_QR_SECRET ||
-    process.env.WEWE_RSS_AUTH_CODE ||
     process.env.APP_SECRET ||
     process.env.JWT_SECRET ||
     'wewe-live-qr-dev-secret'

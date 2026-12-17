@@ -6,6 +6,7 @@ const router = express.Router();
 const db = require('../../db');
 const { generateId } = require('../../utils/idGenerator');
 const { getCurrentUser } = require('../../middleware/auth');
+const { requireSession } = require('../../middleware/requireWriteSession');
 const {
   replaceDateInSql,
   replaceVersionInSql,
@@ -122,7 +123,8 @@ async function ensureRowIds(rows, targetTable, connection) {
   return out;
 }
 
-// 应用自定义中间件获取当前用户
+// 查询和生成都认登录会话。定时任务触发时会带上当前管理员的会话。
+router.use(requireSession);
 router.use(getCurrentUser);
 router.use((req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();

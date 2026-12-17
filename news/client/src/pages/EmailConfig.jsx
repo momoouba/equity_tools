@@ -483,7 +483,7 @@ function EmailConfig() {
             <div className="form-group">
               <label>SMTP密码/授权码 *</label>
               <Input.Password
-                value={hasSmtpPassword && !formData.smtp_password ? '****' : formData.smtp_password}
+                value={formData.smtp_password}
                 onChange={(value) => handleChange('smtp_password', value)}
                 onFocus={(e) => {
                   if (hasSmtpPassword && e.target.value === '****') {
@@ -491,7 +491,7 @@ function EmailConfig() {
                     setFormData({ ...formData, smtp_password: '' })
                   }
                 }}
-                placeholder={editingConfig ? (hasSmtpPassword ? '****' : '留空则不更新密码') : '请输入SMTP密码或授权码'}
+                placeholder={editingConfig && hasSmtpPassword ? '已配置，留空则不修改' : '请输入SMTP密码或授权码'}
               />
               <p className="form-hint">{editingConfig ? '留空则不更新密码' : '请输入SMTP密码或授权码'}</p>
             </div>
@@ -566,7 +566,7 @@ function EmailConfig() {
             <div className="form-group">
               <label>POP密码/授权码</label>
               <Input.Password
-                value={hasPopPassword && !formData.pop_password ? '****' : formData.pop_password}
+                value={formData.pop_password}
                 onChange={(value) => handleChange('pop_password', value)}
                 onFocus={(e) => {
                   if (hasPopPassword && e.target.value === '****') {
@@ -574,7 +574,7 @@ function EmailConfig() {
                     setFormData({ ...formData, pop_password: '' })
                   }
                 }}
-                placeholder={editingConfig ? (hasPopPassword ? '****' : '留空则不更新密码') : '请输入POP密码或授权码'}
+                placeholder={editingConfig && hasPopPassword ? '已配置，留空则不修改' : '请输入POP密码或授权码'}
               />
             </div>
 

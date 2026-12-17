@@ -1,7 +1,9 @@
 const express = require('express');
 const { fetchQichachaFuzzyCompanies } = require('../utils/qichachaFuzzySearch');
+const { requireSession } = require('../middleware/requireWriteSession');
 
 const router = express.Router();
+router.use(requireSession);
 
 // 企查查接口查询
 router.get('/search', async (req, res) => {

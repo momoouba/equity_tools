@@ -1,5 +1,7 @@
 'use strict';
 
+const { openSecret } = require('../secretBox');
+
 const LLM_CONFIG_SELECT_SQL = `
   F_Id AS id, provider, model_name, api_key, api_endpoint, api_type,
   temperature, max_tokens, top_p, enable_thinking,
@@ -12,7 +14,7 @@ function mapAiModelConfigRow(row) {
   return {
     provider: row.provider,
     model_name: row.model_name,
-    api_key: row.api_key,
+    api_key: openSecret(row.api_key),
     api_endpoint: row.api_endpoint,
     api_type: row.api_type,
     temperature: row.temperature,

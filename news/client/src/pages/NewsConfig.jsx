@@ -235,7 +235,7 @@ function NewsConfig({ financingSourceMode = false }) {
       if (response.data.success) {
         const config = response.data.data
         setEditingConfig(config)
-        setHasApiKey(true)
+        setHasApiKey(!!config.api_key_configured)
         // 处理 entity_type 字段（可能是JSON字符串或数组）
         let entityType = config.entity_type || [];
         if (typeof entityType === 'string') {
@@ -860,7 +860,7 @@ function NewsConfig({ financingSourceMode = false }) {
                 <div className="form-group">
                   <label>Key {(formData.interface_type === '企查查' || formData.interface_type === '上海国际集团' || formData.interface_type === FINANCING_INTERFACE_TYPE) ? '' : '*'}</label>
                   <Input.Password
-                    value={hasApiKey && !formData.api_key ? '****' : formData.api_key}
+                    value={formData.api_key}
                     onChange={(value) => handleChange('api_key', value)}
                     onFocus={(e) => {
                       if (hasApiKey && e.target.value === '****') {
@@ -870,7 +870,7 @@ function NewsConfig({ financingSourceMode = false }) {
                     }}
                     placeholder={
                       editingConfig
-                        ? (hasApiKey ? '****' : '留空则不更新密钥')
+                        ? (hasApiKey ? '已配置，留空则不修改' : '留空则不更新密钥')
                         : formData.interface_type === '企查查'
                           ? '企查查接口使用企查查配置中的凭证'
                           : formData.interface_type === '上海国际集团' || formData.interface_type === FINANCING_INTERFACE_TYPE

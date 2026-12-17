@@ -6,6 +6,7 @@ const {
   compatibleModeV1BaseUrl,
   formatDashScopeHttpError,
 } = require('../dashScopeOpenAICompat');
+const { openSecret } = require('../secretBox');
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -27,6 +28,7 @@ async function executeWithDeadlockRetry(db, sql, params, retries = 8) {
 }
 
 async function dashScopeCompatibleFetchJson(url, apiKey, init = {}) {
+  apiKey = openSecret(apiKey);
   const headers = { Authorization: `Bearer ${apiKey}`, ...(init.headers || {}) };
   const r = await fetch(url, { ...init, headers });
   const text = await r.text();
@@ -59,6 +61,7 @@ function isRetryableDashScopeUploadError(err) {
 }
 
 async function uploadDashScopeBatchJsonl(baseUrl, apiKey, jsonlUtf8, filename = 'batch-input.jsonl') {
+  apiKey = openSecret(apiKey);
   const buf = Buffer.from(jsonlUtf8, 'utf8');
   const maxAttempts = Math.max(1, parseInt(process.env.DASHSCOPE_BATCH_UPLOAD_RETRIES || '8', 10) || 8);
   const baseDelayMs = Math.max(
@@ -171,6 +174,7 @@ async function pollDashScopeBatchUntilDone({
 }
 
 async function downloadDashScopeFileContent(baseUrl, apiKey, fileId) {
+  apiKey = openSecret(apiKey);
   const outResp = await fetch(`${baseUrl}/files/${fileId}/content`, {
     headers: { Authorization: `Bearer ${apiKey}` },
   });

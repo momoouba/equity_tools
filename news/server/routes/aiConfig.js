@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
+const { sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
 
 const router = express.Router();
 
@@ -60,7 +61,7 @@ router.get('/', checkAdminPermission, async (req, res) => {
     const data = await db.query(
       `SELECT 
         F_Id AS id, config_name, provider, model_name, api_type, 
-        CONCAT(LEFT(api_key, 8), '****') as api_key_masked,
+        (api_key IS NOT NULL AND api_key <> '') AS api_key_configured,
         api_endpoint, temperature, max_tokens, top_p, enable_thinking,
         wire_protocol, web_search_mode, reasoning_effort,
         is_active, application_type, usage_type, F_CreatorUserId, F_CreatorTime, F_LastModifyTime
@@ -153,9 +154,12 @@ router.get('/:id', checkAdminPermission, async (req, res) => {
       return res.status(404).json({ success: false, message: '配置不存在' });
     }
 
+    const row = data[0];
+    row.api_key_configured = !!(row.api_key && String(row.api_key).trim());
+    delete row.api_key;
     res.json({
       success: true,
-      data: data[0]
+      data: row
     });
   } catch (error) {
     console.error('查询AI模型配置详情失败：', error);
@@ -239,7 +243,7 @@ router.post('/', checkAdminPermission, async (req, res) => {
         application_type, usage_type, F_CreatorUserId) 
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        configId, config_name, provider, model_name, api_type, api_key,
+        configId, config_name, provider, model_name, api_type, sealSecret(api_key),
         api_endpoint, temperature, max_tokens, top_p, effEnableThinking,
         wireNorm.wire_protocol,
         wireNorm.web_search_mode,
@@ -337,7 +341,7 @@ router.put('/:id', checkAdminPermission, async (req, res) => {
 
     const incomingKey = api_key !== undefined && api_key !== null ? String(api_key).trim() : '';
     const effApiKey =
-      incomingKey && !incomingKey.includes('****') ? incomingKey : prev.api_key;
+      incomingKey && !isSecretPlaceholder(incomingKey) ? sealSecret(incomingKey) : sealSecret(prev.api_key);
 
     const effWireProtocol =
       wire_protocol !== undefined ? normOptionalLlmField(wire_protocol) : undefined;

@@ -70,7 +70,7 @@ function isPlatformRelayError(message) {
 }
 
 const PLATFORM_RELAY_HINT =
-  '出不了码：若仍用旧 wewe，其中转 PLATFORM_URL（weread.111965.xyz）已 502。请在「私有公众号采集」把 collector_provider 改为 we-mp-rss，Base URL 指向 http://127.0.0.1:8001，并在 we-mp-rss 管理页完成微信读书扫码/Cookie。';
+  '出不了码：请确认 we-mp-rss 已启动，并在其管理页完成微信读书登录。';
 
 router.post('/qr', authLiveQr, async (req, res) => {
   try {

@@ -16,14 +16,24 @@ const {
   normalizeLayer
 } = require('../../utils/performance/sqlLayers');
 
+function isPerformanceAdmin(user) {
+  if (!user) return false;
+  return String(user.role || '').toLowerCase() === 'admin'
+    || String(user.account || '').toLowerCase() === 'admin';
+}
+
+function isSqlConfigPath(path) {
+  return path === '/sql-meta' || path === '/databases' || path === '/sql' || path.startsWith('/sql/');
+}
+
 router.use(getCurrentUser);
 router.use((req, res, next) => {
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
   const user = req.currentUser;
   if (!user) return res.status(401).json({ success: false, message: '请先登录' });
-  const admin = String(user.role || '').toLowerCase() === 'admin'
-    || String(user.account || '').toLowerCase() === 'admin';
-  if (!admin) return res.status(403).json({ success: false, message: '只有管理员可以修改业绩配置' });
+  const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+  if ((mutating || isSqlConfigPath(req.path || '')) && !isPerformanceAdmin(user)) {
+    return res.status(403).json({ success: false, message: '只有管理员可以查看或修改业绩配置' });
+  }
   return next();
 });
 
@@ -185,74 +195,72 @@ function extraSqlStatementMessage(sql) {
   return `每条数据接口只能包含一条 SQL，当前检测到 ${stmts.length} 条（第二段以 ${second} 开头）。请删掉第一个分号后面的内容后再保存。`;
 }
 
+async function readIndicatorDescribe() {
+  const rows = await db.query(
+    'SELECT * FROM b_indicator_describe WHERE F_DeleteMark = 0 LIMIT 1'
+  );
+  if (!rows.length) return null;
+  const config = rows[0];
+  return {
+    systemName: config.system_name,
+    manualUrl: config.manual_url,
+    redirectUrl: config.redirect_url,
+    fofNumDesc: config.fof_num_desc,
+    directNumDesc: config.direct_num_desc,
+    subAmountDesc: config.sub_amount_desc,
+    paidInAmountDesc: config.paid_in_amount_desc,
+    disAmountDesc: config.dis_amount_desc,
+    spvNumDesc: config.spv_num_desc,
+    spvNumFDesc: config.spv_num_f_desc,
+    lpSubDesc: config.lp_sub_desc,
+    paidinDesc: config.paidin_desc,
+    distributionDesc: config.distribution_desc,
+    tvpiDesc: config.tvpi_desc,
+    dpiDesc: config.dpi_desc,
+    rvpiDesc: config.rvpi_desc,
+    nirrDesc: config.nirr_desc,
+    subAmountInvDesc: config.sub_amount_inv_desc,
+    invAmountDesc: config.inv_amount_desc,
+    exitAmountDesc: config.exit_amount_desc,
+    girrDesc: config.girr_desc,
+    mocDesc: config.moc_desc,
+    fundInvExitDesc: config.fund_inv_exit_desc,
+    fundSubExitDesc: config.fund_sub_exit_desc,
+    fundPaidinReceiveDesc: config.fund_paidin_receive_desc,
+    projectInvExitDesc: config.project_inv_exit_desc,
+    projectPaidinReceiveDesc: config.project_paidin_receive_desc,
+    fundInvAccDesc: config.fund_inv_acc_desc,
+    fundSubAccDesc: config.fund_sub_acc_desc,
+    fundPaidinAccDesc: config.fund_paidin_acc_desc,
+    fundExitAccDesc: config.fund_exit_acc_desc,
+    fundExitAmountAccDesc: config.fund_exit_amount_acc_desc,
+    fundReceiveAccDesc: config.fund_receive_acc_desc,
+    projectInvAccDesc: config.project_inv_acc_desc,
+    projectPaidinAccDesc: config.project_paidin_acc_desc,
+    projectExitAccDesc: config.project_exit_acc_desc,
+    projectExitAmountAccDesc: config.project_exit_amount_acc_desc,
+    projectReceiveAccDesc: config.project_receive_acc_desc,
+    spvPaidinAccDesc: config.spv_paidin_acc_desc,
+    spvReceiveAccDesc: config.spv_receive_acc_desc,
+    projectNumADesc: config.project_num_a_desc,
+    totalAmountADesc: config.total_amount_a_desc,
+    ipoNumADesc: config.ipo_num_a_desc,
+    shNumADesc: config.sh_num_a_desc,
+    projectNumDesc: config.project_num_desc,
+    totalAmountDesc: config.total_amount_desc,
+    ipoNumDesc: config.ipo_num_desc,
+    shNumDesc: config.sh_num_desc
+  };
+}
+
 /**
  * 获取指标说明配置
  * GET /api/performance/config/indicators
  */
 router.get('/indicators', async (req, res) => {
   try {
-    const rows = await db.query(
-      'SELECT * FROM b_indicator_describe WHERE F_DeleteMark = 0 LIMIT 1'
-    );
-    
-    if (rows.length === 0) {
-      return res.json({ success: true, data: null });
-    }
-    
-    const config = rows[0];
-    res.json({
-      success: true,
-      data: {
-        systemName: config.system_name,
-        manualUrl: config.manual_url,
-        redirectUrl: config.redirect_url,
-        fofNumDesc: config.fof_num_desc,
-        directNumDesc: config.direct_num_desc,
-        subAmountDesc: config.sub_amount_desc,
-        paidInAmountDesc: config.paid_in_amount_desc,
-        disAmountDesc: config.dis_amount_desc,
-        spvNumDesc: config.spv_num_desc,
-        spvNumFDesc: config.spv_num_f_desc,
-        lpSubDesc: config.lp_sub_desc,
-        paidinDesc: config.paidin_desc,
-        distributionDesc: config.distribution_desc,
-        tvpiDesc: config.tvpi_desc,
-        dpiDesc: config.dpi_desc,
-        rvpiDesc: config.rvpi_desc,
-        nirrDesc: config.nirr_desc,
-        subAmountInvDesc: config.sub_amount_inv_desc,
-        invAmountDesc: config.inv_amount_desc,
-        exitAmountDesc: config.exit_amount_desc,
-        girrDesc: config.girr_desc,
-        mocDesc: config.moc_desc,
-        fundInvExitDesc: config.fund_inv_exit_desc,
-        fundSubExitDesc: config.fund_sub_exit_desc,
-        fundPaidinReceiveDesc: config.fund_paidin_receive_desc,
-        projectInvExitDesc: config.project_inv_exit_desc,
-        projectPaidinReceiveDesc: config.project_paidin_receive_desc,
-        fundInvAccDesc: config.fund_inv_acc_desc,
-        fundSubAccDesc: config.fund_sub_acc_desc,
-        fundPaidinAccDesc: config.fund_paidin_acc_desc,
-        fundExitAccDesc: config.fund_exit_acc_desc,
-        fundExitAmountAccDesc: config.fund_exit_amount_acc_desc,
-        fundReceiveAccDesc: config.fund_receive_acc_desc,
-        projectInvAccDesc: config.project_inv_acc_desc,
-        projectPaidinAccDesc: config.project_paidin_acc_desc,
-        projectExitAccDesc: config.project_exit_acc_desc,
-        projectExitAmountAccDesc: config.project_exit_amount_acc_desc,
-        projectReceiveAccDesc: config.project_receive_acc_desc,
-        spvPaidinAccDesc: config.spv_paidin_acc_desc,
-        spvReceiveAccDesc: config.spv_receive_acc_desc,
-        projectNumADesc: config.project_num_a_desc,
-        totalAmountADesc: config.total_amount_a_desc,
-        ipoNumADesc: config.ipo_num_a_desc,
-        shNumADesc: config.sh_num_a_desc,
-        projectNumDesc: config.project_num_desc,
-        totalAmountDesc: config.total_amount_desc,
-        ipoNumDesc: config.ipo_num_desc,
-        shNumDesc: config.sh_num_desc
-      }
-    });
+    const data = await readIndicatorDescribe();
+    res.json({ success: true, data });
   } catch (error) {
     console.error('获取指标说明配置失败:', error);
     res.status(500).json({ success: false, message: '获取指标说明配置失败' });
@@ -891,6 +899,7 @@ router.get('/databases', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.readIndicatorDescribe = readIndicatorDescribe;
 module.exports.replaceDateInSql = replaceDateInSql;
 module.exports.replaceVersionInSql = replaceVersionInSql;
 module.exports.replacePrevVersionPlaceholders = replacePrevVersionPlaceholders;

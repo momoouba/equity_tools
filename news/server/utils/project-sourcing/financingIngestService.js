@@ -1,6 +1,7 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const db = require('../../db');
+const { openSecret } = require('../secretBox');
 const C = require('./constants');
 const newsRoutes = require('../../routes/news');
 const { parseFundingAmountFields } = require('./financingAmountParse');
@@ -101,7 +102,9 @@ async function fetchSigForApp(appId) {
     `SELECT x_app_id, api_key FROM shanghai_international_group_config WHERE app_id = ? AND is_active = 1 LIMIT 1`,
     [appId]
   );
-  return rows[0] || null;
+  const row = rows[0];
+  if (!row) return null;
+  return { ...row, api_key: openSecret(row.api_key) };
 }
 
 function normalizeInvInfoArray(invInfo) {

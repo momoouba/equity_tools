@@ -4,6 +4,7 @@ const nodemailer = require('nodemailer');
 const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
 const { truncateContentForEmailLog } = require('../utils/emailSender');
+const { openSecret } = require('../utils/secretBox');
 
 const router = express.Router();
 const { requireSession, requireAdminSession } = require('../middleware/requireWriteSession');
@@ -235,7 +236,7 @@ router.post('/send', [
       port: port,
       auth: {
         user: config.smtp_user,
-        pass: config.smtp_password
+        pass: openSecret(config.smtp_password)
       }
     };
 

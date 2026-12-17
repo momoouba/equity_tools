@@ -1,5 +1,6 @@
 const db = require('../db');
 const nodemailer = require('nodemailer');
+const { openSecret } = require('./secretBox');
 const { generateId } = require('./idGenerator');
 
 /** APItype 为上海国际/企查查且 account_name 为以下类型时：邮件正文与附件均不显示原文链接 */
@@ -777,7 +778,7 @@ async function sendNewsEmail(recipientConfig, emailConfig, newsByEnterprise) {
       port: port,
       auth: {
         user: emailConfig.smtp_user,
-        pass: emailConfig.smtp_password
+        pass: openSecret(emailConfig.smtp_password)
       }
     };
     

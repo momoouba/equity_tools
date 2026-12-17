@@ -112,7 +112,7 @@ function QichachaConfig() {
       if (response.data.success) {
         const config = response.data.data
         setEditingConfig(config)
-        setHasSecretKey(true)
+        setHasSecretKey(!!config.has_secret)
         setFormData({
           app_id: config.app_id,
           qichacha_app_key: config.qichacha_app_key || '',
@@ -395,7 +395,7 @@ function QichachaConfig() {
                 <div className="form-group">
                   <label>密钥 *</label>
                   <Input.Password
-                    value={hasSecretKey && !formData.qichacha_secret_key ? '****' : formData.qichacha_secret_key}
+                    value={formData.qichacha_secret_key}
                     onChange={(value) => handleChange('qichacha_secret_key', value)}
                     onFocus={(e) => {
                       if (hasSecretKey && e.target.value === '****') {
@@ -403,7 +403,7 @@ function QichachaConfig() {
                         setFormData({ ...formData, qichacha_secret_key: '' })
                       }
                     }}
-                    placeholder={editingConfig ? (hasSecretKey ? '****' : '留空则不更新密钥') : '请输入企查查密钥'}
+                    placeholder={editingConfig && hasSecretKey ? '已配置，留空则不修改' : '请输入企查查密钥'}
                   />
                   <p className="form-hint">{editingConfig ? '留空则不更新密钥' : '请输入企查查密钥'}</p>
                 </div>

@@ -2,6 +2,7 @@ require('dotenv').config();
 const mysql = require('mysql2/promise');
 const { noteConnectionFailures } = require('./securityAudit');
 const { Pool: PgPool } = require('pg');
+const { openSecret } = require('./secretBox');
 
 // 存储所有外部数据库连接池
 const externalPools = new Map();
@@ -27,6 +28,7 @@ function buildPoolFingerprint(config) {
  */
 async function createExternalPool(config) {
   try {
+    config = { ...config, password: openSecret(config.password) };
     const dbType = config.db_type || 'mysql';
     
     if (dbType === 'postgresql' || dbType === 'pg') {
@@ -269,6 +271,7 @@ async function getExternalConnection(configId) {
 async function testExternalConnection(config) {
   let connection = null;
   try {
+    config = { ...config, password: openSecret(config.password) };
     const dbType = config.db_type || 'mysql';
     
     if (dbType === 'postgresql' || dbType === 'pg') {

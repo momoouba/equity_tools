@@ -10,7 +10,7 @@ const {
   pickArticleFields,
   htmlToPlainText,
   htmlToTextPreview
-} = require('./weweClient');
+} = require('./articleText');
 
 let dbBaseUrlOverride = null;
 let cachedToken = null;
@@ -24,7 +24,7 @@ function setMpRssBaseUrlOverride(url) {
 
 function getMpRssConfig() {
   const baseUrl = String(
-    dbBaseUrlOverride || process.env.MP_RSS_BASE_URL || process.env.WEWE_RSS_BASE_URL || 'http://127.0.0.1:8001'
+    dbBaseUrlOverride || process.env.MP_RSS_BASE_URL || 'http://we-mp-rss:8001'
   ).replace(/\/$/, '');
   const username = process.env.MP_RSS_USERNAME || 'admin';
   const password = process.env.MP_RSS_PASSWORD || 'admin@123';

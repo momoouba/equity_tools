@@ -1,6 +1,7 @@
 const axios = require('axios');
 const iconv = require('iconv-lite');
 const db = require('../db');
+const { openSecret } = require('./secretBox');
 const { logWithTag, errorWithTag, warnWithTag } = require('./logUtils');
 const { IE_NEWS_APP_FILTER_SQL } = require('./investedEnterpriseNewsAppSql');
 const {
@@ -3460,7 +3461,7 @@ class NewsAnalysis {
         return {
           provider: config.provider || 'alibaba',
           model_name: config.model_name,
-          api_key: config.api_key,
+          api_key: openSecret(config.api_key),
           api_endpoint: config.api_endpoint,
           temperature: config.temperature || 0.7,
           max_tokens: config.max_tokens || 2000,
@@ -3506,6 +3507,7 @@ class NewsAnalysis {
       }
 
       this.aiConfig = configs[0];
+      this.aiConfig.api_key = openSecret(this.aiConfig.api_key);
       console.log(
         `[getActiveAIConfig] 默认模型=${this.aiConfig.model_name} 配置=${this.aiConfig.config_name || this.aiConfig.F_Id} usage=${this.aiConfig.usage_type || '-'}`
       );
@@ -3895,7 +3897,7 @@ class NewsAnalysis {
             provider: promptConfig.provider,
             model_name: promptConfig.model_name,
             api_type: promptConfig.api_type,
-            api_key: promptConfig.api_key,
+            api_key: openSecret(promptConfig.api_key),
             api_endpoint: promptConfig.api_endpoint,
             temperature: promptConfig.temperature,
             max_tokens: promptConfig.max_tokens,

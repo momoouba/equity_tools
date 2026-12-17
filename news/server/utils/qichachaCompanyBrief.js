@@ -5,6 +5,7 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const db = require('../db');
+const { openSecret } = require('./secretBox');
 const { maskSearchKeyForLog, previewBodyForLog } = require('./qichachaApiLog');
 
 /**
@@ -24,7 +25,7 @@ async function getActiveQichachaEnterpriseInfoConfig() {
     throw err;
   }
   const appKey = String(rows[0].qichacha_app_key || '').trim();
-  const secretKey = String(rows[0].qichacha_secret_key || '').trim();
+  const secretKey = openSecret(rows[0].qichacha_secret_key).trim();
   const dailyLimit = Math.max(0, parseInt(rows[0].qichacha_daily_limit || '100', 10) || 100);
   if (!appKey || !secretKey) {
     const err = new Error('企查查应用凭证或秘钥为空');

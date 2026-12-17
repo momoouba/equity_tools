@@ -5,7 +5,9 @@ const express = require('express');
 const router = express.Router();
 const db = require('../../db');
 const { getCurrentUser } = require('../../middleware/auth');
+const { requireSession } = require('../../middleware/requireWriteSession');
 
+router.use(requireSession);
 router.use(getCurrentUser);
 
 /**

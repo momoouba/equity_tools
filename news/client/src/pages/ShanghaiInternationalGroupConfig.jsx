@@ -85,7 +85,7 @@ function ShanghaiInternationalGroupConfig() {
       if (response.data.success) {
         const config = response.data.data
         setEditingConfig(config)
-        setHasApiKey(true)
+        setHasApiKey(!!config.api_key_configured)
         setFormData({
           app_id: config.app_id,
           x_app_id: config.x_app_id || '',
@@ -338,7 +338,7 @@ function ShanghaiInternationalGroupConfig() {
             <div className="form-group">
               <label>APIkey *</label>
               <Input.Password
-                value={hasApiKey && !formData.api_key ? '****' : formData.api_key}
+                value={formData.api_key}
                 onChange={(value) => handleChange('api_key', value)}
                 onFocus={(e) => {
                   if (hasApiKey && e.target.value === '****') {
@@ -346,7 +346,7 @@ function ShanghaiInternationalGroupConfig() {
                     setFormData({ ...formData, api_key: '' })
                   }
                 }}
-                placeholder={editingConfig ? (hasApiKey ? '****' : '留空则不更新APIkey') : '请输入消费方认证APIkey'}
+                placeholder={editingConfig && hasApiKey ? '已配置，留空则不修改' : '请输入消费方认证APIkey'}
               />
               <p className="form-hint">{editingConfig ? '留空则不更新APIkey' : '消费方认证，固定值'}</p>
             </div>

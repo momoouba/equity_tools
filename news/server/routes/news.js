@@ -21,6 +21,7 @@ const {
   upsertFetchDayResult
 } = require('../utils/newsFetchDayLog');
 const { handleXinbangAccountFinish } = require('../utils/wewe/wewePrivateTeam');
+const { openSecret } = require('../utils/secretBox');
 
 /** 新闻舆情应用的 applications.id，用于收件管理与上市进展等应用隔离 */
 async function getNewsSentimentAppId() {
@@ -617,7 +618,8 @@ function calculateScheduledSyncTimeRange(targetDate = null) {
 async function executeNewsSyncForConfig(config, range, options = {}) {
   const { isManual = false, logId = null, bizDates: optionBizDates = null, customRange = null } = options;
   try {
-  const { request_url, content_type, api_key } = config;
+  const { request_url, content_type } = config;
+  const api_key = openSecret(config.api_key);
   const { from, to } = range;
 
   // 企业公众号：按业务日拆分请求 + 抓取日账本；额外公众号仍用整段 range（排除在账本外）
@@ -4844,7 +4846,7 @@ async function syncQichachaNewsData(configId = null, logId = null, customRange =
     }
 
     const appKey = qichachaConfigs[0].qichacha_app_key;
-    const secretKey = qichachaConfigs[0].qichacha_secret_key;
+    const secretKey = openSecret(qichachaConfigs[0].qichacha_secret_key);
     const dailyLimit = parseInt(qichachaConfigs[0].qichacha_daily_limit || '100', 10);
 
     if (!appKey || !secretKey) {
@@ -6120,7 +6122,7 @@ async function syncShanghaiInternationalGroupExecPersData(configId = null, logId
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -6415,7 +6417,7 @@ async function syncShanghaiInternationalGroupDiscrdtExecData(configId = null, lo
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -6712,7 +6714,7 @@ async function syncShanghaiInternationalGroupRestrictHighConsData(configId = nul
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -7009,7 +7011,7 @@ async function syncShanghaiInternationalGroupAdminPnshData(configId = null, logI
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -7306,7 +7308,7 @@ async function syncShanghaiInternationalGroupFinalCaseData(configId = null, logI
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -7604,7 +7606,7 @@ async function syncShanghaiInternationalGroupJudgmentData(configId = null, logId
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -7900,7 +7902,7 @@ async function syncShanghaiInternationalGroupCourtAnnouncementData(configId = nu
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -8198,7 +8200,7 @@ async function syncShanghaiInternationalGroupCourtHearingData(configId = null, l
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -8503,7 +8505,7 @@ async function syncShanghaiInternationalGroupFilingData(configId = null, logId =
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -8800,7 +8802,7 @@ async function syncShanghaiInternationalGroupDeliveryAnnouncementData(configId =
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -9097,7 +9099,7 @@ async function syncShanghaiInternationalGroupBankrptReorgData(configId = null, l
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = Math.max(1, parseInt(sigConfigs[0].daily_limit || '100', 10));
 
     if (!xAppId || !apiKey) {
@@ -9404,7 +9406,7 @@ async function syncShanghaiInternationalGroupNewsData(configId = null, logId = n
     }
 
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
     const dailyLimit = parseInt(sigConfigs[0].daily_limit || '100', 10);
 
     if (!xAppId || !apiKey) {
@@ -9887,7 +9889,7 @@ async function syncShanghaiInternationalGroupThsSubscriptionData(configId = null
       throw new Error('请先配置上海国际集团接口的X-App-Id、APIkey等凭证');
     }
     const xAppId = sigConfigs[0].x_app_id;
-    const apiKey = sigConfigs[0].api_key;
+    const apiKey = openSecret(sigConfigs[0].api_key);
 
     if (!xAppId || !apiKey) {
       throw new Error('上海国际集团接口X-App-Id或APIkey未配置');

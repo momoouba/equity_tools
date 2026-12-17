@@ -436,11 +436,6 @@ function UnderlyingSection({ data, config }) {
 
 // API 请求函数
 const performanceApi = {
-  getManagerIndicator: (version) => axios.get(`/api/performance/dashboard/manager?version=${encodeURIComponent(version)}`),
-  getFunds: (version) => axios.get(`/api/performance/dashboard/funds?version=${encodeURIComponent(version)}`),
-  getPortfolio: (version) => axios.get(`/api/performance/dashboard/portfolio?version=${encodeURIComponent(version)}`),
-  getUnderlying: (version) => axios.get(`/api/performance/dashboard/underlying?version=${encodeURIComponent(version)}`),
-  getIndicators: () => axios.get('/api/performance/config/indicators'),
   exportManagerFunds: (version) => axios.post('/api/performance/exports/manager-funds', { version }, { responseType: 'blob' }),
   exportInvestors: (version, fund) => axios.post('/api/performance/exports/investors', { version, fund }, { responseType: 'blob' }),
   exportFundPerformance: (version, fund) => axios.post('/api/performance/exports/fund-performance', { version, fund }, { responseType: 'blob' }),
@@ -503,7 +498,7 @@ function PerformanceSharePage() {
         if (info.hasPassword && !pwd) {
           setShowPasswordModal(true)
         } else {
-          loadDashboardData(info.version)
+          await loadDashboardData(pwd)
         }
       } else {
         setError(res.data.message || '分享链接无效或已过期')
@@ -528,8 +523,7 @@ function PerformanceSharePage() {
       )
       if (res.data.success) {
         setShowPasswordModal(false)
-        setVerified(true)
-        loadDashboardData(shareInfo.version)
+        await loadDashboardData(password)
       } else {
         setPasswordError(res.data.message || '密码错误')
       }
@@ -538,44 +532,22 @@ function PerformanceSharePage() {
     }
   }
 
-  const loadDashboardData = async (version) => {
+  const loadDashboardData = async (pwd) => {
     try {
       setLoading(true)
-
-      // 加载系统配置
-      const configRes = await performanceApi.getIndicators()
-      if (configRes.data?.success) {
-        setSystemConfig(configRes.data.data || {})
-      }
-
-      // 加载管理人指标
-      const managerRes = await performanceApi.getManagerIndicator(version)
-      if (managerRes.data?.success) {
-        setManagerData(managerRes.data.data)
-      }
-
-      // 加载基金列表
-      const fundsRes = await performanceApi.getFunds(version)
-      if (fundsRes.data?.success) {
-        setFundsData(fundsRes.data.data || { funds: [], indicators: {} })
-      }
-
-      // 加载投资组合
-      const portfolioRes = await performanceApi.getPortfolio(version)
-      if (portfolioRes.data?.success) {
-        setPortfolioData(portfolioRes.data.data || { funds: [], overall: null })
-      }
-
-      // 加载底层资产
-      const underlyingRes = await performanceApi.getUnderlying(version)
-      if (underlyingRes.data?.success) {
-        setUnderlyingData(underlyingRes.data.data || { cumulative: null, current: null })
-      }
-
+      const params = new URLSearchParams({ token })
+      if (pwd) params.set('password', pwd)
+      const res = await axios.get(`/api/performance/share/data?${params.toString()}`)
+      const data = res.data?.data || {}
+      setSystemConfig(data.config || {})
+      setManagerData(data.manager || null)
+      setFundsData(data.funds || { funds: [], indicators: {} })
+      setPortfolioData(data.portfolio || { funds: [], overall: null })
+      setUnderlyingData(data.underlying || { cumulative: null, current: null })
       setVerified(true)
     } catch (err) {
       console.error('加载业绩看板数据失败:', err)
-      setError('加载数据失败：' + (err.message || '网络错误'))
+      setError('加载数据失败：' + (err.response?.data?.message || err.message || '网络错误'))
     } finally {
       setLoading(false)
     }
@@ -585,7 +557,7 @@ function PerformanceSharePage() {
   const handleRefresh = () => {
     if (shareInfo?.version) {
       Message.loading('正在刷新数据...')
-      loadDashboardData(shareInfo.version).then(() => {
+      loadDashboardData(password).then(() => {
         Message.success('数据已刷新')
       }).catch(() => {
         Message.error('刷新失败')

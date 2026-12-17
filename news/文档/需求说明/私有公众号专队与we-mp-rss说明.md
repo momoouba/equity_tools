@@ -10,7 +10,7 @@
 - 采集后端：**we-mp-rss**（直连 weread.qq.com，端口默认 **8001**）
 - 新闻侧通过 `collector_provider=werss` 切换适配层（`mpClient` → `mpRssClient`）
 
-旧 wewe-rss 容器可停用清理，专队业务表（`wewe_private_*`）仍由新闻库使用。
+旧 wewe-rss 容器必须删除，专队业务表（`wewe_private_*`）仍由新闻库使用。
 
 ## 2. 协作关系
 
@@ -106,12 +106,13 @@ docker compose up -d we-mp-rss
 docker compose up -d --force-recreate app
 ```
 
-旧 wewe-rss 可停删：
+旧 wewe-rss 必须删除，不要再启动：
 
 ```bash
-docker compose stop wewe-rss && docker compose rm -f wewe-rss
-# 可选：docker compose up -d --scale wewe-rss=0
-# 可选清理数据：deploy/wewe-rss/data（不可恢复）
+cd /opt/newsapp/news
+docker stop newsapp-wewe-rss 2>/dev/null || true
+docker rm -f newsapp-wewe-rss 2>/dev/null || true
+rm -rf deploy/wewe-rss
 ```
 
 细节与验收见 [正常更新部署流程 · 场景4](../正常更新部署流程.md)。

@@ -27,13 +27,6 @@ const Option = Select.Option
 
 const ACCOUNT_PAGE_SIZE_OPTIONS = [20, 50, 100]
 
-function apiOrigin() {
-  if (import.meta.env.DEV && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return `http://${window.location.hostname}:${import.meta.env.VITE_DEV_API_PORT || '3002'}`
-  }
-  return ''
-}
-
 const boolFields = [
   { key: 'wewe_enabled', label: '总开关', hint: '关闭则专队全部不跑' },
   { key: 'enqueue_enabled', label: '允许入队', hint: '遗留开关；正式名单请用「从监控同步」，新榜不再自动进出队' },
@@ -58,7 +51,7 @@ function resolveWerssBrowserUrl(baseUrl) {
   const raw = String(baseUrl || '').trim()
   const isBrowserReachable =
     raw &&
-    !/^https?:\/\/(we-mp-rss|wewe-rss|host\.docker\.internal)(:|\/|$)/i.test(raw) &&
+    !/^https?:\/\/(we-mp-rss|host\.docker\.internal)(:|\/|$)/i.test(raw) &&
     !/^https?:\/\/(10\.|172\.(1[6-9]|2\d|3[0-1])\.|192\.168\.)/i.test(raw)
   if (isBrowserReachable && /^https?:\/\//i.test(raw)) {
     return raw.replace(/\/$/, '') + '/'
@@ -68,16 +61,10 @@ function resolveWerssBrowserUrl(baseUrl) {
     const host = window.location.hostname
     return `${proto}//${host}:8443/`
   }
-  return 'https://news.gf-dsai.com:8443/'
+  return ''
 }
 
-/**
- * 采集管理嵌入：
- * - werss：同源反代 /we-mp-rss/（服务端 Base URL 仍用 http://we-mp-rss:8001）
- * - wewe：同源反代 + ticket 注入 AUTH_CODE
- */
-function CollectorAdminEmbed({ provider = 'wewe', baseUrl = '' }) {
-  const isWerss = provider === 'werss' || provider === 'we-mp-rss' || provider === 'mp-rss'
+function CollectorAdminEmbed({ baseUrl = '' }) {
   const [iframeKey, setIframeKey] = useState(0)
   const [bootError, setBootError] = useState('')
   const [gateUrl, setGateUrl] = useState('')
@@ -87,19 +74,8 @@ function CollectorAdminEmbed({ provider = 'wewe', baseUrl = '' }) {
     setBootError('')
     setGateUrl('')
     try {
-      if (isWerss) {
-        const url = resolveWerssBrowserUrl(baseUrl)
-        setGateUrl(url)
-        setDirectUrl(url)
-        setIframeKey((k) => k + 1)
-        return
-      }
-      const res = await axios.get('/api/wewe-probe/team/wewe-auth-bootstrap')
-      if (!res.data?.success) throw new Error(res.data?.message || 'bootstrap failed')
-      const ticket = res.data.embedTicket
-      if (!ticket) throw new Error('未返回嵌入票据')
-      const origin = apiOrigin()
-      const url = `${origin}/wewe-rss-gate?t=${encodeURIComponent(ticket)}`
+      const url = resolveWerssBrowserUrl(baseUrl)
+      if (!url) throw new Error('无法确定 we-mp-rss 管理页地址')
       setGateUrl(url)
       setDirectUrl(url)
       setIframeKey((k) => k + 1)
@@ -108,7 +84,7 @@ function CollectorAdminEmbed({ provider = 'wewe', baseUrl = '' }) {
       setBootError(msg)
       Message.error(msg)
     }
-  }, [isWerss, baseUrl])
+  }, [baseUrl])
 
   useEffect(() => {
     loadEmbed()
@@ -118,16 +94,7 @@ function CollectorAdminEmbed({ provider = 'wewe', baseUrl = '' }) {
     <div className="wewe-rss-embed">
       <div className="wewe-rss-embed__toolbar">
         <Typography.Text type="secondary" style={{ flex: 1 }}>
-          {isWerss ? (
-            <>
-              嵌入 <strong>we-mp-rss</strong> 管理页（订阅公众号、微信读书 Cookie）。
-              浏览器走 <code>https://本域:8443/</code>（根路径，内容才完整）；专队 Base URL 仍填{' '}
-              <code>http://we-mp-rss:8001</code> 给服务端贴链接。默认账号 <code>admin</code> /{' '}
-              <code>admin@123</code>。
-            </>
-          ) : (
-            <>自动注入 AUTH_CODE 后进入 wewe-rss 管理页。嵌入与「新窗口打开」均走本站反代。</>
-          )}
+          {`嵌入 we-mp-rss 管理页（订阅公众号、微信读书登录）。浏览器走本域 8443；专队 Base URL 仍填 http://we-mp-rss:8001 给服务端使用。`}
         </Typography.Text>
         <Space>
           <Button size="small" onClick={loadEmbed}>
@@ -143,7 +110,7 @@ function CollectorAdminEmbed({ provider = 'wewe', baseUrl = '' }) {
           </Button>
         </Space>
       </div>
-      <div className="wewe-rss-embed__url">{gateUrl || (isWerss ? '正在加载 we-mp-rss…' : '正在签发嵌入票据…')}</div>
+      <div className="wewe-rss-embed__url">{gateUrl || '正在加载 we-mp-rss…'}</div>
       {bootError ? (
         <div className="wewe-rss-embed__fallback">
           <p>{bootError}</p>
@@ -155,12 +122,12 @@ function CollectorAdminEmbed({ provider = 'wewe', baseUrl = '' }) {
         <iframe
           key={iframeKey}
           className="wewe-rss-embed__frame"
-          title={isWerss ? 'we-mp-rss 管理' : 'wewe-rss 管理'}
+          title="we-mp-rss 管理"
           src={gateUrl}
         />
       ) : (
         <div className="wewe-rss-embed__fallback">
-          <p>{isWerss ? '正在加载 we-mp-rss…' : '正在加载 wewe-rss…'}</p>
+          <p>正在加载 we-mp-rss…</p>
         </div>
       )}
     </div>
@@ -299,7 +266,7 @@ function WewePrivateConfig() {
     if (!config) return
     patchConfig(
       {
-        collector_provider: config.collector_provider || 'wewe',
+        collector_provider: 'werss',
         wewe_base_url: config.wewe_base_url || '',
         ops_email: config.ops_email || '',
         extract_start: config.extract_start || '21:00',
@@ -861,8 +828,7 @@ function WewePrivateConfig() {
             ) : (
               <>
                 <Typography.Paragraph className="wewe-private-config__intro">
-                  私有公众号专队运维。推荐采集后端 <strong>we-mp-rss</strong>（直连微信读书；旧 wewe 中转已失效）。
-                  we-mp-rss 账号 <code>MP_RSS_USERNAME/PASSWORD</code> 仅在服务端环境变量配置。
+                  私有公众号专队运维，采集后端为 we-mp-rss。账号只在服务端环境变量配置，页面不显示口令。
                   建议分步放开：总开关 → 提取/入库 → 催办可独立早开保登录。
                   <br />
                   <strong>专队名单：</strong>
@@ -900,28 +866,10 @@ function WewePrivateConfig() {
                   <Typography.Title heading={6}>时间与催办参数</Typography.Title>
                   <div className="wewe-private-config__grid">
                     <label>
-                      采集后端 collector_provider
-                      <select
-                        className="wewe-private-config__select"
-                        value={config.collector_provider === 'werss' ? 'werss' : 'wewe'}
-                        onChange={(e) =>
-                          setConfig({
-                            ...config,
-                            collector_provider: e.target.value,
-                            wewe_base_url:
-                              e.target.value === 'werss'
-                                ? config.wewe_base_url && !/4000/.test(config.wewe_base_url)
-                                  ? config.wewe_base_url
-                                  : 'http://127.0.0.1:8001'
-                                : config.wewe_base_url || 'http://127.0.0.1:4000'
-                          })
-                        }
-                      >
-                        <option value="werss">we-mp-rss（推荐，端口 8001）</option>
-                        <option value="wewe">wewe-rss（旧，中转已失效）</option>
-                      </select>
+                      采集后端
+                      <Input value="we-mp-rss" readOnly />
                       <span className="wewe-private-config__hint">
-                        本地：<code>cd news/deploy/we-mp-rss && docker compose up -d</code>
+                        只使用 we-mp-rss。服务端 Base URL 填 <code>http://we-mp-rss:8001</code>。
                       </span>
                     </label>
                     <label>
@@ -929,16 +877,10 @@ function WewePrivateConfig() {
                       <Input
                         value={config.wewe_base_url || ''}
                         onChange={(v) => setConfig({ ...config, wewe_base_url: v })}
-                        placeholder={
-                          config.collector_provider === 'werss'
-                            ? 'http://we-mp-rss:8001'
-                            : 'http://127.0.0.1:4000'
-                        }
+                        placeholder="http://we-mp-rss:8001"
                       />
                       <span className="wewe-private-config__hint">
-                        {config.collector_provider === 'werss'
-                          ? '给服务端贴链接/订号用（生产填 http://we-mp-rss:8001）。浏览器管理页走本站 /we-mp-rss/，勿把内网名填进浏览器地址栏。'
-                          : 'wewe 上游地址'}
+                        给服务端贴链接用。生产填 http://we-mp-rss:8001。浏览器管理页走本域 8443。
                       </span>
                     </label>
                     <label>
@@ -1074,33 +1016,12 @@ function WewePrivateConfig() {
                   </Space>
                   {phaseInfo?.phase === 'dead' && (
                     <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-                      {config?.collector_provider === 'werss' ? (
-                        <>
-                          新闻侧会话过期。若已在 we-mp-rss（http://127.0.0.1:8001）配好微信读书 Cookie，
-                          点「刷新」即可同步；否则请到 we-mp-rss 管理页「微信读书」扫码/粘贴 Cookie。
-                          使用 we-mp-rss 时不必依赖本页「打开活码页」。
-                        </>
-                      ) : (
-                        <>
-                          微信读书会话已失效（与 wewe 服务是否在线无关）。请点「打开活码页」扫码，
-                          直到页内出现绿色「扫码成功」，再回本页刷新；恢复后提取会自动继续。
-                        </>
-                      )}
+                      新闻侧会话过期。若已在 we-mp-rss 配好微信读书登录，点「刷新」即可同步；否则到 we-mp-rss 管理页完成登录。
                     </Typography.Paragraph>
                   )}
                   {hasEnabledAccount === false && (
                     <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-                      {config?.collector_provider === 'werss' ? (
-                        <>
-                          探测只说明服务在线。请到 <strong>we-mp-rss 管理页 → 微信读书</strong> 配置 Cookie，
-                          再回本页点「刷新」。
-                        </>
-                      ) : (
-                        <>
-                          「探测 wewe」只说明服务在线。粘贴链接 / 提取需要<strong>启用中的微信读书账号</strong>。
-                          请点「打开活码页」扫码，直到页内出现绿色「扫码成功」，再回本页刷新。
-                        </>
-                      )}
+                      探测只说明服务在线。请到 we-mp-rss 管理页配置微信读书登录，再回本页点「刷新」。
                     </Typography.Paragraph>
                   )}
                   {Array.isArray(weweAccounts) && weweAccounts.length > 0 && !weweAccounts[0]?.error && (
@@ -1311,15 +1232,10 @@ function WewePrivateConfig() {
 
         <TabPane
           key="wewe-admin"
-          title={
-            config?.collector_provider === 'werss' ? 'we-mp-rss 管理' : 'wewe-rss 管理'
-          }
+          title="we-mp-rss 管理"
         >
           <div className="wewe-private-config__pane wewe-private-config__pane--embed">
-            <CollectorAdminEmbed
-              provider={config?.collector_provider || 'wewe'}
-              baseUrl={config?.wewe_base_url || ''}
-            />
+            <CollectorAdminEmbed baseUrl={config?.wewe_base_url || ''} />
           </div>
         </TabPane>
       </Tabs>

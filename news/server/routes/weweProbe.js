@@ -255,11 +255,8 @@ router.patch('/team/config', requireAdmin, async (req, res) => {
       values.push(String(req.body.wewe_base_url || '').slice(0, 500));
     }
     if (req.body.collector_provider !== undefined) {
-      const raw = String(req.body.collector_provider || 'wewe').trim().toLowerCase();
-      const provider =
-        raw === 'werss' || raw === 'we-mp-rss' || raw === 'mp-rss' ? 'werss' : 'wewe';
       fields.push('collector_provider = ?');
-      values.push(provider);
+      values.push('werss');
     }
     if (req.body.ops_email !== undefined) {
       fields.push('ops_email = ?');
@@ -343,28 +340,6 @@ router.get('/team/accounts', requireAdmin, async (req, res) => {
     const rows = await db.query(sql, params);
     const enriched = await enrichWeweTeamAccounts(rows);
     res.json({ success: true, phase: 'P1', count: enriched.length, accounts: enriched });
-  } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
-  }
-});
-
-/** P6：管理员获取 wewe AUTH_CODE（仅用于同源嵌入自动登录，不写日志明文外传） */
-router.get('/team/wewe-auth-bootstrap', requireAdmin, async (req, res) => {
-  try {
-    const { signWeweEmbedTicket } = require('./weweRssProxy');
-    const { authCode, baseUrl } = await getWeweConfig();
-    const embedTicket = signWeweEmbedTicket(authCode || '', 180);
-    res.json({
-      success: true,
-      phase: 'P6',
-      authEnabled: Boolean(authCode),
-      upstreamBaseUrl: baseUrl,
-      embedGatePath: '/wewe-rss-gate',
-      embedDashPath: '/dash',
-      embedTicket,
-      // 不回传明文 authCode 到前端（改由 gate ticket 注入）
-      authCode: undefined
-    });
   } catch (e) {
     res.status(500).json({ success: false, message: e.message });
   }
