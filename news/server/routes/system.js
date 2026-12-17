@@ -1125,6 +1125,9 @@ router.post('/qichacha-config/:id/test', async (req, res) => {
 });
 
 // ========== 上海国际集团接口配置 API ==========
+// 列表会返回应用编号。未登录、普通用户和发布链接都不能读或改。
+router.use('/shanghai-international-group-configs', requireAdminSession);
+router.use('/shanghai-international-group-config', requireAdminSession);
 
 // 获取上海国际集团配置列表（支持分页）
 router.get('/shanghai-international-group-configs', async (req, res) => {
@@ -1367,33 +1370,48 @@ router.delete('/shanghai-international-group-config/:id', async (req, res) => {
   }
 });
 
-// 测试上海国际集团接口连通性
+// 测试上海国际集团接口连通性。只认管理员会话，避免未登录或发布链接拿库里的密钥去打外部接口。
 router.post('/shanghai-international-group-config/:id/test', async (req, res) => {
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能测试集团接口' });
+    }
+    const userId = String(req.headers['x-user-id'] || '').trim();
+    const userRole = String(req.headers['x-user-role'] || '');
+    if (!userId) {
+      return res.status(401).json({ success: false, message: '请先登录' });
+    }
+    if (userRole !== 'admin') {
+      return res.status(403).json({ success: false, message: '只有管理员可以测试集团接口' });
+    }
+
     const { id } = req.params;
-    const { request_url } = req.body || {};
     const configs = await db.query('SELECT * FROM shanghai_international_group_config WHERE F_Id = ? AND F_DeleteMark = 0', [id]);
     if (configs.length === 0) {
       return res.status(404).json({ success: false, message: '配置不存在' });
     }
     const config = configs[0];
-    const xAppId = config.x_app_id || '';
-    const apiKey = openSecret(config.api_key || '');
-    const apiUrl = request_url || 'http://114.141.181.181:8000/dofp/v2/ipaas/query/newsAndPubnote';
+    const xAppId = String(config.x_app_id || '').trim();
+    const apiKey = String(openSecret(config.api_key || '')).trim();
+    const apiUrl = 'http://114.141.181.181:8000/dofp/v2/ipaas/query/newsAndPubnote';
 
     if (!xAppId || !apiKey) {
       return res.status(400).json({ success: false, message: 'X-App-Id或APIkey未配置' });
     }
 
-    const today = new Date();
-    const endDate = today.toISOString().slice(0, 10);
-    const startDate = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    // 连通性只查昨天一天。正式同步同样按天请求，并等待 60 秒；这里原先一次拉 7 天且只等 15 秒，集团侧还没返回就会被记成超时。
+    const probeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(Date.now() - 24 * 60 * 60 * 1000));
     const uuid = require('crypto').randomUUID();
     const timestamp = Date.now().toString();
+    const bodyString = JSON.stringify({
+      instn_idtfn_cd: '91511500MA62A0WM8P',
+      start_time: probeDay,
+      end_time: probeDay
+    });
 
     const response = await axios.post(
       apiUrl,
-      { instn_idtfn_cd: '91511500MA62A0WM8P', start_time: startDate, end_time: endDate },
+      bodyString,
       {
         headers: {
           'Content-Type': 'application/json; charset=UTF-8',
@@ -1402,7 +1420,8 @@ router.post('/shanghai-international-group-config/:id/test', async (req, res) =>
           'X-Timestamp': timestamp,
           'APIkey': apiKey
         },
-        timeout: 15000
+        timeout: 60000,
+        transformRequest: [(data) => data]
       }
     );
 
@@ -1414,7 +1433,10 @@ router.post('/shanghai-international-group-config/:id/test', async (req, res) =>
       message: response.data?.Desc || response.data?.message || '接口返回异常'
     });
   } catch (error) {
-    const msg = error.response?.data?.Desc || error.response?.data?.message || error.message || '网络或接口异常';
+    const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
+    const msg = timedOut
+      ? '集团接口超过 60 秒没有返回'
+      : (error.response?.data?.Desc || error.response?.data?.message || error.message || '网络或接口异常');
     errorWithTag('[系统配置]', '上海国际集团接口测试失败：', error);
     res.status(500).json({ success: false, message: msg });
   }

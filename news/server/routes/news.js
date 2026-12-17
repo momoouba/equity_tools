@@ -22,6 +22,7 @@ const {
 } = require('../utils/newsFetchDayLog');
 const { handleXinbangAccountFinish } = require('../utils/wewe/wewePrivateTeam');
 const { openSecret } = require('../utils/secretBox');
+const { requireAdminSession } = require('../middleware/requireWriteSession');
 
 /** 新闻舆情应用的 applications.id，用于收件管理与上市进展等应用隔离 */
 async function getNewsSentimentAppId() {
@@ -1935,7 +1936,7 @@ async function syncNewsData(options = {}) {
  * 手动同步公众号文章数据
  */
 // 手动触发新闻同步接口（支持可选 start_time、end_time 控制同步时间范围，格式：YYYY-MM-DD HH:mm:ss）
-router.post('/sync', async (req, res) => {
+router.post('/sync', requireAdminSession, async (req, res) => {
   let logId = null;
   try {
     const { config_id, start_time, end_time } = req.body;
