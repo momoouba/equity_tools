@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import axios from '../utils/axios'
+import { encodeSharePasswordHeader } from '../utils/sharePasswordHeader'
 import { formatNewsSentiment } from '../utils/newsSentiment'
 import { NEWS_RANGE_LABEL, applyNewsListQuery, readNewsListQuery } from '../utils/newsListQuery'
 import { DEV_API_PORT } from '../config/devApiPort'
@@ -224,7 +225,8 @@ function ShareNewsPage() {
       }
 
       const headers = {}
-      if (sharePasswordRef.current) headers['x-share-password'] = sharePasswordRef.current
+      const encodedPassword = encodeSharePasswordHeader(sharePasswordRef.current)
+      if (encodedPassword) headers['x-share-password'] = encodedPassword
       const response = await axios.get(`/api/news-share/news/${token}`, { params, headers })
 
       if (response.data.success) {
@@ -407,7 +409,9 @@ function ShareNewsPage() {
         responseType: 'blob',
         headers: {
           'share-token': token,
-          ...(sharePasswordRef.current ? { 'x-share-password': sharePasswordRef.current } : {}),
+          ...(encodeSharePasswordHeader(sharePasswordRef.current)
+            ? { 'x-share-password': encodeSharePasswordHeader(sharePasswordRef.current) }
+            : {}),
         }
       })
 

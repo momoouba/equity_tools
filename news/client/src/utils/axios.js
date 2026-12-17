@@ -25,7 +25,8 @@ const axiosInstance = axios.create({
 // 请求拦截器：自动添加用户ID和角色到请求头；记住我模式下滑动续期
 axiosInstance.interceptors.request.use(
   (config) => {
-    const onPublish = isPublishPath()
+    const path = window.location.pathname
+    const onPublish = isPublishPath(path)
     if (onPublish) {
       const pub = getPublishSession()
       if (pub?.token) {
@@ -34,6 +35,10 @@ axiosInstance.interceptors.request.use(
           config.headers['x-publish-password'] = btoa(unescape(encodeURIComponent(pub.password)))
         }
       }
+      return config
+    }
+    // 分享页不带登录会话。请求头不能含中文，会话里也没有需要附带的字段。
+    if (path.startsWith('/share/') || path.startsWith('/performance/share/')) {
       return config
     }
     const user = touchSession() || getUser()

@@ -1,4 +1,5 @@
 import axios from '../../utils/axios'
+import { encodeSharePasswordHeader } from '../../utils/sharePasswordHeader'
 
 const base = '/api/listing'
 
@@ -220,7 +221,8 @@ function shareRequest(params, extra = {}) {
   const sharePassword = query.sharePassword
   delete query.sharePassword
   const headers = { ...(extra.headers || {}) }
-  if (sharePassword) headers['x-share-password'] = sharePassword
+  const encoded = encodeSharePasswordHeader(sharePassword)
+  if (encoded) headers['x-share-password'] = encoded
   return { ...extra, params: query, headers }
 }
 
