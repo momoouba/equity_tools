@@ -35,6 +35,9 @@ news/tmp/
 # 系统优化建议只留在本地，不进入待提交
 news/文档/系统优化建议/
 
+# 产品介绍只留在本地，不进入待提交
+news/文档/产品介绍/
+
 # SSL private keys and certs (deploy from server secrets, not git)
 **/ssl/*.pem
 news/client/src-backup-old/
