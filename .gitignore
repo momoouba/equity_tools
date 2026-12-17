@@ -32,6 +32,9 @@ news/tmp/
 # （切分支后由 .git/hooks/post-checkout 或 scripts/restore-req-docs.ps1 从 sync 恢复）
 /需求文档/
 
+# 系统优化建议只留在本地，不进入待提交
+news/文档/系统优化建议/
+
 # SSL private keys and certs (deploy from server secrets, not git)
 **/ssl/*.pem
 news/client/src-backup-old/
