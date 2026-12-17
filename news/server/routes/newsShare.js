@@ -9,6 +9,9 @@ const { IE_NEWS_APP_FILTER_SQL_IE } = require('../utils/investedEnterpriseNewsAp
 const router = express.Router();
 const { shouldUseViteFrontendHost } = require('../utils/devHost');
 
+/** 舆情分享。未写入类型的旧链接视为舆情；业绩链接不能走这些接口。 */
+const NEWS_LINK_SQL = "(link_type = 'news' OR link_type IS NULL)";
+
 /**
  * 生成分享链接token
  */
@@ -42,7 +45,7 @@ router.post('/create', checkAuth, async (req, res) => {
     const existingLinks = await db.query(
       `SELECT F_Id, share_token, status
        FROM news_share_links
-       WHERE user_id = ? AND status = 'active'
+       WHERE user_id = ? AND status = 'active' AND ${NEWS_LINK_SQL}
        ORDER BY F_CreatorTime DESC
        LIMIT 1`,
       [userId]
@@ -71,7 +74,7 @@ router.post('/create', checkAuth, async (req, res) => {
       await db.execute(
         `UPDATE news_share_links 
          SET has_expiry = ?, expiry_time = ?, has_password = ?, password_hash = ?, F_LastModifyTime = CURRENT_TIMESTAMP
-         WHERE F_Id = ? AND user_id = ?`,
+         WHERE F_Id = ? AND user_id = ? AND ${NEWS_LINK_SQL}`,
         [
           hasExpiry ? 1 : 0,
           expiryTimeValue,
@@ -89,8 +92,8 @@ router.post('/create', checkAuth, async (req, res) => {
       // 插入数据库
       await db.execute(
         `INSERT INTO news_share_links 
-         (F_Id, user_id, share_token, status, has_expiry, expiry_time, has_password, password_hash)
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
+         (F_Id, user_id, share_token, status, has_expiry, expiry_time, has_password, password_hash, link_type)
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, 'news')`,
         [
           shareId,
           userId,
@@ -147,7 +150,7 @@ router.get('/current', checkAuth, async (req, res) => {
     const links = await db.query(
       `SELECT F_Id, share_token, status, has_expiry, expiry_time, has_password, F_CreatorTime, F_LastModifyTime
        FROM news_share_links
-       WHERE user_id = ? AND status = 'active'
+       WHERE user_id = ? AND status = 'active' AND ${NEWS_LINK_SQL}
        ORDER BY F_CreatorTime DESC
        LIMIT 1`,
       [userId]
@@ -213,7 +216,7 @@ router.get('/list', checkAuth, async (req, res) => {
     const links = await db.query(
       `SELECT F_Id, share_token, status, has_expiry, expiry_time, has_password, F_CreatorTime, F_LastModifyTime
        FROM news_share_links
-       WHERE user_id = ?
+       WHERE user_id = ? AND ${NEWS_LINK_SQL}
        ORDER BY F_CreatorTime DESC`,
       [userId]
     );
@@ -255,7 +258,7 @@ router.put('/:id', checkAuth, async (req, res) => {
 
     // 检查链接是否存在且属于当前用户
     const existingLinks = await db.query(
-      'SELECT *, F_Id AS id FROM news_share_links WHERE F_Id = ? AND user_id = ?',
+      `SELECT *, F_Id AS id FROM news_share_links WHERE F_Id = ? AND user_id = ? AND ${NEWS_LINK_SQL}`,
       [shareId, userId]
     );
 
@@ -317,7 +320,7 @@ router.put('/:id', checkAuth, async (req, res) => {
     await db.execute(
       `UPDATE news_share_links 
        SET ${updateFields.join(', ')}
-       WHERE F_Id = ? AND user_id = ?`,
+       WHERE F_Id = ? AND user_id = ? AND ${NEWS_LINK_SQL}`,
       updateValues
     );
 
@@ -345,7 +348,7 @@ router.delete('/:id', checkAuth, async (req, res) => {
 
     // 检查链接是否存在且属于当前用户
     const existingLinks = await db.query(
-      'SELECT *, F_Id AS id FROM news_share_links WHERE F_Id = ? AND user_id = ?',
+      `SELECT *, F_Id AS id FROM news_share_links WHERE F_Id = ? AND user_id = ? AND ${NEWS_LINK_SQL}`,
       [shareId, userId]
     );
 
@@ -357,7 +360,7 @@ router.delete('/:id', checkAuth, async (req, res) => {
     }
 
     await db.execute(
-      'DELETE FROM news_share_links WHERE F_Id = ? AND user_id = ?',
+      `DELETE FROM news_share_links WHERE F_Id = ? AND user_id = ? AND ${NEWS_LINK_SQL}`,
       [shareId, userId]
     );
 
@@ -385,7 +388,7 @@ router.get('/verify/:token', async (req, res) => {
     const links = await db.query(
       `SELECT F_Id, user_id, status, has_expiry, expiry_time, has_password
        FROM news_share_links
-       WHERE share_token = ?`,
+       WHERE share_token = ? AND ${NEWS_LINK_SQL}`,
       [token]
     );
 
@@ -446,7 +449,7 @@ router.post('/verify-password/:token', async (req, res) => {
     const links = await db.query(
       `SELECT F_Id, user_id, password_hash, status, has_expiry, expiry_time, has_password
        FROM news_share_links
-       WHERE share_token = ?`,
+       WHERE share_token = ? AND ${NEWS_LINK_SQL}`,
       [token]
     );
 
@@ -530,7 +533,7 @@ router.get('/news/:token', async (req, res) => {
     const links = await db.query(
       `SELECT user_id, status, has_expiry, expiry_time, has_password, password_hash
        FROM news_share_links
-       WHERE share_token = ?`,
+       WHERE share_token = ? AND ${NEWS_LINK_SQL}`,
       [token]
     );
 

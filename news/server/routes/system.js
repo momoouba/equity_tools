@@ -1912,6 +1912,7 @@ router.post('/email-config', [
   body('pop_secure').optional().isBoolean().withMessage('pop_secure必须是布尔值'),
   body('pop_user').optional(),
   body('pop_password').optional(),
+  body('is_active').optional().isBoolean().withMessage('is_active必须是布尔值'),
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -1920,7 +1921,7 @@ router.post('/email-config', [
     }
 
     const { app_id, smtp_host, smtp_port, smtp_secure, smtp_user, smtp_password, from_email, from_name,
-            pop_host, pop_port, pop_secure, pop_user, pop_password } = req.body;
+            pop_host, pop_port, pop_secure, pop_user, pop_password, is_active } = req.body;
 
     // 检查应用是否存在
     const appExists = await db.query('SELECT F_Id FROM applications WHERE F_Id = ?', [app_id]);
@@ -1938,8 +1939,8 @@ router.post('/email-config', [
     await db.execute(
       `INSERT INTO email_config 
        (F_Id, app_id, smtp_host, smtp_port, smtp_secure, smtp_user, smtp_password, from_email, from_name,
-        pop_host, pop_port, pop_secure, pop_user, pop_password) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        pop_host, pop_port, pop_secure, pop_user, pop_password, is_active) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         configId,
         app_id,
@@ -1954,7 +1955,8 @@ router.post('/email-config', [
         pop_port || null,
         pop_secure ? 1 : 0,
         pop_user || null,
-        pop_password ? sealSecret(pop_password) : null
+        pop_password ? sealSecret(pop_password) : null,
+        is_active !== undefined ? (is_active ? 1 : 0) : 1
       ]
     );
 
@@ -1976,7 +1978,7 @@ router.post('/email-config', [
           pop_port: pop_port ? pop_port.toString() : '',
           pop_secure: pop_secure ? '1' : '0',
           pop_user: pop_user || '',
-          is_active: '1'
+          is_active: is_active !== undefined ? (is_active ? '1' : '0') : '1'
         },
         userId
       );
@@ -1999,6 +2001,7 @@ router.put('/email-config/:id', [
   body('smtp_password').optional().notEmpty().withMessage('SMTP密码不能为空'),
   body('from_email').optional().isEmail().withMessage('发件人邮箱格式不正确'),
   body('from_name').optional(),
+  body('is_active').optional().isBoolean().withMessage('is_active必须是布尔值'),
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -2008,7 +2011,7 @@ router.put('/email-config/:id', [
 
     const { id } = req.params;
     const { app_id, smtp_host, smtp_port, smtp_secure, smtp_user, smtp_password, from_email, from_name,
-            pop_host, pop_port, pop_secure, pop_user, pop_password } = req.body;
+            pop_host, pop_port, pop_secure, pop_user, pop_password, is_active } = req.body;
 
     // 检查配置是否存在，并获取旧数据用于日志记录
     const existingConfigs = await db.query('SELECT * FROM email_config WHERE F_Id = ? AND F_DeleteMark = 0', [id]);
@@ -2086,6 +2089,10 @@ router.put('/email-config/:id', [
     if (pop_password !== undefined && !isSecretPlaceholder(pop_password)) {
       updateFields.push('pop_password = ?');
       updateValues.push(sealSecret(pop_password));
+    }
+    if (is_active !== undefined) {
+      updateFields.push('is_active = ?');
+      updateValues.push(is_active ? 1 : 0);
     }
 
     if (updateFields.length > 0) {

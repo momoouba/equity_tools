@@ -11,8 +11,8 @@ sudo docker compose ps
 echo ""
 echo "2. 检查端口监听情况..."
 echo "----------------------------------------"
-echo "端口 3307 (MySQL):"
-sudo netstat -tulpn | grep 3307 || sudo ss -tulpn | grep 3307 || echo "端口 3307 未监听"
+echo "端口 41732 (MySQL):"
+sudo netstat -tulpn | grep 41732 || sudo ss -tulpn | grep 41732 || echo "端口 41732 未监听"
 
 echo ""
 echo "端口 3001 (应用):"

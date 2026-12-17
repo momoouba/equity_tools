@@ -421,27 +421,13 @@ app.get('/api/health', async (req, res) => {
     }
     res.json({ status: 'ok', message: '服务器运行正常', database: 'connected' });
   } catch (error) {
+    console.error('[health] 数据库连接失败:', formatStartupError(error));
     res.status(500).json({
       status: 'error',
       message: '数据库连接失败',
-      error: formatStartupError(error)
+      database: 'disconnected'
     });
   }
-});
-
-// 测试上传文件访问的路由（用于调试）
-app.get('/api/test-upload-file/:filename', (req, res) => {
-  const filename = req.params.filename;
-  const filePath = path.join(uploadsDir, filename);
-  const exists = fs.existsSync(filePath);
-  
-  res.json({
-    filename,
-    filePath,
-    exists,
-    uploadsDir,
-    files: exists ? undefined : fs.readdirSync(uploadsDir).slice(0, 20)
-  });
 });
 
 // 等待数据库初始化完成后启动服务器
