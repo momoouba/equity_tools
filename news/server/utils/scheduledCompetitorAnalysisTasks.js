@@ -344,7 +344,7 @@ function buildEmailBodies({ userBody, summaryLine, failures, statusMismatches, e
   return { text, html };
 }
 
-async function runAnalysisForEnterprise(enterprise, userId) {
+async function runAnalysisForEnterprise(enterprise, userId, options = {}) {
   const id = String(enterprise.id);
   const label =
     enterprise.project_abbreviation || enterprise.enterprise_full_name || id;
@@ -385,6 +385,7 @@ async function runAnalysisForEnterprise(enterprise, userId) {
       runId,
       investedEnterpriseId: id,
       userId: userId || null,
+      publishVisitor: !!options.publishVisitor,
       enableAutoExpand: true,
       competitionLens,
     });
@@ -412,7 +413,7 @@ async function runAnalysisForEnterprise(enterprise, userId) {
 /**
  * 执行一条定时任务（cron 或手动）
  */
-async function runScheduleTask(taskId, { triggerType = 'cron', userId = null } = {}) {
+async function runScheduleTask(taskId, { triggerType = 'cron', userId = null, publishVisitor = false } = {}) {
   const tid = String(taskId);
   if (runningTaskIds.has(tid)) {
     console.log(`[竞品定时] 任务 ${tid} 仍在执行，跳过本次`);
@@ -500,7 +501,7 @@ async function runScheduleTask(taskId, { triggerType = 'cron', userId = null } =
     }
 
     for (const ent of eligible) {
-      const r = await runAnalysisForEnterprise(ent, userId);
+      const r = await runAnalysisForEnterprise(ent, userId, { publishVisitor });
       if (r.ok) successes.push(r);
       else failures.push(r);
     }

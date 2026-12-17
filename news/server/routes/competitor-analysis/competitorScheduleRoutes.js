@@ -104,6 +104,7 @@ function registerCompetitorScheduleRoutes(router) {
         runScheduleTask(req.params.id, {
           triggerType: 'manual',
           userId: req.psUser?.id || null,
+          publishVisitor: !!req.publishLink,
         }).catch((err) => {
           console.error('[competitor-schedule/run]', err);
         });

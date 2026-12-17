@@ -918,9 +918,12 @@ router.put('/change-password', [
   }
 });
 
-// 管理员重置用户密码（仅admin可用）
+// 管理员重置用户密码（仅admin可用）。临时密码只在这次响应里返回一次。
 router.put('/users/:id/reset-password', async (req, res) => {
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
+    }
     const userRole = req.headers['x-user-role'] || 'user';
     if (userRole !== 'admin') {
       return res.status(403).json({ success: false, message: '无权访问' });
@@ -928,17 +931,14 @@ router.put('/users/:id/reset-password', async (req, res) => {
 
     const { id } = req.params;
 
-    // 检查用户是否存在
     const users = await db.query('SELECT F_Id, account FROM users WHERE F_Id = ?', [id]);
     if (users.length === 0) {
       return res.status(404).json({ success: false, message: '用户不存在' });
     }
 
-    // 重置密码为 123456
-    const defaultPassword = '123456';
-    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+    const temporaryPassword = crypto.randomBytes(12).toString('base64url');
+    const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
 
-    // 更新密码
     await db.execute(
       'UPDATE users SET password = ? WHERE F_Id = ?',
       [hashedPassword, id]
@@ -947,11 +947,12 @@ router.put('/users/:id/reset-password', async (req, res) => {
 
     res.json({
       success: true,
-      message: '密码重置成功'
+      message: '密码已重置，临时密码只显示这一次',
+      temporaryPassword
     });
   } catch (error) {
     console.error('重置密码失败：', error);
-    res.status(500).json({ success: false, message: '重置密码失败：' + error.message });
+    res.status(500).json({ success: false, message: '重置密码失败' });
   }
 });
 

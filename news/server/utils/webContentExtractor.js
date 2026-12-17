@@ -1,5 +1,5 @@
-const axios = require('axios');
 const newsAnalysis = require('./newsAnalysis');
+const { axiosGetPublic } = require('./publicHttpUrl');
 
 /**
  * 网页内容提取工具类
@@ -18,7 +18,7 @@ class WebContentExtractor {
     try {
       console.log(`[网页抓取] 开始抓取网页内容: ${url}`);
       
-      const response = await axios.get(url, {
+      const response = await axiosGetPublic(url, {
         timeout: 30000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -28,7 +28,6 @@ class WebContentExtractor {
           'Connection': 'keep-alive',
           'Upgrade-Insecure-Requests': '1'
         },
-        maxRedirects: 5,
         validateStatus: (status) => status >= 200 && status < 400
       });
 
@@ -47,7 +46,10 @@ class WebContentExtractor {
       if (error.response) {
         console.error(`[网页抓取] HTTP状态码: ${error.response.status}`);
       }
-      throw new Error(`抓取网页失败: ${error.message}`);
+      if (error.code === 'PUBLIC_URL_BLOCKED' || error.status === 400) {
+        throw new Error('不允许访问该地址');
+      }
+      throw new Error('抓取网页失败');
     }
   }
 

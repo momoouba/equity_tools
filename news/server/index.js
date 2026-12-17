@@ -419,9 +419,10 @@ if (isProduction) {
 app.use((err, req, res, next) => {
   console.error(`[Express Error] ${req.method} ${req.originalUrl}:`, err.stack || err);
   if (!res.headersSent) {
-    res.status(err.status || 500).json({
+    const status = Number(err.status || err.statusCode) || (err.code === 'LIMIT_FILE_SIZE' ? 400 : 500);
+    res.status(status).json({
       success: false,
-      message: err.message || '服务器内部错误'
+      message: status >= 500 ? '服务器内部错误' : (err.message || '请求失败')
     });
   }
 });

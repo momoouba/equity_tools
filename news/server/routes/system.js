@@ -2414,17 +2414,45 @@ const storage = multer.diskStorage({
   }
 });
 
+const IMAGE_UPLOAD_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+
+function imageUploadError(message) {
+  const error = new Error(message);
+  error.status = 400;
+  return error;
+}
+
+function hasImageMagic(buf) {
+  if (!buf || buf.length < 12) return false;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return true;
+  return buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+}
+
+function readFileHead(filePath) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(16);
+    const size = fs.readSync(fd, buf, 0, 16, 0);
+    return buf.subarray(0, size);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 const upload = multer({ 
   storage: storage,
   limits: {
     fileSize: 10 * 1024 * 1024 // 10MB
   },
   fileFilter: function (req, file, cb) {
-    if (file.mimetype.startsWith('image/')) {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (IMAGE_UPLOAD_EXT.has(ext) && String(file.mimetype || '').startsWith('image/')) {
       cb(null, true);
-    } else {
-      cb(new Error('只允许上传图片文件'));
+      return;
     }
+    cb(imageUploadError('只允许上传图片文件'));
   }
 });
 
@@ -2742,6 +2770,20 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ success: false, message: '请选择要上传的文件' });
     }
+
+    const uploadedExt = path.extname(req.file.originalname || '').toLowerCase();
+    let head = Buffer.alloc(0);
+    try {
+      head = readFileHead(req.file.path);
+    } catch (readError) {
+      head = Buffer.alloc(0);
+    }
+    if (!IMAGE_UPLOAD_EXT.has(uploadedExt) || !hasImageMagic(head)) {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      return res.status(400).json({ success: false, message: '只允许上传图片文件' });
+    }
     
     const fileType = req.body.type; // 'logo' 或 'background'
     console.log('========== 文件上传开始 ==========');
@@ -2753,8 +2795,8 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     const originalExt = path.extname(req.file.originalname).toLowerCase();
     // 从req.file.filename中提取基础名称（不包含扩展名）
     const uploadedFilename = req.file.filename;
-    const uploadedExt = path.extname(uploadedFilename);
-    const baseName = path.basename(uploadedFilename, uploadedExt);
+    const storedExt = path.extname(uploadedFilename);
+    const baseName = path.basename(uploadedFilename, storedExt);
     
     // 调试日志
     console.log('文件上传信息:', {
@@ -2763,7 +2805,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       originalPath,
       originalExt,
       uploadedFilename,
-      uploadedExt,
+      storedExt,
       baseName
     });
     
@@ -2929,7 +2971,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     }
   } catch (error) {
     console.error('文件上传失败：', error);
-    res.status(500).json({ success: false, message: '文件上传失败：' + error.message });
+    res.status(500).json({ success: false, message: '文件上传失败' });
   }
 });
 

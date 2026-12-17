@@ -1571,12 +1571,12 @@ router.post('/diagnose-extraction', checkAdminPermission, async (req, res) => {
     console.log(`[诊断工具] 开始测试URL: ${url}`);
     
     const newsAnalysis = require('../utils/newsAnalysis');
-    const axios = require('axios');
+    const { axiosGetPublic } = require('../utils/publicHttpUrl');
     
     // 1. 获取原始HTML
     let html = null;
     try {
-      const response = await axios.get(url, {
+      const response = await axiosGetPublic(url, {
         timeout: 30000,
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -1595,10 +1595,10 @@ router.post('/diagnose-extraction', checkAdminPermission, async (req, res) => {
       }
     } catch (error) {
       console.error(`[诊断工具] 获取HTML失败:`, error.message);
-      return res.status(500).json({
+      const blocked = error.code === 'PUBLIC_URL_BLOCKED' || error.status === 400;
+      return res.status(blocked ? 400 : 500).json({
         success: false,
-        message: `获取HTML失败: ${error.message}`,
-        data: { step: 'fetch_html', error: error.message }
+        message: blocked ? '不允许访问该地址' : '获取网页失败'
       });
     }
     

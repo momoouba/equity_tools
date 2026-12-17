@@ -208,11 +208,19 @@ function UserManagement() {
   const handleResetPassword = async (user) => {
     Modal.confirm({
       title: '确认重置密码',
-      content: `确定要将用户 "${user.account}" 的密码重置为 "123456" 吗？`,
+      content: `确定要重置用户「${user.account}」的密码吗？系统会生成一组临时密码，只显示一次。`,
       onOk: async () => {
         try {
-          await axios.put(`/api/auth/users/${user.id}/reset-password`)
-          Message.success(`用户 "${user.account}" 的密码已重置为 "123456"`)
+          const response = await axios.put(`/api/auth/users/${user.id}/reset-password`)
+          const temporaryPassword = response.data?.temporaryPassword
+          if (!temporaryPassword) {
+            Message.error('重置成功，但没有拿到临时密码，请再重置一次')
+            return
+          }
+          Modal.info({
+            title: '临时密码',
+            content: `用户「${user.account}」的临时密码是 ${temporaryPassword}。请立即复制并告知用户，关闭后无法再查看。`
+          })
           fetchUsers()
         } catch (error) {
           console.error('重置密码失败:', error)

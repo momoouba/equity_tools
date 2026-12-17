@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { axiosGetPublic } = require('./publicHttpUrl');
 const iconv = require('iconv-lite');
 const db = require('../db');
 const { openSecret } = require('./secretBox');
@@ -177,7 +178,6 @@ class NewsAnalysis {
       const axiosOpts = {
         timeout: 20000,
         headers: headers,
-        maxRedirects: 5,
         validateStatus: (status) => status < 400 || status === 521
       };
       if (isEncodingSensitive) {
@@ -186,8 +186,12 @@ class NewsAnalysis {
 
       let response;
       try {
-        response = await axios.get(url, axiosOpts);
+        response = await axiosGetPublic(url, axiosOpts);
       } catch (error) {
+        if (error.code === 'PUBLIC_URL_BLOCKED' || error.status === 400) {
+          warnWithTag('[fetchContentFromUrl]', '跳过非公开地址');
+          return null;
+        }
         if (error.response && error.response.status === 521) {
           logWithTag('[fetchContentFromUrl]', '检测到521错误，尝试使用更完整的请求头重试');
           try {
@@ -198,8 +202,12 @@ class NewsAnalysis {
               'Sec-Ch-Ua-Mobile': '?0',
               'Sec-Ch-Ua-Platform': '"Windows"'
             };
-            response = await axios.get(url, { ...axiosOpts, headers: retryHeaders });
+            response = await axiosGetPublic(url, { ...axiosOpts, headers: retryHeaders });
           } catch (retryError) {
+            if (retryError.code === 'PUBLIC_URL_BLOCKED' || retryError.status === 400) {
+              warnWithTag('[fetchContentFromUrl]', '跳过非公开地址');
+              return null;
+            }
             errorWithTag('[fetchContentFromUrl]', `重试后仍然失败: ${retryError.message}`);
             throw retryError;
           }

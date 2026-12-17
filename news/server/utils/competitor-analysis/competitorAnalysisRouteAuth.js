@@ -1,16 +1,17 @@
 const db = require('../../db');
 const { checkCompetitorAnalysisPermission } = require('./competitorAnalysisPermission');
 const { checkProjectSourcingPermission } = require('../project-sourcing/projectSourcingPermission');
+const { withoutPublishAdmin } = require('../publishVisitor');
 
 async function getUserFromHeader(req) {
   const userId = req.headers['x-user-id'] || null;
   if (!userId) return null;
   const rows = await db.query('SELECT F_Id AS id, account, role FROM users WHERE F_Id = ? LIMIT 1', [userId]);
-  return rows.length ? rows[0] : null;
+  return rows.length ? withoutPublishAdmin(req, rows[0]) : null;
 }
 
 function isAdminUser(user) {
-  if (!user) return false;
+  if (!user || user.publishVisitor) return false;
   if (String(user.role || '').trim().toLowerCase() === 'admin') return true;
   return String(user.account || '').trim().toLowerCase() === 'admin';
 }
@@ -58,12 +59,13 @@ async function requireAdmin(req, res, next) {
 }
 
 /** 竞品流水线是否可读融资事件池：三源配置开启且用户具备项目挖掘权限 */
-async function canReadFinancingPoolForUser(userId) {
+async function canReadFinancingPoolForUser(userId, options = {}) {
   if (!userId) return false;
   const { getCompetitorRecallSourceFlags } = require('./competitorRecallSourceConfig');
   const flags = await getCompetitorRecallSourceFlags();
   if (!flags.enable_financing_event) return false;
   if (await checkProjectSourcingPermission(userId)) return true;
+  if (options.publishVisitor) return false;
   const user = await db.query('SELECT role, account FROM users WHERE F_Id = ? LIMIT 1', [userId]);
   if (!user.length) return false;
   const u = user[0];

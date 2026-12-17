@@ -134,7 +134,7 @@ async function loadLinkByToken(token) {
   const rows = await db.query(
     `SELECT l.F_Id AS id, l.app_id, l.user_id, l.share_token, l.status,
             l.has_expiry, l.expiry_time, l.has_password, l.password_hash,
-            a.app_name, u.account AS publisher_account, u.role AS publisher_role
+            a.app_name, u.account AS publisher_account
      FROM app_publish_links l
      INNER JOIN applications a ON a.F_Id = l.app_id
      INNER JOIN users u ON u.F_Id = l.user_id
@@ -151,7 +151,7 @@ function publisherView(link) {
   return {
     id: String(link.user_id),
     account: link.publisher_account || '',
-    role: link.publisher_role || 'user',
+    role: 'user',
   };
 }
 

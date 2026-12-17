@@ -1,15 +1,16 @@
 const db = require('../../db');
 const { checkProjectSourcingPermission } = require('./projectSourcingPermission');
+const { withoutPublishAdmin } = require('../publishVisitor');
 
 async function getUserFromHeader(req) {
   const userId = req.headers['x-user-id'] || null;
   if (!userId) return null;
   const rows = await db.query('SELECT F_Id AS id, account, role FROM users WHERE F_Id = ? LIMIT 1', [userId]);
-  return rows.length ? rows[0] : null;
+  return rows.length ? withoutPublishAdmin(req, rows[0]) : null;
 }
 
 function isAdminUser(user) {
-  if (!user) return false;
+  if (!user || user.publishVisitor) return false;
   if (String(user.role || '').trim().toLowerCase() === 'admin') return true;
   return String(user.account || '').trim().toLowerCase() === 'admin';
 }

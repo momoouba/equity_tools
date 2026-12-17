@@ -560,6 +560,7 @@ function registerCompetitorMatchRoutes(router) {
         runId,
         investedEnterpriseId: String(row.F_Id),
         userId: uid,
+        publishVisitor: !!req.publishLink,
         enableAutoExpand: req.body?.enable_auto_expand !== false,
         competitionLens: parseCompetitionLensBody(req.body),
       });
@@ -2157,6 +2158,7 @@ function registerCompetitorMatchRoutes(router) {
         preInvestmentProjectId: id,
         preInvestmentRunId: runId,
         userId: uid,
+        publishVisitor: !!req.publishLink,
         enableAutoExpand: req.body?.enable_auto_expand !== false,
         competitionLens: parseCompetitionLensBody(req.body),
       });

@@ -1486,6 +1486,7 @@ async function executeCompetitorAnalysisRun(opts) {
     userId,
     enableAutoExpand = true,
     competitionLens: competitionLensInput = null,
+    publishVisitor = false,
   } = opts;
   const runTable =
     subjectType === 'pre_investment_project'
@@ -1632,7 +1633,9 @@ async function executeCompetitorAnalysisRun(opts) {
     const { getCompetitorRecallSourceFlags } = require('./competitorRecallSourceConfig');
     const { canReadFinancingPoolForUser } = require('./competitorAnalysisRouteAuth');
     const recallFlags = await getCompetitorRecallSourceFlags();
-    const canFinancing = userId ? await canReadFinancingPoolForUser(userId) : false;
+    const canFinancing = userId
+      ? await canReadFinancingPoolForUser(userId, { publishVisitor: !!publishVisitor })
+      : false;
 
     const goldRecallCtx = {
       subjectType,

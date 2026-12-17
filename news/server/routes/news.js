@@ -2621,7 +2621,7 @@ router.get('/user-news', async (req, res) => {
     console.error('错误堆栈：', error.stack);
     res.status(500).json({ 
       success: false, 
-      message: '查询失败：' + (error.message || '未知错误') 
+      message: '查询失败' 
     });
   }
 });
@@ -2988,7 +2988,7 @@ router.get('/', async (req, res) => {
     console.error('错误堆栈：', error.stack);
     res.status(500).json({ 
       success: false, 
-      message: '查询失败：' + (error.message || '未知错误') 
+      message: '查询失败' 
     });
   }
 });
