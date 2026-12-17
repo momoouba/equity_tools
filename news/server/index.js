@@ -125,7 +125,7 @@ app.use('/api', (req, res, next) => {
 // 服务器就绪检查中间件（健康检查接口除外）
 app.use((req, res, next) => {
   // 健康检查接口始终允许访问
-  if (req.path === '/api/health') {
+  if (req.path === '/api/health' || req.path === '/api/healthz') {
     return next();
   }
   
@@ -427,28 +427,20 @@ app.use((err, req, res, next) => {
 });
 
 // 健康检查 - 确保在服务器启动前就可用
-app.get('/api/health', async (req, res) => {
+async function healthHandler(req, res) {
   try {
-    // 测试数据库连接
     await db.query('SELECT 1');
-    // 如果服务器还未完全就绪，返回503，但数据库连接正常
     if (!serverReady) {
-      return res.status(503).json({ 
-        status: 'starting', 
-        message: '服务器正在启动中，请稍后重试', 
-        database: 'connected' 
-      });
+      return res.status(503).json({ status: 'starting' });
     }
-    res.json({ status: 'ok', message: '服务器运行正常', database: 'connected' });
+    return res.json({ status: 'ok' });
   } catch (error) {
     console.error('[health] 数据库连接失败:', formatStartupError(error));
-    res.status(500).json({
-      status: 'error',
-      message: '数据库连接失败',
-      database: 'disconnected'
-    });
+    return res.status(500).json({ status: 'error' });
   }
-});
+}
+
+app.get(['/api/health', '/api/healthz'], healthHandler);
 
 app.use((req, res) => {
   if (String(req.path || '').startsWith('/api')) {

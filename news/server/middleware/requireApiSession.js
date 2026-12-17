@@ -8,7 +8,7 @@ function isPublicApi(req) {
   const path = String(req.originalUrl || req.url || '').split('?')[0];
   const method = String(req.method || 'GET').toUpperCase();
   if (method === 'OPTIONS') return true;
-  if (path === '/api/health') return true;
+  if (path === '/api/health' || path === '/api/healthz') return true;
   if (method === 'POST' && (
     path === '/api/auth/login'
     || path === '/api/auth/login/sms'
