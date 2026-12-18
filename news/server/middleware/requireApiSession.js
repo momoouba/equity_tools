@@ -31,6 +31,8 @@ function isPublicApi(req) {
   )) return true;
   if (path === '/api/news-detail' || path.startsWith('/api/news-detail/')) return true;
   if (path.startsWith('/api/integrations/agent/')) return true;
+  // 催登活码页没有新闻站登录态，接口自己校验短时 token。
+  if (path.startsWith('/api/wewe-live-qr/')) return true;
   if ((method === 'GET' || method === 'HEAD') && path.startsWith('/api/uploads/')) return true;
   return false;
 }

@@ -4,7 +4,9 @@
  * API： /api/wewe-live-qr/*
  */
 const express = require('express');
+const axios = require('axios');
 const { verifyLiveQrToken } = require('../utils/wewe/weweLiveQrToken');
+const { getMpRssConfig } = require('../utils/wewe/mpRssClient');
 const {
   createLoginUrl,
   completeLoginFromPoll,
@@ -72,9 +74,49 @@ function isPlatformRelayError(message) {
 const PLATFORM_RELAY_HINT =
   '出不了码：请确认 we-mp-rss 已启动，并在其管理页完成微信读书登录。';
 
+function internalQrPath(scanUrl) {
+  const raw = String(scanUrl || '').trim();
+  if (!raw || /^data:image\//i.test(raw)) return '';
+  let path = raw;
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      path = parsed.pathname + parsed.search;
+    } catch (_) {
+      return '';
+    }
+  }
+  if (path.startsWith('/we-mp-rss/')) path = path.slice('/we-mp-rss'.length);
+  if (!path.startsWith('/') || path.includes('..') || path.includes('\\')) return '';
+  if (!/^\/(static|qr)\//i.test(path) && !/^\/api\/v1\/wx\/weread\//i.test(path) && !/\.(png|jpe?g|gif|webp)(\?|$)/i.test(path)) return '';
+  return path;
+}
+
+async function inlineQrImage(qr) {
+  if (!qr || !qr.isImage) return qr;
+  const src = String(qr.scanUrl || '');
+  if (/^data:image\//i.test(src)) return qr;
+  const path = internalQrPath(src);
+  if (!path) return qr;
+  const { baseUrl } = getMpRssConfig();
+  const response = await axios.get(`${baseUrl}${path}`, {
+    responseType: 'arraybuffer',
+    timeout: 15000,
+    maxRedirects: 0,
+    maxContentLength: 1024 * 1024,
+    validateStatus: (status) => status === 200
+  });
+  const type = String(response.headers['content-type'] || 'image/png').split(';')[0].trim();
+  if (!type.startsWith('image/')) return qr;
+  return {
+    ...qr,
+    scanUrl: `data:${type};base64,${Buffer.from(response.data).toString('base64')}`
+  };
+}
+
 router.post('/qr', authLiveQr, async (req, res) => {
   try {
-    const qr = await createLoginUrl();
+    const qr = await inlineQrImage(await createLoginUrl());
     res.json({
       success: true,
       phase: 'P5',
