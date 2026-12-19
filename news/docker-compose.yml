@@ -94,6 +94,7 @@ services:
       - app_frontend:/app/client/dist
     networks:
       - newsapp-network
+      - werss-network
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3001/api/health', (r) => {let data='';r.on('data',d=>data+=d);r.on('end',()=>{process.exit(r.statusCode===200?0:1)});r.on('error',e=>{console.error(e);process.exit(1)})})"]
       interval: 30s
@@ -107,6 +108,9 @@ services:
     image: ${MP_RSS_IMAGE:-ghcr.io/rachelos/we-mp-rss:latest}
     container_name: newsapp-we-mp-rss
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: ["/bin/bash", "/drop-to-10001.sh"]
     environment:
       TZ: Asia/Shanghai
       PORT: 8001
@@ -122,13 +126,14 @@ services:
       - "${MP_RSS_HOST_BIND:-127.0.0.1}:${MP_RSS_HOST_PORT:-8001}:8001"
     volumes:
       - ./deploy/we-mp-rss/data:/app/data
+      - ./deploy/we-mp-rss/drop-to-10001.sh:/drop-to-10001.sh:ro
     networks:
-      - newsapp-network
+      - werss-network
     healthcheck:
       test:
         [
           "CMD",
-          "python",
+          "python3",
           "-c",
           "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/', timeout=5)"
         ]
@@ -149,7 +154,8 @@ services:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
       # we-mp-rss 管理页独立 HTTPS（根路径，避免子路径 Vue 空白）
-      - "127.0.0.1:${MP_RSS_UI_PORT:-8443}:8443"
+      # 本地默认只绑本机。生产 .env 设 MP_RSS_UI_BIND=0.0.0.0，由安全组限制来源。
+      - "${MP_RSS_UI_BIND:-127.0.0.1}:${MP_RSS_UI_PORT:-8443}:8443"
     volumes:
       - ./deploy/nginx-site.conf:/etc/nginx/conf.d/default.conf:ro
       - ./logs/nginx:/var/log/nginx
@@ -160,6 +166,7 @@ services:
       - /opt/leadingpage:/opt/leadingpage:ro
     networks:
       - newsapp-network
+      - werss-network
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/health > /dev/null 2>&1"]
       interval: 30s
@@ -177,5 +184,7 @@ volumes:
 
 networks:
   newsapp-network:
+    driver: bridge
+  werss-network:
     driver: bridge
 
