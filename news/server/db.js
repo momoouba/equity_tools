@@ -9688,7 +9688,7 @@ async function initializeTables(dbPool) {
         F_Id VARCHAR(19) NOT NULL PRIMARY KEY COMMENT '主键',
         user_id VARCHAR(19) NOT NULL COMMENT '用户',
         ticket_hash VARCHAR(64) NOT NULL COMMENT '登录票据哈希',
-        code_hash VARCHAR(64) NOT NULL COMMENT '验证码哈希',
+        code_hash VARCHAR(64) NOT NULL COMMENT '验证码HMAC',
         expires_at DATETIME NOT NULL COMMENT '过期时间',
         attempts INT NOT NULL DEFAULT 0 COMMENT '错误次数',
         send_count INT NOT NULL DEFAULT 1 COMMENT '发送次数',

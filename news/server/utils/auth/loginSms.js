@@ -22,6 +22,33 @@ function sha256(value) {
   return crypto.createHash('sha256').update(String(value)).digest('hex');
 }
 
+function smsHmacSecret() {
+  const secret = String(
+    process.env.LOGIN_SMS_SECRET
+    || process.env.APP_SECRET
+    || process.env.JWT_SECRET
+    || process.env.WEWE_LIVE_QR_SECRET
+    || process.env.DB_PASSWORD
+    || ''
+  ).trim();
+  if (!secret) {
+    throw fail(503, '登录验证码暂不可用');
+  }
+  return secret;
+}
+
+function hashCode(code) {
+  return crypto.createHmac('sha256', smsHmacSecret()).update(String(code)).digest('hex');
+}
+
+function codesMatch(given, storedHash) {
+  const givenHash = hashCode(given);
+  const left = Buffer.from(givenHash, 'hex');
+  const right = Buffer.from(String(storedHash || ''), 'hex');
+  if (left.length !== 32 || right.length !== 32) return false;
+  return crypto.timingSafeEqual(left, right);
+}
+
 function randomCode() {
   return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 }
@@ -69,12 +96,13 @@ async function insertChallenge({ userId, phone, ip, code, ticket }) {
     `INSERT INTO login_sms_challenges (
        F_Id, user_id, ticket_hash, code_hash, expires_at, attempts, send_count, last_sent_at, request_ip
      ) VALUES (?, ?, ?, ?, ?, 0, 1, NOW(), ?)`,
-    [id, String(userId), sha256(ticket), sha256(code), expiresAt, ip || null]
+    [id, String(userId), sha256(ticket), hashCode(code), expiresAt, ip || null]
   );
   return id;
 }
 
 async function beginLoginSms(user, { ip } = {}) {
+  smsHmacSecret();
   const phone = assertMobile(user.phone);
   const requestIp = ip ? String(ip).slice(0, 64) : '';
   await assertSendQuota(user.id, requestIp);
@@ -119,6 +147,7 @@ async function loadTicket(loginTicket) {
 }
 
 async function resendLoginSms(loginTicket) {
+  smsHmacSecret();
   const row = await loadTicket(loginTicket);
   if (new Date(row.expires_at).getTime() <= Date.now() && Number(row.send_count) >= MAX_SENDS_PER_TICKET) {
     throw fail(400, '验证码已失效，请重新登录');
@@ -157,7 +186,7 @@ async function resendLoginSms(loginTicket) {
     `UPDATE login_sms_challenges
      SET code_hash = ?, expires_at = ?, attempts = 0, send_count = send_count + 1, last_sent_at = NOW()
      WHERE F_Id = ? AND consumed_at IS NULL`,
-    [sha256(code), expiresAt, row.F_Id]
+    [hashCode(code), expiresAt, row.F_Id]
   );
   return {
     phoneMask: maskPhone(phone),
@@ -177,7 +206,7 @@ async function consumeLoginSms(loginTicket, code) {
     throw fail(400, '验证码错误次数过多，请重新获取');
   }
   const given = String(code || '').trim();
-  const matched = /^[0-9]{6}$/.test(given) && sha256(given) === row.code_hash;
+  const matched = /^[0-9]{6}$/.test(given) && codesMatch(given, row.code_hash);
   if (!matched) {
     await db.execute(
       'UPDATE login_sms_challenges SET attempts = attempts + 1 WHERE F_Id = ? AND consumed_at IS NULL',
