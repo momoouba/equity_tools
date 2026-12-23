@@ -63,9 +63,8 @@ sudo apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 docker --version
 docker compose version
 
-# 将当前用户添加到 docker 组（可选，避免每次使用 sudo）
-sudo usermod -aG docker $USER
-# 需要重新登录才能生效
+# 生产不要把登录用户加入 docker 组。管容器用 sudo。
+# docker 组接近宿主机 root，属于提权路径。
 
 # 配置 Docker 镜像加速器（解决拉取镜像超时问题，推荐国内服务器使用）
 sudo mkdir -p /etc/docker
