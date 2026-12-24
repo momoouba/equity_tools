@@ -72,10 +72,12 @@ const { normalizeCreditCode, strTrim } = require('../../utils/competitor-analysi
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
-const { ensureUploadsSubDir } = require('../../utils/uploadsPath');
+const crypto = require('crypto');
+const { ensureUploadsSubDir, resolveUploadsDir } = require('../../utils/uploadsPath');
 
 // BP 文件上传子目录（相对 uploads 根目录），使用 ASCII 避免 MarkItDown 中文路径编码问题
 const BP_UPLOAD_SUBDIR = path.join('competitor-analysis', 'bp');
+const BP_ALLOWED_EXT = new Set(['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx']);
 const { processBpFile, extractBpForProject } = require('../../utils/competitor-analysis/bpFileParser');
 
 function normTags(arr) {
@@ -90,7 +92,71 @@ function normTags(arr) {
 function normPreProjectNo(input) {
   const s = String(input || '').trim();
   if (!s) return null;
-  return s.slice(0, 32);
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(s)) {
+    const e = new Error('项目编号只能包含字母、数字、下划线和短横线');
+    e.code = 400;
+    throw e;
+  }
+  return s;
+}
+
+function fixMulterOriginalName(raw) {
+  if (!raw || typeof raw !== 'string') return raw || 'bp';
+  try {
+    return Buffer.from(raw, 'latin1').toString('utf-8');
+  } catch {
+    return raw;
+  }
+}
+
+function bpExtensionFromName(originalName) {
+  const ext = path.extname(String(originalName || '')).toLowerCase().replace(/[^a-z0-9.]/g, '');
+  if (!BP_ALLOWED_EXT.has(ext)) {
+    const e = new Error('BP 文件类型不支持');
+    e.code = 400;
+    throw e;
+  }
+  return ext;
+}
+
+function resolveBpDiskPath(bpDir, diskName) {
+  const safeName = path.basename(String(diskName || ''));
+  const fullPath = path.resolve(bpDir, safeName);
+  const root = path.resolve(bpDir) + path.sep;
+  if (!fullPath.startsWith(root)) {
+    const e = new Error('BP 文件路径无效');
+    e.code = 400;
+    throw e;
+  }
+  return fullPath;
+}
+
+function saveBpUpload(file) {
+  const bpDir = ensureUploadsSubDir(BP_UPLOAD_SUBDIR);
+  const originalName = fixMulterOriginalName(file.originalname);
+  const ext = bpExtensionFromName(originalName);
+  const diskName = `${crypto.randomUUID()}${ext}`;
+  const fullPath = resolveBpDiskPath(bpDir, diskName);
+  fs.writeFileSync(fullPath, file.buffer);
+  return {
+    originalName,
+    diskName,
+    fullPath,
+    relativePath: path.join(BP_UPLOAD_SUBDIR, diskName),
+  };
+}
+
+function resolveStoredBpPath(relativePath) {
+  const uploadsDir = resolveUploadsDir();
+  const bpDir = path.resolve(uploadsDir, BP_UPLOAD_SUBDIR);
+  const filePath = path.resolve(uploadsDir, String(relativePath || ''));
+  const root = bpDir + path.sep;
+  if (!filePath.startsWith(root)) {
+    const e = new Error('BP 文件路径无效');
+    e.code = 400;
+    throw e;
+  }
+  return filePath;
 }
 
 async function allocPreProjectNo(preferredRaw) {
@@ -1605,16 +1671,10 @@ function registerCompetitorMatchRoutes(router) {
       let bpFilePath = null;
       let bpAbsoluteDiskPath = null;
       if (req.file && req.file.buffer && req.file.buffer.length > 0) {
-        const bpDir = ensureUploadsSubDir(BP_UPLOAD_SUBDIR);
-        const originalName = fixMulterOriginalName(req.file.originalname);
-        // 磁盘文件名仅保留 ASCII 字符（扩展名），避免中文路径导致 MarkItDown 子进程编码问题
-        const ext = path.extname(originalName).replace(/[^a-zA-Z0-9.]/g, '') || '.bin';
-        const diskName = `${projectNo}_${Date.now()}${ext}`;
-        const fullPath = path.join(bpDir, diskName);
-        fs.writeFileSync(fullPath, req.file.buffer);
-        bpFilename = originalName;
-        bpFilePath = path.join(BP_UPLOAD_SUBDIR, diskName);
-        bpAbsoluteDiskPath = fullPath;
+        const saved = saveBpUpload(req.file);
+        bpFilename = saved.originalName;
+        bpFilePath = saved.relativePath;
+        bpAbsoluteDiskPath = saved.fullPath;
       }
 
       await db.execute(
@@ -1671,8 +1731,9 @@ function registerCompetitorMatchRoutes(router) {
 
       res.json({ success: true, data: { id, project_no: projectNo } });
     } catch (e) {
-      console.error('[project-sourcing/pre-investment-projects POST]', e);
-      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '创建失败') });
+      const code = e.code === 400 || e.statusCode === 400 ? 400 : 500;
+      if (code >= 500) console.error('[project-sourcing/pre-investment-projects POST]', e);
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '创建失败') });
     }
   });
 
@@ -1711,20 +1772,11 @@ function registerCompetitorMatchRoutes(router) {
       // 处理 BP 文件上传（编辑模式）
       let bpAbsoluteDiskPath = null;
       if (hasBpFile) {
-        const existingRow = await db.query(
-          `SELECT project_no FROM pre_investment_project WHERE F_Id = ? AND F_DeleteMark = 0 LIMIT 1`,
-          [id]
-        );
-        const projectNo = existingRow[0]?.project_no || 'P00000000';
-        const bpDir = ensureUploadsSubDir(BP_UPLOAD_SUBDIR);
-        const originalName = fixMulterOriginalName(req.file.originalname);
-        const ext = path.extname(originalName).replace(/[^a-zA-Z0-9.]/g, '') || '.bin';
-        const diskName = `${projectNo}_${Date.now()}${ext}`;
-        const fullPath = path.join(bpDir, diskName);
-        fs.writeFileSync(fullPath, req.file.buffer);
-        bpAbsoluteDiskPath = fullPath;
+        const saved = saveBpUpload(req.file);
+        const originalName = saved.originalName;
+        bpAbsoluteDiskPath = saved.fullPath;
         sets.push('bp_filename = ?', 'bp_file_path = ?');
-        params.push(originalName, path.join(BP_UPLOAD_SUBDIR, diskName));
+        params.push(originalName, saved.relativePath);
 
         // 创建 BP 版本记录
         try {
@@ -1744,7 +1796,7 @@ function registerCompetitorMatchRoutes(router) {
           await db.execute(
             `INSERT INTO pre_investment_bp_version (F_Id, project_id, version_no, bp_filename, bp_file_path, uploaded_by, is_current)
              VALUES (?, ?, ?, ?, ?, ?, 1)`,
-            [verId, id, nextVer, originalName, path.join(BP_UPLOAD_SUBDIR, diskName), uid]
+            [verId, id, nextVer, originalName, saved.relativePath, uid]
           );
           console.log(`[bp-version] 项目 ${id} 新增 BP 版本 v${nextVer}: ${originalName}`);
         } catch (verErr) {
@@ -1946,15 +1998,15 @@ function registerCompetitorMatchRoutes(router) {
         return res.status(400).json({ success: false, message: '缺少项目 ID' });
       }
       const rows = await db.query(
-        'SELECT F_Id AS id FROM pre_investment_project WHERE F_Id = ? AND F_DeleteMark = 0',
+        'SELECT F_Id AS id, F_CreatorUserId AS creator_user_id FROM pre_investment_project WHERE F_Id = ? AND F_DeleteMark = 0',
         [id]
       );
       if (!rows.length) {
         return res.status(404).json({ success: false, message: '投前项目不存在' });
       }
       const uid = req.psUser && req.psUser.id ? String(req.psUser.id) : null;
-      if (!isAdminUser(req.psUser) && String(rows[0].creator_user_id || rows[0].id || '') !== uid) {
-        // 放宽：只要项目存在就允许查看版本列表（不泄露敏感信息）
+      if (!isAdminUser(req.psUser) && String(rows[0].creator_user_id || '') !== uid) {
+        return res.status(403).json({ success: false, message: '仅创建人或管理员可查看 BP 版本' });
       }
       const versions = await db.query(
         `SELECT F_Id AS id, version_no, bp_filename, uploaded_by, uploaded_at, is_current
@@ -1999,8 +2051,11 @@ function registerCompetitorMatchRoutes(router) {
         return res.status(404).json({ success: false, message: '版本不存在' });
       }
       const v = versions[0];
-      const uploadsDir = require('../../utils/uploadsPath').resolveUploadsDir();
-      const filePath = path.join(uploadsDir, v.bp_file_path);
+      const uid = req.psUser && req.psUser.id ? String(req.psUser.id) : '';
+      if (!isAdminUser(req.psUser) && String(v.creator_user_id || '') !== uid) {
+        return res.status(403).json({ success: false, message: '仅创建人或管理员可下载 BP' });
+      }
+      const filePath = resolveStoredBpPath(v.bp_file_path);
       if (!fs.existsSync(filePath)) {
         return res.status(404).json({ success: false, message: '文件不存在（可能已被清理）' });
       }
@@ -2016,8 +2071,9 @@ function registerCompetitorMatchRoutes(router) {
       res.setHeader('Content-Type', 'application/octet-stream');
       fs.createReadStream(filePath).pipe(res);
     } catch (e) {
-      console.error('[project-sourcing/pre-investment-projects/bp-versions/download]', e);
-      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '下载失败') });
+      const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
+      if (code >= 500) console.error('[project-sourcing/pre-investment-projects/bp-versions/download]', e);
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '下载失败') });
     }
   });
 

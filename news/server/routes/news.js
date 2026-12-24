@@ -3393,19 +3393,10 @@ function formatDateForFileName(date) {
 }
 
 // 删除新闻记录（逻辑删除）
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
-    const userRole = req.headers['user-role'];
-    const userId = req.headers['user-id'];
-    
-    // 只有管理员可以删除
-    if (userRole !== 'admin') {
-      return res.status(403).json({
-        success: false,
-        message: '权限不足，只有管理员可以删除新闻记录'
-      });
-    }
+    const userId = String(req.headers['x-user-id'] || '').trim() || null;
 
     // 检查记录是否存在且未被删除
     const checkResult = await db.query(

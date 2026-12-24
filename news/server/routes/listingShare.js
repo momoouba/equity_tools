@@ -11,6 +11,7 @@ const { IPP_ORDER_BY_PLAIN } = require('../utils/listing/listingProjectProgressO
 const { IPP_LIST_DEDUPE_ROW_NUMBER_PLAIN_SQL } = require('../utils/listing/listingProjectProgressDedupe');
 const { shouldUseViteFrontendHost } = require('../utils/devHost');
 const { requestPublicProtocol } = require('../utils/requestPublicProtocol');
+const { getUserFromHeader, hasListingFeature, LISTING_FEATURE } = require('../utils/listing/listingAuth');
 
 const router = express.Router();
 
@@ -19,11 +20,38 @@ function generateShareToken() {
 }
 
 const checkAuth = (req, res, next) => {
+  if (req.publishLink) {
+    return res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
+  }
   const userId = req.headers['x-user-id'] || null;
   if (!userId) return res.status(401).json({ success: false, message: '未登录' });
   req.currentUserId = userId;
   next();
 };
+
+async function ownerHasListingFeature(userId, feature) {
+  if (!userId) return false;
+  const rows = await db.query(
+    'SELECT F_Id AS id, account FROM users WHERE F_Id = ? LIMIT 1',
+    [userId]
+  );
+  if (!rows.length) return false;
+  return hasListingFeature(rows[0].id, rows[0].account, feature);
+}
+
+async function requireShareCreatorFeature(req, res) {
+  const user = await getUserFromHeader(req);
+  if (!user) {
+    res.status(401).json({ success: false, message: '未登录' });
+    return null;
+  }
+  const canProgress = await hasListingFeature(user.id, user.account, LISTING_FEATURE.IPO_PROJECT_PROGRESS);
+  if (!canProgress) {
+    res.status(403).json({ success: false, message: '没有上市进展分享权限' });
+    return null;
+  }
+  return user;
+}
 
 async function ensureListingShareTable() {
   await db.execute(`
@@ -53,6 +81,8 @@ function buildShareUrl(req, token) {
 
 router.post('/create', checkAuth, async (req, res) => {
   try {
+    const creator = await requireShareCreatorFeature(req, res);
+    if (!creator) return;
     await ensureListingShareTable();
     const userId = req.currentUserId;
     const { hasExpiry, expiryTime, hasPassword, password } = req.body || {};
@@ -121,6 +151,8 @@ router.post('/create', checkAuth, async (req, res) => {
 
 router.get('/current', checkAuth, async (req, res) => {
   try {
+    const creator = await requireShareCreatorFeature(req, res);
+    if (!creator) return;
     await ensureListingShareTable();
     const userId = req.currentUserId;
     const rows = await db.query(
@@ -221,6 +253,15 @@ async function getShareLinkOrError(req, res) {
     return null;
   }
   return link;
+}
+
+async function requireShareOwnerFeature(req, res, link, feature) {
+  const ok = await ownerHasListingFeature(link.user_id, feature);
+  if (!ok) {
+    res.status(403).json({ success: false, message: '分享链接所有者已无对应上市进展权限' });
+    return false;
+  }
+  return true;
 }
 
 /** 与 ipoProjectProgress 列表一致：昨日/本周/本月（北京时间），用于分享页底层项目表 */
@@ -328,6 +369,7 @@ router.get('/data/:token', async (req, res) => {
   try {
     const link = await getShareLinkOrError(req, res);
     if (!link) return;
+    if (!(await requireShareOwnerFeature(req, res, link, LISTING_FEATURE.IPO_PROJECT_PROGRESS))) return;
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize, 10) || 15));
@@ -377,6 +419,7 @@ router.get('/project-progress-export/:token', async (req, res) => {
   try {
     const link = await getShareLinkOrError(req, res);
     if (!link) return;
+    if (!(await requireShareOwnerFeature(req, res, link, LISTING_FEATURE.IPO_PROJECT_PROGRESS))) return;
 
     const { whereSql, params } = buildShareProjectProgressDateWhere(req.query);
     const rows = await db.query(
@@ -433,6 +476,7 @@ router.get('/ipo-progress-stats/:token', async (req, res) => {
   try {
     const link = await getShareLinkOrError(req, res);
     if (!link) return;
+    if (!(await requireShareOwnerFeature(req, res, link, LISTING_FEATURE.IPO_PROGRESS))) return;
 
     const todayBj = createShanghaiDate();
     const yest = formatDateOnly(addDaysCalendar(todayBj, -1));
@@ -482,6 +526,7 @@ router.get('/ipo-progress-data/:token', async (req, res) => {
   try {
     const link = await getShareLinkOrError(req, res);
     if (!link) return;
+    if (!(await requireShareOwnerFeature(req, res, link, LISTING_FEATURE.IPO_PROGRESS))) return;
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize, 10) || 15));
@@ -523,6 +568,7 @@ router.get('/ipo-progress-export/:token', async (req, res) => {
   try {
     const link = await getShareLinkOrError(req, res);
     if (!link) return;
+    if (!(await requireShareOwnerFeature(req, res, link, LISTING_FEATURE.IPO_PROGRESS))) return;
 
     const { whereSql, params } = buildIpoProgressShareWhere(req.query.keyword);
     const rows = await db.query(

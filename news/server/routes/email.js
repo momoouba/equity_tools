@@ -14,6 +14,31 @@ router.use((req, res, next) => {
   return next();
 });
 
+/** 普通用户邮件记录只需要新闻舆情配置 id，不返回 SMTP / POP。 */
+router.get('/news-config-id', async (req, res) => {
+  try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能读取邮件配置' });
+    }
+    const rows = await db.query(
+      `SELECT ec.F_Id AS id
+       FROM email_config ec
+       INNER JOIN applications a ON ec.app_id = a.F_Id
+       WHERE ec.F_DeleteMark = 0 AND BINARY a.app_name = BINARY ?
+       ORDER BY ec.F_CreatorTime DESC
+       LIMIT 1`,
+      ['新闻舆情']
+    );
+    return res.json({
+      success: true,
+      data: { id: rows.length ? rows[0].id : null },
+    });
+  } catch (error) {
+    console.error('获取新闻舆情邮件配置 id 失败：', error);
+    return res.status(500).json({ success: false, message: '获取邮件配置失败' });
+  }
+});
+
 // 获取邮件收发记录（分页）
 router.get('/records', async (req, res) => {
   try {

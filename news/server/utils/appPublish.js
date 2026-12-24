@@ -13,6 +13,12 @@ const { DATA_APP_COMPETITOR_ANALYSIS } = require('./enterpriseDataApp');
 const { APP_NAME_PROJECT_VALUATION } = require('./valuation/constants');
 const { shouldUseViteFrontendHost } = require('./devHost');
 const { requestPublicProtocol } = require('./requestPublicProtocol');
+const { loginClientAddress } = require('./auth/loginThrottle');
+const {
+  sharePasswordLocked,
+  recordSharePasswordFailure,
+  clearSharePasswordFailures,
+} = require('./sharePasswordThrottle');
 
 const APP_COMPETITOR = DATA_APP_COMPETITOR_ANALYSIS;
 const APP_VALUATION = APP_NAME_PROJECT_VALUATION;
@@ -113,21 +119,35 @@ function isExpired(link) {
   return !!(link.has_expiry && link.expiry_time && new Date() > new Date(link.expiry_time));
 }
 
-const passwordCache = new Map();
-
 async function passwordMatches(link, password) {
   if (!link.has_password) return true;
   if (!link.password_hash) return false;
   const given = password == null ? '' : String(password);
   if (!given) return false;
-  const key = `${link.share_token}:${link.password_hash}`;
-  const hit = passwordCache.get(key);
-  if (hit && hit.until > Date.now() && hit.password === given) return true;
-  const ok = await bcrypt.compare(given, link.password_hash);
-  if (ok) {
-    passwordCache.set(key, { password: given, until: Date.now() + 10 * 60 * 1000 });
+  return bcrypt.compare(given, link.password_hash);
+}
+
+async function verifyPublishPassword(link, password, req) {
+  if (!link || !link.has_password) return { ok: true };
+  const token = String(link.share_token || '').trim();
+  const ip = loginClientAddress(req);
+  if (sharePasswordLocked(token, ip)) {
+    return { ok: false, status: 429, message: '密码尝试过多，请稍后再试' };
   }
-  return ok;
+  const given = password == null ? '' : String(password);
+  if (!given) {
+    return { ok: false, status: 403, message: '需要访问密码', missing: true };
+  }
+  const matched = await passwordMatches(link, given);
+  if (!matched) {
+    recordSharePasswordFailure(token, ip);
+    if (sharePasswordLocked(token, ip)) {
+      return { ok: false, status: 429, message: '密码尝试过多，请稍后再试' };
+    }
+    return { ok: false, status: 403, message: '密码错误' };
+  }
+  clearSharePasswordFailures(token, ip);
+  return { ok: true };
 }
 
 async function loadLinkByToken(token) {
@@ -292,6 +312,7 @@ module.exports = {
   guardValuationEnterprise,
   isExpired,
   passwordMatches,
+  verifyPublishPassword,
   loadLinkByToken,
   publisherView,
   buildShareUrl,

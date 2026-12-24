@@ -173,6 +173,9 @@ function scanForbiddenClauses(sql) {
   if (/\bFOR\s+UPDATE\b/.test(upper) || /\bFOR\s+SHARE\b/.test(upper) || /\bLOCK\s+IN\s+SHARE\s+MODE\b/.test(upper)) {
     fail('只读查询不允许加锁');
   }
+  if (/\b(LOAD_FILE|PG_READ_FILE|PG_READ_BINARY_FILE|PG_LS_DIR|PG_STAT_FILE|LO_IMPORT|LO_EXPORT)\s*\(/.test(upper)) {
+    fail('只读查询不允许读取数据库主机文件');
+  }
 }
 
 function assertReadOnlyQuery(sql, depth) {

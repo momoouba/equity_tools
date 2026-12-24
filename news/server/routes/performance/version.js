@@ -124,12 +124,30 @@ async function ensureRowIds(rows, targetTable, connection) {
   return out;
 }
 
-// 查询和生成都认登录会话。定时任务触发时会带上当前管理员的会话。
+function isPerformanceAdmin(user) {
+  if (!user) return false;
+  return String(user.role || '').toLowerCase() === 'admin'
+    || String(user.account || '').toLowerCase() === 'admin';
+}
+
+function isBizDate(value) {
+  const text = String(value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [year, month, day] = text.split('-').map((part) => Number(part));
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
+}
+
+// 查询认登录会话。创建、锁定、删除只给业绩管理员。定时任务触发时会带上当前管理员的会话。
 router.use(requireSession);
 router.use(getCurrentUser);
 router.use((req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  if (req.publishLink) return res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
   if (!req.currentUser) return res.status(401).json({ success: false, message: '请先登录' });
+  if (!isPerformanceAdmin(req.currentUser)) {
+    return res.status(403).json({ success: false, message: '只有管理员可以创建、锁定或删除业绩版本' });
+  }
   return next();
 });
 
@@ -910,6 +928,10 @@ router.post('/', async (req, res) => {
     
     if (!date || !months || !Array.isArray(months) || months.length === 0) {
       return res.status(400).json({ success: false, message: '日期和月份列表不能为空' });
+    }
+
+    if (!isBizDate(date) || months.some((monthDate) => !isBizDate(monthDate))) {
+      return res.status(400).json({ success: false, message: '日期格式无效' });
     }
     
     if (months.length > 6) {

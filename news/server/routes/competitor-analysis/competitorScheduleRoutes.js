@@ -13,8 +13,32 @@ const {
   listEnterprisesByProjectStatus,
   listScheduleRuns,
   runScheduleTask,
+  enterpriseScopeForTask,
 } = require('../../utils/scheduledCompetitorAnalysisTasks');
-const { requireCompetitorAnalysisAccess } = require('../../utils/competitor-analysis/competitorAnalysisRouteAuth');
+const {
+  requireCompetitorAnalysisAccess,
+  isAdminUser,
+} = require('../../utils/competitor-analysis/competitorAnalysisRouteAuth');
+
+function rejectPublishLink(req, res) {
+  if (!req.publishLink) return false;
+  res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
+  return true;
+}
+
+function scheduleScope(req) {
+  return {
+    userId: req.caUser?.id || req.psUser?.id || null,
+    isAdmin: isAdminUser(req.caUser || req.psUser),
+  };
+}
+
+function canAccessTask(req, task) {
+  if (!task) return false;
+  const scope = scheduleScope(req);
+  if (scope.isAdmin) return true;
+  return String(task.creator_user_id || '') === String(scope.userId || '');
+}
 
 function registerCompetitorScheduleRoutes(router) {
   router.get('/competitor-schedule/status-options', requireCompetitorAnalysisAccess, async (_req, res) => {
@@ -24,9 +48,9 @@ function registerCompetitorScheduleRoutes(router) {
     });
   });
 
-  router.get('/competitor-schedule/tasks', requireCompetitorAnalysisAccess, async (_req, res) => {
+  router.get('/competitor-schedule/tasks', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
-      const list = await listScheduleTasks();
+      const list = await listScheduleTasks(scheduleScope(req));
       res.json({ success: true, data: { list } });
     } catch (e) {
       console.error('[competitor-schedule/tasks GET]', e);
@@ -38,6 +62,9 @@ function registerCompetitorScheduleRoutes(router) {
     try {
       const task = await getScheduleTask(req.params.id);
       if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+      if (!canAccessTask(req, task)) {
+        return res.status(403).json({ success: false, message: '无权查看该定时任务' });
+      }
       res.json({ success: true, data: task });
     } catch (e) {
       res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
@@ -46,6 +73,7 @@ function registerCompetitorScheduleRoutes(router) {
 
   router.post('/competitor-schedule/tasks', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishLink(req, res)) return;
       const task = await createScheduleTask(req.body || {}, req.psUser?.id || null);
       res.status(201).json({ success: true, message: '已创建', data: task });
     } catch (e) {
@@ -56,6 +84,12 @@ function registerCompetitorScheduleRoutes(router) {
 
   router.put('/competitor-schedule/tasks/:id', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishLink(req, res)) return;
+      const existing = await getScheduleTask(req.params.id);
+      if (!existing) return res.status(404).json({ success: false, message: '任务不存在' });
+      if (!canAccessTask(req, existing)) {
+        return res.status(403).json({ success: false, message: '无权修改该定时任务' });
+      }
       const task = await updateScheduleTask(req.params.id, req.body || {}, req.psUser?.id || null);
       res.json({ success: true, message: '已保存', data: task });
     } catch (e) {
@@ -66,6 +100,12 @@ function registerCompetitorScheduleRoutes(router) {
 
   router.delete('/competitor-schedule/tasks/:id', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishLink(req, res)) return;
+      const existing = await getScheduleTask(req.params.id);
+      if (!existing) return res.status(404).json({ success: false, message: '任务不存在' });
+      if (!canAccessTask(req, existing)) {
+        return res.status(403).json({ success: false, message: '无权删除该定时任务' });
+      }
       const ok = await deleteScheduleTask(req.params.id);
       if (!ok) return res.status(404).json({ success: false, message: '任务不存在' });
       res.json({ success: true, message: '已删除' });
@@ -80,7 +120,17 @@ function registerCompetitorScheduleRoutes(router) {
       if (!status) {
         return res.status(400).json({ success: false, message: '请提供 project_status' });
       }
-      const list = await listEnterprisesByProjectStatus(status, req.query.search || '');
+      let scope = scheduleScope(req);
+      const taskId = String(req.query.task_id || '').trim();
+      if (taskId) {
+        const task = await getScheduleTask(taskId);
+        if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+        if (!canAccessTask(req, task)) {
+          return res.status(403).json({ success: false, message: '无权查看该定时任务' });
+        }
+        scope = await enterpriseScopeForTask(task);
+      }
+      const list = await listEnterprisesByProjectStatus(status, req.query.search || '', scope);
       res.json({ success: true, data: { list } });
     } catch (e) {
       res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
@@ -89,6 +139,11 @@ function registerCompetitorScheduleRoutes(router) {
 
   router.get('/competitor-schedule/tasks/:id/runs', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      const task = await getScheduleTask(req.params.id);
+      if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+      if (!canAccessTask(req, task)) {
+        return res.status(403).json({ success: false, message: '无权查看该定时任务日志' });
+      }
       const list = await listScheduleRuns(req.params.id, { limit: req.query.limit });
       res.json({ success: true, data: { list } });
     } catch (e) {
@@ -98,14 +153,18 @@ function registerCompetitorScheduleRoutes(router) {
 
   router.post('/competitor-schedule/tasks/:id/run', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishLink(req, res)) return;
       const task = await getScheduleTask(req.params.id);
       if (!task) return res.status(404).json({ success: false, message: '任务不存在' });
+      if (!canAccessTask(req, task)) {
+        return res.status(403).json({ success: false, message: '无权执行该定时任务' });
+      }
       // 异步执行，立即返回，避免 HTTP 超时
       setImmediate(() => {
         runScheduleTask(req.params.id, {
           triggerType: 'manual',
           userId: req.psUser?.id || null,
-          publishVisitor: !!req.publishLink,
+          publishVisitor: false,
         }).catch((err) => {
           console.error('[competitor-schedule/run]', err);
         });

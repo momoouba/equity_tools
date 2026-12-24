@@ -59,7 +59,7 @@ router.use((req, res, next) => {
 const HOLIDAY_TYPES = ['周末', '调休', '法定节假日', '工作日'];
 
 // 获取企查查配置列表（支持分页）
-router.get('/qichacha-configs', async (req, res) => {
+router.get('/qichacha-configs', requireAdminSession, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 10;
@@ -93,7 +93,7 @@ router.get('/qichacha-configs', async (req, res) => {
 });
 
 // 获取单个企查查配置（不包含密钥）
-router.get('/qichacha-config/:id', async (req, res) => {
+router.get('/qichacha-config/:id', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const configs = await db.query(`
@@ -142,7 +142,7 @@ router.get('/config', async (req, res) => {
 });
 
 // 获取新闻接口配置列表（支持分页）
-router.get('/news-configs', async (req, res) => {
+router.get('/news-configs', requireAdminSession, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 10;
@@ -196,7 +196,7 @@ router.get('/news-configs', async (req, res) => {
 });
 
 // 获取单个新闻接口配置（不包含密钥）
-router.get('/news-config/:id', async (req, res) => {
+router.get('/news-config/:id', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const configs = await db.query(`
@@ -808,7 +808,7 @@ router.put('/news-config/:id', [
 });
 
 // 获取新闻接口配置的变更日志
-router.get('/news-config/:id/logs', async (req, res) => {
+router.get('/news-config/:id/logs', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const logs = await db.query(
@@ -1038,7 +1038,7 @@ router.put('/qichacha-config/:id', [
 });
 
 // 获取企查查配置的变更日志
-router.get('/qichacha-config/:id/logs', async (req, res) => {
+router.get('/qichacha-config/:id/logs', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const logs = await db.query(
@@ -1863,7 +1863,7 @@ router.put('/config', [
 const nodemailer = require('nodemailer');
 
 // 获取所有邮件配置
-router.get('/email-configs', async (req, res) => {
+router.get('/email-configs', requireAdminSession, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const pageSize = parseInt(req.query.pageSize) || 10;
@@ -1911,7 +1911,7 @@ router.get('/applications', async (req, res) => {
 });
 
 // 获取单个邮件配置（不包含密码）
-router.get('/email-config/:id', async (req, res) => {
+router.get('/email-config/:id', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const configs = await db.query(
@@ -2212,7 +2212,7 @@ router.delete('/email-config/:id', async (req, res) => {
 });
 
 // 获取邮件配置的变更日志
-router.get('/email-config/:id/logs', async (req, res) => {
+router.get('/email-config/:id/logs', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const logs = await db.query(

@@ -1079,7 +1079,7 @@ function NewsInfo() {
                   </Button>
                 )}
                 
-                {shouldShowCheckbox() && selectedNewsIds.length > 0 && (
+                {isAdmin && shouldShowCheckbox() && selectedNewsIds.length > 0 && (
                   <Button
                     type="outline"
                     status="warning"

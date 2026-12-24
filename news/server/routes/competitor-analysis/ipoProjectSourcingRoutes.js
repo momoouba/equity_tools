@@ -79,7 +79,7 @@ function rejectPublishExternalSql(req, res) {
 }
 
 function registerIpoProjectSourcingRoutes(router) {
-  router.get('/ipo-projects/sql-sync-setting', requireCompetitorAnalysisAccess, async (req, res) => {
+  router.get('/ipo-projects/sql-sync-setting', requireAdmin, async (req, res) => {
     try {
       if (rejectPublishExternalSql(req, res)) return;
       const user = req.psUser;
@@ -132,7 +132,7 @@ function registerIpoProjectSourcingRoutes(router) {
     }
   });
 
-  router.put('/ipo-projects/sql-sync-setting', requireCompetitorAnalysisAccess, async (req, res) => {
+  router.put('/ipo-projects/sql-sync-setting', requireAdmin, async (req, res) => {
     try {
       if (rejectPublishExternalSql(req, res)) return;
       const user = req.psUser;
@@ -207,7 +207,7 @@ function registerIpoProjectSourcingRoutes(router) {
     }
   });
 
-  router.post('/ipo-projects/sql-sync-preview', requireCompetitorAnalysisAccess, async (req, res) => {
+  router.post('/ipo-projects/sql-sync-preview', requireAdmin, async (req, res) => {
     try {
       if (rejectPublishExternalSql(req, res)) return;
       const body = req.body || {};
@@ -233,7 +233,7 @@ function registerIpoProjectSourcingRoutes(router) {
     }
   });
 
-  router.post('/ipo-projects/sql-sync-run', requireCompetitorAnalysisAccess, async (req, res) => {
+  router.post('/ipo-projects/sql-sync-run', requireAdmin, async (req, res) => {
     try {
       if (rejectPublishExternalSql(req, res)) return;
       const user = req.psUser;

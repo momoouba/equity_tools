@@ -522,7 +522,9 @@ function Dashboard() {
               (isAdmin || hasNewsPermission) ? <NewsInfo /> : <div>您没有访问权限</div>
             } />
             <Route path="/companies" element={<CompanyManagement />} />
-            <Route path="/email" element={<EmailManagement />} />
+            <Route path="/email" element={
+              isAdmin ? <EmailManagement /> : <div>您没有访问权限</div>
+            } />
             <Route path="/users" element={<UserManagement />} />
             <Route path="/scheduled-tasks" element={<ScheduledTaskManagement />} />
             <Route path="/system" element={<SystemConfig isAdmin={isAdmin} />} />

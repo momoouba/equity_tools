@@ -23,7 +23,11 @@ function isPerformanceAdmin(user) {
 }
 
 function isSqlConfigPath(path) {
-  return path === '/sql-meta' || path === '/databases' || path === '/sql' || path.startsWith('/sql/');
+  return path === '/sql-meta'
+    || path === '/sql-list'
+    || path === '/databases'
+    || path === '/sql'
+    || path.startsWith('/sql/');
 }
 
 router.use(getCurrentUser);

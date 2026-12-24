@@ -12,7 +12,7 @@ const {
   isPublishableApp,
   loadLinkByToken,
   isExpired,
-  passwordMatches,
+  verifyPublishPassword,
   publisherView,
   publicLinkPayload,
   findUserLink,
@@ -140,8 +140,21 @@ router.get('/verify', async (req, res) => {
     const needPassword = !!(link.has_password === 1 || link.has_password === true);
     const password = req.query.password;
     if (needPassword) {
-      const ok = password ? await passwordMatches(link, password) : false;
-      if (!ok) {
+      if (!password) {
+        return res.json({
+          success: true,
+          data: {
+            needPassword: true,
+            appName: link.app_name,
+            appId: link.app_id,
+          },
+        });
+      }
+      const checked = await verifyPublishPassword(link, password, req);
+      if (!checked.ok) {
+        if (checked.status === 429) {
+          return res.status(429).json({ success: false, message: checked.message });
+        }
         return res.json({
           success: true,
           data: {

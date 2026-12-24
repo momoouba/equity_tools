@@ -249,7 +249,10 @@ export default function CompetitorScheduleTasksModal({ visible, onClose }) {
     setPickerSearch('')
     setPickerLoading(true)
     try {
-      const res = await fetchCompetitorScheduleEnterprises({ project_status: status })
+      const res = await fetchCompetitorScheduleEnterprises({
+        project_status: status,
+        task_id: editing?.id || undefined,
+      })
       const list = res.data?.success ? res.data.data?.list || [] : []
       setPickerList(list)
       // 默认全选 = 全部纳入（排除名单为空时全选；有排除则勾选未排除的）

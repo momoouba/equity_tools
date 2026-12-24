@@ -1675,7 +1675,37 @@ router.post('/batch-import/upload', upload.single('file'), async (req, res) => {
 // 获取被投企业变更日志
 router.get('/:id/logs', async (req, res) => {
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能查看变更日志' });
+    }
     const { id } = req.params;
+    const userId = req.headers['x-user-id'] || null;
+    const userRole = req.headers['x-user-role'] || 'user';
+    const rows = await db.query(
+      'SELECT F_Id, data_app_name, F_CreatorUserId FROM invested_enterprises WHERE F_Id = ? AND F_DeleteMark = 0',
+      [id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ success: false, message: '企业不存在' });
+    }
+    const row = rows[0];
+    const rowApp = normalizeDataAppName(row.data_app_name) || DATA_APP_NEWS_SENTIMENT;
+    try {
+      await assertEnterpriseDataAppPermission(userId, userRole, rowApp);
+    } catch (e) {
+      const code = e.statusCode || 500;
+      if (code === 403) {
+        return res.status(403).json({ success: false, message: '您没有查看该企业数据的权限' });
+      }
+      if (code === 400) {
+        return res.status(400).json({ success: false, message: '无效的应用标识' });
+      }
+      throw e;
+    }
+    if (userRole !== 'admin' && row.F_CreatorUserId && row.F_CreatorUserId !== userId) {
+      return res.status(403).json({ success: false, message: '无权查看该企业数据' });
+    }
+
     const logs = await db.query(
       `SELECT l.*, u.account as change_user_account 
        FROM data_change_log l

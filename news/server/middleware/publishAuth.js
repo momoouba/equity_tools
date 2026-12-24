@@ -13,7 +13,7 @@ const {
   ensureAppPublishTable,
   loadLinkByToken,
   isExpired,
-  passwordMatches,
+  verifyPublishPassword,
   pathAllowedForApp,
   publisherView,
   guardValuationEnterprise,
@@ -25,6 +25,8 @@ const {
  * 不带令牌的普通登录请求原样放行。
  */
 async function publishAuthMiddleware(req, res, next) {
+  delete req.headers['user-role'];
+  delete req.headers['user-id'];
   const pathOnly = String(req.originalUrl || req.url || '').split('?')[0];
   if (pathOnly.startsWith('/api/integrations/agent')) {
     delete req.headers['x-user-id'];
@@ -55,9 +57,9 @@ async function publishAuthMiddleware(req, res, next) {
     }
     const password = decodePublishPassword(req.headers['x-publish-password']);
     if (link.has_password) {
-      const ok = await passwordMatches(link, password);
-      if (!ok) {
-        return res.status(403).json({ success: false, message: password ? '密码错误' : '需要访问密码' });
+      const checked = await verifyPublishPassword(link, password, req);
+      if (!checked.ok) {
+        return res.status(checked.status || 403).json({ success: false, message: checked.message });
       }
     }
     if (link.app_name === APP_VALUATION) {

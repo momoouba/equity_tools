@@ -6,9 +6,26 @@ const router = express.Router();
 const db = require('../../db');
 const { getCurrentUser } = require('../../middleware/auth');
 const { requireSession } = require('../../middleware/requireWriteSession');
+const { resolvePerformanceAccess } = require('../../utils/performance/access');
 
 router.use(requireSession);
 router.use(getCurrentUser);
+router.use(async (req, res, next) => {
+  try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能查看业绩看板' });
+    }
+    if (!req.currentUser) return res.status(401).json({ success: false, message: '请先登录' });
+    const access = await resolvePerformanceAccess(req.currentUser);
+    if (!access.canView) {
+      return res.status(403).json({ success: false, message: '没有业绩看板查看权限' });
+    }
+    req.performanceAccess = access;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+});
 
 /**
  * 获取管理人指标

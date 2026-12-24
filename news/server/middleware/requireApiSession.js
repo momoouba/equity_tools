@@ -33,17 +33,22 @@ function isPublicApi(req) {
   if (path.startsWith('/api/integrations/agent/')) return true;
   // 催登活码页没有新闻站登录态，接口自己校验短时 token。
   if (path.startsWith('/api/wewe-live-qr/')) return true;
-  if ((method === 'GET' || method === 'HEAD') && path.startsWith('/api/uploads/')) return true;
   return false;
 }
 
-function requireApiSession(req, res, next) {
-  if (isPublicApi(req)) return next();
-  const userId = String(req.headers['x-user-id'] || '').trim();
-  if (!userId) {
-    return res.status(401).json({ success: false, message: '请先登录' });
+async function requireApiSession(req, res, next) {
+  try {
+    if (isPublicApi(req)) return next();
+    const { isPublicBrandingUpload } = require('../utils/publicBrandingUpload');
+    if (await isPublicBrandingUpload(req)) return next();
+    const userId = String(req.headers['x-user-id'] || '').trim();
+    if (!userId) {
+      return res.status(401).json({ success: false, message: '请先登录' });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
   }
-  return next();
 }
 
 module.exports = { isPublicApi, requireApiSession };

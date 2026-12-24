@@ -11,14 +11,43 @@ const { generateId } = require('../../utils/idGenerator');
 const { getCurrentUser } = require('../../middleware/auth');
 const { fetchDashboardData } = require('./dashboardQueries');
 const { readIndicatorDescribe } = require('./config');
+const { resolvePerformanceAccess } = require('../../utils/performance/access');
 
 router.use(getCurrentUser);
 router.use((req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  if (req.publishLink) {
+    return res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
+  }
   const userId = String(req.headers['x-user-id'] || req.currentUserId || '').trim();
   if (!userId) return res.status(401).json({ success: false, message: '请先登录' });
   return next();
 });
+
+async function loadUserAccess(userId) {
+  if (!userId) return { canView: false, canExport: false, levelName: null };
+  const rows = await db.query(
+    `SELECT F_Id AS id, account, role, membership_level_id, app_permissions
+     FROM users WHERE F_Id = ? LIMIT 1`,
+    [userId]
+  );
+  if (!rows.length) return { canView: false, canExport: false, levelName: null };
+  let appPermissions = [];
+  if (rows[0].app_permissions) {
+    try {
+      appPermissions = JSON.parse(rows[0].app_permissions);
+    } catch (e) {
+      appPermissions = [];
+    }
+  }
+  return resolvePerformanceAccess({
+    id: rows[0].id,
+    account: rows[0].account,
+    role: rows[0].role || 'user',
+    membership_level_id: rows[0].membership_level_id || null,
+    app_permissions: Array.isArray(appPermissions) ? appPermissions : [],
+  });
+}
 
 /**
  * 创建/更新分享链接
@@ -43,6 +72,15 @@ router.post('/create', async (req, res) => {
     if (!version) {
       return res.status(400).json({ success: false, message: '版本号不能为空' });
     }
+
+    if (!req.currentUser) {
+      return res.status(401).json({ success: false, message: '请先登录' });
+    }
+    const access = await resolvePerformanceAccess(req.currentUser);
+    if (!access.canView) {
+      return res.status(403).json({ success: false, message: '没有业绩看板查看权限' });
+    }
+    const allowExport = !!(canExport && access.canExport);
 
     // 外键约束：user_id 必须存在于 users 表
     const userRows = await db.query('SELECT F_Id AS id FROM users WHERE F_Id = ? LIMIT 1', [userId]);
@@ -91,7 +129,7 @@ router.post('/create', async (req, res) => {
           hasPassword ? 1 : 0,
           passwordHash,
           version,
-          canExport ? 1 : 0,
+          allowExport ? 1 : 0,
           existingLinks[0].id,
           userId
         ]
@@ -115,7 +153,7 @@ router.post('/create', async (req, res) => {
           hasPassword ? 1 : 0,
           passwordHash,
           version,
-          canExport ? 1 : 0
+          allowExport ? 1 : 0
         ]
       );
     }
@@ -133,7 +171,7 @@ router.post('/create', async (req, res) => {
         hasExpiry: hasExpiry || false,
         expiryTime: expiryTimeValue,
         hasPassword: hasPassword || false,
-        canExport: canExport || false
+        canExport: allowExport
       }
     });
   } catch (error) {
@@ -239,6 +277,11 @@ router.get('/data', async (req, res) => {
       }
     }
 
+    const ownerAccess = await loadUserAccess(link.user_id);
+    if (!ownerAccess.canView) {
+      return res.status(403).json({ success: false, message: '分享链接所有者已无业绩看板查看权限' });
+    }
+
     // 密码校验（与 /verify 端点对齐，防止绕过 verify 直接拉数据）
     if (link.has_password) {
       if (!link.password_hash) {
@@ -263,7 +306,7 @@ router.get('/data', async (req, res) => {
       success: true,
       data: {
         version,
-        canExport: link.can_export === 1,
+        canExport: link.can_export === 1 && ownerAccess.canExport,
         manager: dashboard.manager,
         funds: dashboard.funds,
         portfolio: dashboard.portfolio,

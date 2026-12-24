@@ -8,6 +8,8 @@ const { openSession, readBearer } = require('../utils/auth/sessionStore');
  */
 async function sessionAuthMiddleware(req, res, next) {
   try {
+    delete req.headers['user-role'];
+    delete req.headers['user-id'];
     if (req.publishLink) return next();
     const raw = readBearer(req);
     if (raw) {

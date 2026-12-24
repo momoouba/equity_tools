@@ -14,6 +14,9 @@ router.get('/test', (req, res) => {
 
 // 权限检查中间件
 const checkAdminPermission = (req, res, next) => {
+  if (req.publishLink) {
+    return res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
+  }
   const userRole = req.headers['x-user-role'] || 'user';
   const userId = req.headers['x-user-id'] || null;
 
@@ -544,7 +547,7 @@ router.post('/clean-associations', checkAdminPermission, async (req, res) => {
 
 
 // 批量分析选中的新闻
-router.post('/batch-analyze-selected', async (req, res) => {
+router.post('/batch-analyze-selected', checkAdminPermission, async (req, res) => {
   try {
     console.log('收到批量分析请求');
     console.log('请求体:', req.body);

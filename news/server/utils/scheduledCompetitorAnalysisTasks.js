@@ -74,16 +74,53 @@ function humanizeFailureReason(codeOrMsg) {
   return firstLine || '竞品分析未能完成，请稍后重试';
 }
 
-async function listScheduleTasks() {
+function isScheduleAdminUser(user) {
+  if (!user || user.publishVisitor) return false;
+  return String(user.role || '').trim().toLowerCase() === 'admin'
+    || String(user.account || '').trim().toLowerCase() === 'admin';
+}
+
+async function actorFromUserId(userId) {
+  const id = userId != null ? String(userId).trim() : '';
+  if (!id) return { id: null, isAdmin: false };
   const rows = await db.query(
-    `SELECT F_Id AS id, recipient_emails, email_subject, email_body, cron_expression,
+    'SELECT F_Id AS id, account, role FROM users WHERE F_Id = ? LIMIT 1',
+    [id]
+  );
+  if (!rows.length) return { id, isAdmin: false, missing: true };
+  const user = { id: rows[0].id, account: rows[0].account, role: rows[0].role };
+  return { ...user, isAdmin: isScheduleAdminUser(user) };
+}
+
+async function resolveTaskActor(task) {
+  return actorFromUserId(task && task.creator_user_id);
+}
+
+function scopeFromActor(actor) {
+  return {
+    isAdmin: !!(actor && actor.isAdmin),
+    userId: actor && (actor.id || actor.userId) ? (actor.id || actor.userId) : null,
+  };
+}
+
+async function enterpriseScopeForTask(task) {
+  return scopeFromActor(await resolveTaskActor(task));
+}
+
+async function listScheduleTasks(scope = {}) {
+  const params = [];
+  let sql = `SELECT F_Id AS id, recipient_emails, email_subject, email_body, cron_expression,
             project_status, excluded_enterprise_ids, is_active,
             last_run_at, last_run_status, last_run_summary,
             F_CreatorUserId AS creator_user_id, F_CreatorTime AS created_at, F_LastModifyTime AS updated_at
      FROM sourcing_competitor_schedule_task
-     WHERE F_DeleteMark = 0
-     ORDER BY F_CreatorTime DESC`
-  );
+     WHERE F_DeleteMark = 0`;
+  if (scope.userId && !scope.isAdmin) {
+    sql += ' AND F_CreatorUserId = ?';
+    params.push(scope.userId);
+  }
+  sql += ' ORDER BY F_CreatorTime DESC';
+  const rows = await db.query(sql, params);
   return rows.map((r) => ({
     ...r,
     is_active: Number(r.is_active) === 1,
@@ -111,7 +148,17 @@ async function getScheduleTask(id) {
   };
 }
 
+async function sanitizeExcludedIds(projectStatus, excluded, actor) {
+  const allowed = new Set(
+    (await listEnterprisesByProjectStatus(projectStatus, '', scopeFromActor(actor))).map((e) => String(e.id))
+  );
+  return (excluded || []).map((x) => String(x).trim()).filter((id) => id && allowed.has(id));
+}
+
 async function createScheduleTask(body, userId) {
+  if (!userId) throw Object.assign(new Error('未登录'), { statusCode: 401 });
+  const actor = await actorFromUserId(userId);
+  if (actor.missing) throw Object.assign(new Error('创建人不存在'), { statusCode: 400 });
   const emailCheck = validateEmails(body.recipient_emails);
   if (!emailCheck.ok) throw Object.assign(new Error(emailCheck.message), { statusCode: 400 });
   const subject = String(body.email_subject || '').trim();
@@ -126,9 +173,11 @@ async function createScheduleTask(body, userId) {
   if (!EXIT_STATUS_OPTIONS.includes(projectStatus)) {
     throw Object.assign(new Error('请选择有效的项目状态'), { statusCode: 400 });
   }
-  const excluded = Array.isArray(body.excluded_enterprise_ids)
-    ? body.excluded_enterprise_ids.map((x) => String(x).trim()).filter(Boolean)
-    : [];
+  const excluded = await sanitizeExcludedIds(
+    projectStatus,
+    Array.isArray(body.excluded_enterprise_ids) ? body.excluded_enterprise_ids : [],
+    actor
+  );
   const emailBody = String(body.email_body != null ? body.email_body : DEFAULT_EMAIL_BODY);
   const isActive = body.is_active === false || body.is_active === 0 ? 0 : 1;
   const id = await generateId('sourcing_competitor_schedule_task');
@@ -180,6 +229,7 @@ async function updateScheduleTask(id, body, userId) {
     throw Object.assign(new Error('请选择有效的项目状态'), { statusCode: 400 });
   }
 
+  const actor = await resolveTaskActor(existing);
   let excluded;
   if (body.project_status != null && String(body.project_status).trim() !== existing.project_status) {
     // 改状态清空排除
@@ -193,6 +243,7 @@ async function updateScheduleTask(id, body, userId) {
   } else {
     excluded = existing.excluded_enterprise_ids;
   }
+  excluded = await sanitizeExcludedIds(projectStatus, excluded, actor);
 
   const emailBody =
     body.email_body != null ? String(body.email_body) : existing.email_body || DEFAULT_EMAIL_BODY;
@@ -240,16 +291,20 @@ async function deleteScheduleTask(id) {
 /**
  * 竞品分析-被投企业：指定退出状态下的企业列表（用于项目勾选弹窗）
  */
-async function listEnterprisesByProjectStatus(projectStatus, search = '') {
+async function listEnterprisesByProjectStatus(projectStatus, search = '', scope = {}) {
   const status = String(projectStatus || '').trim();
-  const rows = await db.query(
-    `SELECT F_Id AS id, project_abbreviation, enterprise_full_name, exit_status,
-            project_number, data_app_id, data_app_name
+  const params = [status];
+  let sql = `SELECT F_Id AS id, project_abbreviation, enterprise_full_name, exit_status,
+            project_number, data_app_id, data_app_name, F_CreatorUserId AS creator_user_id
      FROM invested_enterprises
-     WHERE F_DeleteMark = 0 AND exit_status = ?
-     ORDER BY project_abbreviation ASC, enterprise_full_name ASC`,
-    [status]
-  );
+     WHERE F_DeleteMark = 0 AND exit_status = ?`;
+  if (!scope.isAdmin) {
+    if (!scope.userId) return [];
+    sql += ' AND F_CreatorUserId = ?';
+    params.push(scope.userId);
+  }
+  sql += ' ORDER BY project_abbreviation ASC, enterprise_full_name ASC';
+  const rows = await db.query(sql, params);
   const out = [];
   const q = String(search || '').trim().toLowerCase();
   for (const row of rows) {
@@ -270,9 +325,9 @@ async function listEnterprisesByProjectStatus(projectStatus, search = '') {
   return out;
 }
 
-async function resolveEligibleEnterprises(task) {
+async function resolveEligibleEnterprises(task, actor) {
   const excluded = new Set(parseExcludedIds(task.excluded_enterprise_ids));
-  const all = await listEnterprisesByProjectStatus(task.project_status);
+  const all = await listEnterprisesByProjectStatus(task.project_status, '', scopeFromActor(actor));
   return all.filter((e) => !excluded.has(String(e.id)));
 }
 
@@ -426,13 +481,22 @@ async function runScheduleTask(taskId, { triggerType = 'cron', userId = null, pu
     return { skipped: true, message: '任务未启用' };
   }
 
+  if (!task.creator_user_id) {
+    return { skipped: true, message: '任务缺少创建人' };
+  }
+  const actor = await resolveTaskActor(task);
+  if (actor.missing) {
+    return { skipped: true, message: '任务创建人不存在' };
+  }
+  const runUserId = userId || actor.id || null;
+
   runningTaskIds.add(tid);
   const runLogId = await generateId('sourcing_competitor_schedule_run');
   await db.execute(
     `INSERT INTO sourcing_competitor_schedule_run (
        F_Id, task_id, status, trigger_type, started_at, F_CreatorUserId, F_CreatorTime, F_DeleteMark
      ) VALUES (?,?,?,?,NOW(),?,NOW(),0)`,
-    [runLogId, tid, 'running', triggerType, userId || null]
+    [runLogId, tid, 'running', triggerType, runUserId]
   );
 
   const failures = [];
@@ -441,7 +505,7 @@ async function runScheduleTask(taskId, { triggerType = 'cron', userId = null, pu
   let includedIds = [];
 
   try {
-    const eligible = await resolveEligibleEnterprises(task);
+    const eligible = await resolveEligibleEnterprises(task, actor);
     includedIds = eligible.map((e) => String(e.id));
 
     const prevIds = await getLastIncludedEnterpriseIds(tid);
@@ -482,7 +546,7 @@ async function runScheduleTask(taskId, { triggerType = 'cron', userId = null, pu
           subject: task.email_subject,
           html,
           text,
-          userId,
+          userId: runUserId,
         });
       } catch (mailErr) {
         console.error('[竞品定时] 无企业通知邮件失败:', mailErr.message);
@@ -501,7 +565,7 @@ async function runScheduleTask(taskId, { triggerType = 'cron', userId = null, pu
     }
 
     for (const ent of eligible) {
-      const r = await runAnalysisForEnterprise(ent, userId, { publishVisitor });
+      const r = await runAnalysisForEnterprise(ent, runUserId, { publishVisitor });
       if (r.ok) successes.push(r);
       else failures.push(r);
     }
@@ -518,8 +582,8 @@ async function runScheduleTask(taskId, { triggerType = 'cron', userId = null, pu
           exportAll: false,
           exportBatchMode: 'latest',
           years: [],
-          psUser: null,
-          isAdmin: true,
+          psUser: actor.id ? { id: actor.id } : null,
+          isAdmin: !!actor.isAdmin,
         });
         if (files.length === 1) {
           attachments = [
@@ -565,7 +629,7 @@ async function runScheduleTask(taskId, { triggerType = 'cron', userId = null, pu
         html,
         text,
         attachments: attachments.length ? attachments : undefined,
-        userId,
+        userId: runUserId,
       });
     } catch (mailErr) {
       console.error('[竞品定时] 发送结果邮件失败:', mailErr.message);
@@ -720,6 +784,8 @@ async function initializeCompetitorScheduleTasks() {
 module.exports = {
   EXIT_STATUS_OPTIONS,
   DEFAULT_EMAIL_BODY,
+  isScheduleAdminUser,
+  enterpriseScopeForTask,
   listScheduleTasks,
   getScheduleTask,
   createScheduleTask,

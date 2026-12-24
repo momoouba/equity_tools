@@ -826,9 +826,11 @@ export default function ProjectSourcingIpoProjectsPage() {
             <Button type="outline" onClick={() => setShowBatchImport(true)}>
               批量导入
             </Button>
-            <Button type="outline" onClick={openSqlModal}>
-              定时更新
-            </Button>
+            {isAdmin ? (
+              <Button type="outline" onClick={openSqlModal}>
+                定时更新
+              </Button>
+            ) : null}
             <Button
               type="outline"
               onClick={() => {

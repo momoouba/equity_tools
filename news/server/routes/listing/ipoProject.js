@@ -7,7 +7,6 @@ const { rowsToCsv, sendCsv, formatCsvDateYmdSlash } = require('../../utils/listi
 const {
   getUserFromHeader,
   isAdminAccount,
-  canAccessListing,
   hasListingFeature,
   LISTING_FEATURE,
 } = require('../../utils/listing/listingAuth');
@@ -285,7 +284,7 @@ async function createIpoProject(req, res) {
   try {
     const user = await getUserFromHeader(req);
     if (!user) return unauthorized(res);
-    if (!(await canAccessListing(user.id, user.account))) return forbidden(res);
+    if (!(await hasListingFeature(user.id, user.account, LISTING_FEATURE.IPO_PROJECT))) return forbidden(res);
 
     const body = req.body || {};
     const project_no = await generateIpoProjectNo();
@@ -333,7 +332,7 @@ async function updateIpoProject(req, res) {
   try {
     const user = await getUserFromHeader(req);
     if (!user) return unauthorized(res);
-    if (!(await canAccessListing(user.id, user.account))) return forbidden(res);
+    if (!(await hasListingFeature(user.id, user.account, LISTING_FEATURE.IPO_PROJECT))) return forbidden(res);
 
     const fId = req.params.fId;
     const body = req.body || {};
@@ -386,7 +385,7 @@ async function softDeleteIpoProject(req, res) {
   try {
     const user = await getUserFromHeader(req);
     if (!user) return unauthorized(res);
-    if (!(await canAccessListing(user.id, user.account))) return forbidden(res);
+    if (!(await hasListingFeature(user.id, user.account, LISTING_FEATURE.IPO_PROJECT))) return forbidden(res);
 
     const fId = req.params.fId;
     const rows = await db.query(

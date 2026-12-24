@@ -59,6 +59,11 @@ const { initializeListingScheduledTasks } = require('./utils/listing/scheduledLi
 const { initializeScheduledTaskFromConfig: initializeNewsReanalysisTask } = require('./utils/scheduledNewsReanalysisTasks');
 const { ensureUploadsDir } = require('./utils/uploadsPath');
 const { clientSafeErrorMessage } = require('./utils/clientSafeError');
+const {
+  uploadRequestName,
+  brandingFilenames,
+  isSafeUploadBasename,
+} = require('./utils/publicBrandingUpload');
 
 const app = express();
 app.disable('x-powered-by');
@@ -160,49 +165,43 @@ app.use((req, res, next) => {
   next();
 });
 
-// 静态文件服务 - 提供 uploads 目录（与 system 路由上传落盘目录一致，可用 UPLOADS_DIR 覆盖）
+// 公开 uploads 只提供当前 Logo / 登录背景。BP 等业务文件走各自下载接口。
 const uploadsDir = ensureUploadsDir();
 
-// 添加调试中间件（记录静态文件请求）
-app.use('/api/uploads', (req, res, next) => {
-  // express.static 会自动去掉 /api/uploads 前缀，所以 req.path 已经是文件名了
-  const filePath = path.join(uploadsDir, path.basename(req.path || ''));
-  const exists = fs.existsSync(filePath);
-  console.log(`[Static File] Request: ${req.originalUrl}, Path: ${req.path}, File: ${filePath}, Exists: ${exists}`);
-  if (!exists && req.path !== '/') {
-    try {
-      const files = fs.readdirSync(uploadsDir);
-      console.log(`[Static File] Available files (first 10): ${files.slice(0, 10).join(', ')}`);
-    } catch (err) {
-      console.error(`[Static File] Cannot read directory:`, err.message);
-    }
-  }
-  next();
-});
+function brandingContentType(filePath) {
+  const lower = String(filePath || '').toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  return 'application/octet-stream';
+}
 
-// 配置静态文件服务
-app.use('/api/uploads', express.static(uploadsDir, {
-  setHeaders: (res, filePath) => {
-    // 设置缓存控制头
-    res.set('Cache-Control', 'public, max-age=86400');
-    // 设置内容类型
-    if (filePath.endsWith('.jpg') || filePath.endsWith('.jpeg')) {
-      res.set('Content-Type', 'image/jpeg');
-    } else if (filePath.endsWith('.png')) {
-      res.set('Content-Type', 'image/png');
-    }
-  },
-  dotfiles: 'ignore',
-  index: false
-}));
-
-// 磁盘无文件时从 system_file_storage 读取（避免容器重建、误删 uploads 后 Logo 丢失）
 app.use('/api/uploads', async (req, res, next) => {
-  const name = path.basename(req.path || '');
-  if (!name || name === '.' || name === '..') {
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    return res.status(405).end();
+  }
+  const name = uploadRequestName(req);
+  if (!name || !isSafeUploadBasename(name)) {
     return res.status(404).end();
   }
   try {
+    const allowed = await brandingFilenames();
+    if (!allowed.has(name)) {
+      return res.status(404).end();
+    }
+    const filePath = path.resolve(uploadsDir, name);
+    const root = path.resolve(uploadsDir) + path.sep;
+    if (!filePath.startsWith(root) && filePath !== path.resolve(uploadsDir)) {
+      return res.status(404).end();
+    }
+    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      res.set('Content-Type', brandingContentType(filePath));
+      if (method === 'HEAD') return res.end();
+      return res.sendFile(filePath);
+    }
     const rows = await db.query(
       'SELECT mime_type, file_data FROM system_file_storage WHERE filename = ? AND file_data IS NOT NULL LIMIT 1',
       [name]
@@ -212,16 +211,16 @@ app.use('/api/uploads', async (req, res, next) => {
     }
     const row = rows[0];
     const buf = Buffer.isBuffer(row.file_data) ? row.file_data : Buffer.from(row.file_data);
-    const targetPath = path.join(uploadsDir, name);
     try {
-      if (!fs.existsSync(targetPath)) {
-        fs.writeFileSync(targetPath, buf);
+      if (!fs.existsSync(filePath)) {
+        fs.writeFileSync(filePath, buf);
       }
     } catch (w) {
       console.warn('[uploads] 从数据库恢复文件写入磁盘失败:', name, w.message);
     }
     res.set('Cache-Control', 'public, max-age=86400');
-    res.set('Content-Type', row.mime_type || 'application/octet-stream');
+    res.set('Content-Type', row.mime_type || brandingContentType(name));
+    if (method === 'HEAD') return res.end();
     return res.send(buf);
   } catch (err) {
     if (err.message?.includes('system_file_storage')) {

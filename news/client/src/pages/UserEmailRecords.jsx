@@ -37,14 +37,9 @@ function UserEmailRecords({ activeTab: propActiveTab = 'records' }) {
 
   const fetchNewsEmailConfig = async () => {
     try {
-      const response = await axios.get('/api/system/email-configs', {
-        params: { page: 1, pageSize: 100 }
-      })
-      if (response.data.success) {
-        const newsConfig = response.data.data.find(config => config.app_name === '新闻舆情')
-        if (newsConfig) {
-          setEmailConfigId(newsConfig.id)
-        }
+      const response = await axios.get('/api/email/news-config-id')
+      if (response.data.success && response.data.data?.id) {
+        setEmailConfigId(response.data.data.id)
       }
     } catch (error) {
       console.error('获取邮件配置列表失败:', error)

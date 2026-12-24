@@ -37,5 +37,7 @@ rejects("SELECT * FROM t INTO OUTFILE '/tmp/x'");
 rejects('SELECT * FROM t INTO DUMPFILE "/tmp/x"');
 rejects('SELECT * FROM t FOR UPDATE');
 rejects('UPDATE t SET a = 1');
+rejects("SELECT LOAD_FILE('/etc/passwd')");
+rejects("SELECT pg_read_file('/etc/passwd')");
 
 console.log('safeExternalSql.test.js ok');
