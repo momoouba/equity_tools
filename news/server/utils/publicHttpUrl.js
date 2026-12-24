@@ -110,6 +110,43 @@ async function assertPublicHttpUrl(raw) {
   return parsed;
 }
 
+function extraHosts(envName) {
+  return String(process.env[envName] || '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function hostOf(parsed) {
+  return String(parsed.hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+}
+
+function hostAllowed(host, allowed) {
+  const name = String(host || '').toLowerCase();
+  if (!name) return false;
+  for (const item of allowed) {
+    if (name === item || name.endsWith(`.${item}`)) return true;
+  }
+  return false;
+}
+
+const QICHACHA_HOSTS = ['api.qichacha.com'];
+const SHANGHAI_HOSTS = ['114.141.181.181', '61.152.159.102'];
+const XINBANG_HOSTS = ['newrank.cn'];
+const LLM_HOST_SUFFIXES = [
+  'aliyuncs.com',
+  'openai.com',
+  'openai.azure.com',
+  'volces.com',
+  'baidu.com',
+  'baidubce.com',
+  'tencentcloudapi.com',
+  'tencent.com',
+  'di-matrix.ai',
+  'anthropic.com',
+  'googleapis.com',
+];
+
 async function axiosGetPublic(url, options = {}, hops = 0) {
   const current = await assertPublicHttpUrl(url);
   const userValidate = options.validateStatus;
@@ -132,8 +169,119 @@ async function axiosGetPublic(url, options = {}, hops = 0) {
   return response;
 }
 
+async function axiosPostPublic(url, data, options = {}) {
+  const current = await assertPublicHttpUrl(url);
+  return axios.post(current.href, data, {
+    ...options,
+    maxRedirects: 0,
+    lookup: publicLookup,
+  });
+}
+
+async function assertNewsApiUrl(raw, interfaceType) {
+  const parsed = await assertPublicHttpUrl(raw);
+  const host = hostOf(parsed);
+  const type = String(interfaceType || '').trim();
+
+  if (type === '企查查') {
+    const allowed = [...QICHACHA_HOSTS, ...extraHosts('QICHACHA_ALLOWED_HOSTS')];
+    if (parsed.protocol !== 'https:' || !hostAllowed(host, allowed)) throw blockedError();
+    return parsed;
+  }
+
+  if (
+    type === '上海国际集团'
+    || type === 'shanghai_international_financing'
+    || type.includes('融资')
+  ) {
+    const allowed = [...SHANGHAI_HOSTS, ...extraHosts('SHANGHAI_API_ALLOWED_HOSTS')];
+    if (!hostAllowed(host, allowed)) throw blockedError();
+    return parsed;
+  }
+
+  const xinbangAllow = [...XINBANG_HOSTS, ...extraHosts('NEWS_XINBANG_ALLOWED_HOSTS')];
+  if (extraHosts('NEWS_XINBANG_ALLOWED_HOSTS').length && !hostAllowed(host, xinbangAllow)) {
+    throw blockedError();
+  }
+  return parsed;
+}
+
+async function axiosGetNewsApi(url, options, interfaceType) {
+  await assertNewsApiUrl(url, interfaceType);
+  return axiosGetPublic(url, options);
+}
+
+async function axiosPostNewsApi(url, data, options, interfaceType) {
+  await assertNewsApiUrl(url, interfaceType);
+  return axiosPostPublic(url, data, options);
+}
+
+async function assertLlmEndpoint(raw, provider) {
+  const parsed = await assertPublicHttpUrl(raw);
+  if (parsed.protocol !== 'https:') throw blockedError();
+  const host = hostOf(parsed);
+  const extra = extraHosts('LLM_ALLOWED_HOSTS');
+  if (String(provider || '').toLowerCase() === 'gateway') return parsed;
+  if (/di-matrix\.ai$/i.test(host) || /(^|\.)gateway\./i.test(host)) return parsed;
+  if (hostAllowed(host, [...LLM_HOST_SUFFIXES, ...extra])) return parsed;
+  throw blockedError();
+}
+
+async function axiosPostLlm(url, data, options = {}, provider) {
+  const current = await assertLlmEndpoint(url, provider);
+  return axios.post(current.href, data, {
+    ...options,
+    maxRedirects: 0,
+    lookup: publicLookup,
+  });
+}
+
+async function axiosGetLlm(url, options = {}, provider) {
+  const current = await assertLlmEndpoint(url, provider);
+  return axios.get(current.href, {
+    ...options,
+    maxRedirects: 0,
+    lookup: publicLookup,
+  });
+}
+
+function isWechatArticleUrl(raw) {
+  try {
+    const parsed = new URL(String(raw || ''));
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return hostOf(parsed) === 'mp.weixin.qq.com';
+  } catch {
+    return false;
+  }
+}
+
+function resolveWechatArticleUrl(raw) {
+  if (!isWechatArticleUrl(raw)) return null;
+  try {
+    const parsed = new URL(String(raw));
+    const captchaHint = `${parsed.pathname}${parsed.search}`;
+    if (captchaHint.includes('wappoc_appmsgcaptcha') && parsed.searchParams.has('target_url')) {
+      const target = parsed.searchParams.get('target_url');
+      return isWechatArticleUrl(target) ? target : null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 module.exports = {
   assertPublicHttpUrl,
   axiosGetPublic,
+  axiosPostPublic,
+  assertNewsApiUrl,
+  axiosGetNewsApi,
+  axiosPostNewsApi,
+  assertLlmEndpoint,
+  axiosPostLlm,
+  axiosGetLlm,
+  isWechatArticleUrl,
+  resolveWechatArticleUrl,
   isBlockedIp,
 };

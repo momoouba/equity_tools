@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
 const { sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
+const { assertLlmEndpoint } = require('../utils/publicHttpUrl');
 
 const router = express.Router();
 
@@ -226,6 +227,12 @@ router.post('/', checkAdminPermission, async (req, res) => {
 
     await assertModelNameAllowedForProvider(provider, model_name);
 
+    try {
+      await assertLlmEndpoint(api_endpoint, provider);
+    } catch (urlErr) {
+      return res.status(400).json({ success: false, message: 'API 端点不在允许范围内' });
+    }
+
     const wireNorm = normalizeLlmConfigWireFields({
       provider,
       model_name,
@@ -349,6 +356,12 @@ router.put('/:id', checkAdminPermission, async (req, res) => {
       web_search_mode !== undefined ? normOptionalLlmField(web_search_mode) : undefined;
     const effReasoningEffort =
       reasoning_effort !== undefined ? normOptionalLlmField(reasoning_effort) : undefined;
+
+    try {
+      await assertLlmEndpoint(api_endpoint !== undefined ? api_endpoint : prev.api_endpoint, effProvider);
+    } catch (urlErr) {
+      return res.status(400).json({ success: false, message: 'API 端点不在允许范围内' });
+    }
 
     const wireNorm = normalizeLlmConfigWireFields({
       provider: effProvider,

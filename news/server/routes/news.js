@@ -1,6 +1,5 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
-const axios = require('axios');
 const XLSX = require('xlsx');
 const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
@@ -23,6 +22,7 @@ const {
 const { handleXinbangAccountFinish } = require('../utils/wewe/wewePrivateTeam');
 const { openSecret } = require('../utils/secretBox');
 const { requireAdminSession } = require('../middleware/requireWriteSession');
+const { axiosGetNewsApi, axiosPostNewsApi } = require('../utils/publicHttpUrl');
 
 /** 新闻舆情应用的 applications.id，用于收件管理与上市进展等应用隔离 */
 async function getNewsSentimentAppId() {
@@ -850,7 +850,7 @@ async function executeNewsSyncForConfig(config, range, options = {}) {
         console.log(`[新榜同步] 调用API - 公众号ID: "${account}", 时间范围: ${fetchFrom} 到 ${fetchTo}, 页码: ${page}`);
         console.log(`[新榜同步] API地址: ${request_url}`);
         
-        const response = await axios.post(request_url, 
+        const response = await axiosPostNewsApi(request_url, 
           params.toString(),
           {
             headers: {
@@ -858,7 +858,8 @@ async function executeNewsSyncForConfig(config, range, options = {}) {
               'Content-Type': content_type || 'application/x-www-form-urlencoded;charset=utf-8'
             },
             timeout: 30000
-          }
+          },
+          '新榜'
         );
         
         // 记录API响应状态
@@ -5156,13 +5157,13 @@ async function syncQichachaNewsData(configId = null, logId = null, customRange =
         );
 
         // 调用企查查接口（每个企业只调用一次）
-        const response = await axios.get(requestUrl, {
+        const response = await axiosGetNewsApi(requestUrl, {
           headers: {
             'Token': token,
             'Timespan': timestamp
           },
           timeout: 30000
-        });
+        }, '企查查');
 
         const qccHttpMs = Date.now() - qccReqT0;
         const bizStatusHead = String(response.data?.Status ?? response.data?.status ?? '');
@@ -6215,7 +6216,7 @@ async function syncShanghaiInternationalGroupExecPersData(configId = null, logId
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -6232,7 +6233,8 @@ async function syncShanghaiInternationalGroupExecPersData(configId = null, logId
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -6510,7 +6512,7 @@ async function syncShanghaiInternationalGroupDiscrdtExecData(configId = null, lo
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -6527,7 +6529,8 @@ async function syncShanghaiInternationalGroupDiscrdtExecData(configId = null, lo
             },
             timeout: 60000,
             transformRequest: [(data) => data]
-          }
+          },
+            '上海国际集团'
         );
 
         if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -6807,7 +6810,7 @@ async function syncShanghaiInternationalGroupRestrictHighConsData(configId = nul
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -6824,7 +6827,8 @@ async function syncShanghaiInternationalGroupRestrictHighConsData(configId = nul
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -7104,7 +7108,7 @@ async function syncShanghaiInternationalGroupAdminPnshData(configId = null, logI
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -7121,7 +7125,8 @@ async function syncShanghaiInternationalGroupAdminPnshData(configId = null, logI
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -7401,7 +7406,7 @@ async function syncShanghaiInternationalGroupFinalCaseData(configId = null, logI
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -7418,7 +7423,8 @@ async function syncShanghaiInternationalGroupFinalCaseData(configId = null, logI
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -7699,7 +7705,7 @@ async function syncShanghaiInternationalGroupJudgmentData(configId = null, logId
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -7716,7 +7722,8 @@ async function syncShanghaiInternationalGroupJudgmentData(configId = null, logId
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -7995,7 +8002,7 @@ async function syncShanghaiInternationalGroupCourtAnnouncementData(configId = nu
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -8012,7 +8019,8 @@ async function syncShanghaiInternationalGroupCourtAnnouncementData(configId = nu
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -8293,7 +8301,7 @@ async function syncShanghaiInternationalGroupCourtHearingData(configId = null, l
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -8310,7 +8318,8 @@ async function syncShanghaiInternationalGroupCourtHearingData(configId = null, l
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -8598,7 +8607,7 @@ async function syncShanghaiInternationalGroupFilingData(configId = null, logId =
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -8615,7 +8624,8 @@ async function syncShanghaiInternationalGroupFilingData(configId = null, logId =
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -8895,7 +8905,7 @@ async function syncShanghaiInternationalGroupDeliveryAnnouncementData(configId =
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -8912,7 +8922,8 @@ async function syncShanghaiInternationalGroupDeliveryAnnouncementData(configId =
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -9192,7 +9203,7 @@ async function syncShanghaiInternationalGroupBankrptReorgData(configId = null, l
         try {
           const uuid = require('crypto').randomUUID();
           const timestamp = String(Date.now());
-          const response = await axios.post(
+          const response = await axiosPostNewsApi(
             apiUrl,
             JSON.stringify({
               query_type: 'queryByCodeAndDate',
@@ -9209,7 +9220,8 @@ async function syncShanghaiInternationalGroupBankrptReorgData(configId = null, l
               },
               timeout: 60000,
               transformRequest: [(data) => data]
-            }
+            },
+            '上海国际集团'
           );
 
           if (!response.data || response.data.Code !== '200' || !Array.isArray(response.data.Data)) {
@@ -9565,7 +9577,7 @@ async function syncShanghaiInternationalGroupNewsData(configId = null, logId = n
 
         // 显式以 UTF-8 JSON 字符串发送，避免网关对报文格式的严格校验
         const bodyString = JSON.stringify(requestBody);
-        const response = await axios.post(apiUrl, bodyString, {
+        const response = await axiosPostNewsApi(apiUrl, bodyString, {
           headers: {
             'Content-Type': 'application/json; charset=UTF-8',
             'X-App-Id': String(xAppId).trim(),
@@ -9575,7 +9587,7 @@ async function syncShanghaiInternationalGroupNewsData(configId = null, logId = n
           },
           timeout: 60000,
           transformRequest: [(data) => data] // 不再让 axios 二次序列化
-        });
+        }, '上海国际集团');
 
         if (response.data && response.data.Code === '200' && response.data.Data) {
           const data = response.data.Data;
@@ -9985,7 +9997,7 @@ async function syncShanghaiInternationalGroupThsSubscriptionData(configId = null
         const timestamp = String(Date.now());
         const requestBody = { creditcode };
 
-        const response = await axios.post(
+        const response = await axiosPostNewsApi(
           apiUrl,
           JSON.stringify(requestBody),
           {
@@ -9998,7 +10010,8 @@ async function syncShanghaiInternationalGroupThsSubscriptionData(configId = null
             },
             timeout: 60000,
             transformRequest: [(data) => data]
-          }
+          },
+          '上海国际集团'
         );
 
         const statusCode = response.data?.status_code;

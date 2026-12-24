@@ -1,6 +1,7 @@
 'use strict';
 
-const axios = require('axios');
+const { llmPost } = require('./llmHttp');
+const { assertLlmEndpoint } = require('../publicHttpUrl');
 const FormDataMultipart = require('form-data');
 const {
   compatibleModeV1BaseUrl,
@@ -29,8 +30,9 @@ async function executeWithDeadlockRetry(db, sql, params, retries = 8) {
 
 async function dashScopeCompatibleFetchJson(url, apiKey, init = {}) {
   apiKey = openSecret(apiKey);
+  await assertLlmEndpoint(url, 'alibaba');
   const headers = { Authorization: `Bearer ${apiKey}`, ...(init.headers || {}) };
-  const r = await fetch(url, { ...init, headers });
+  const r = await fetch(url, { ...init, headers, redirect: 'error' });
   const text = await r.text();
   let data;
   try {
@@ -78,7 +80,7 @@ async function uploadDashScopeBatchJsonl(baseUrl, apiKey, jsonlUtf8, filename = 
     });
     let response;
     try {
-      response = await axios.post(`${baseUrl}/files`, form, {
+      response = await llmPost(`${baseUrl}/files`, form, {
         headers: {
           ...form.getHeaders(),
           Authorization: `Bearer ${apiKey}`,
@@ -175,8 +177,11 @@ async function pollDashScopeBatchUntilDone({
 
 async function downloadDashScopeFileContent(baseUrl, apiKey, fileId) {
   apiKey = openSecret(apiKey);
-  const outResp = await fetch(`${baseUrl}/files/${fileId}/content`, {
+  const contentUrl = `${baseUrl}/files/${fileId}/content`;
+  await assertLlmEndpoint(contentUrl, 'alibaba');
+  const outResp = await fetch(contentUrl, {
     headers: { Authorization: `Bearer ${apiKey}` },
+    redirect: 'error',
   });
   const outText = await outResp.text();
   if (!outResp.ok) {

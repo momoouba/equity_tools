@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { llmPost } = require('../llmHttp');
 const { invokePlainChat } = require('./plainChat');
 const { WIRE_PROTOCOL, WEB_SEARCH_MODE } = require('../llmConstants');
 const { errorBlob } = require('./openaiResponses');
@@ -96,7 +96,7 @@ async function invokeAnthropicMessages({
     `${logPrefix} POST ${endpoint} model=${model} anthropic_messages web_search=${wantSearch ? 1 : 0}${omitSampling ? ' omit_sampling=1' : ''}`
   );
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: anthropicHeaders(apiKey),
     timeout: timeout || 180000,
   });

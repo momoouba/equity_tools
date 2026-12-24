@@ -1,6 +1,5 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
-const axios = require('axios');
 const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
 const { logEmailConfigChange, logQichachaConfigChange, logShanghaiInternationalGroupConfigChange, logNewsConfigChange } = require('../utils/logger');
@@ -11,6 +10,7 @@ const { logWithTag, errorWithTag, warnWithTag } = require('../utils/logUtils');
 const psNewsIf = require('./project-sourcing/newsInterfaceConfigHelpers');
 const { initializeExternalDatabases } = require('../utils/externalDb');
 const { openSecret, sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
+const { axiosGetNewsApi, axiosPostNewsApi, assertNewsApiUrl } = require('../utils/publicHttpUrl');
 
 async function refreshActiveExternalDbPools() {
   const configs = await db.query(
@@ -299,6 +299,12 @@ router.post('/news-config', [
     }
     if (enabledRows[0].is_enabled !== 1) {
       return res.status(400).json({ success: false, message: `新闻类型"${finalNewsType}"尚未开发，暂不可选` });
+    }
+
+    try {
+      await assertNewsApiUrl(request_url, interfaceType);
+    } catch (urlErr) {
+      return res.status(400).json({ success: false, message: '请求地址不在允许范围内' });
     }
 
     // 根据frequency_type设置默认的send_frequency和send_time
@@ -597,6 +603,16 @@ router.put('/news-config/:id', [
       }
       updateFields.push('news_type = ?');
       updateValues.push(news_type);
+    }
+    if (request_url !== undefined || interface_type !== undefined) {
+      try {
+        await assertNewsApiUrl(
+          request_url !== undefined ? request_url : oldConfig.request_url,
+          interface_type !== undefined ? interface_type : oldConfig.interface_type
+        );
+      } catch (urlErr) {
+        return res.status(400).json({ success: false, message: '请求地址不在允许范围内' });
+      }
     }
     if (request_url !== undefined) {
       updateFields.push('request_url = ?');
@@ -1096,21 +1112,21 @@ router.post('/qichacha-config/:id/test', async (req, res) => {
         pageSize: '1',
         pageIndex: '1'
       });
-      const response = await axios.get(`https://api.qichacha.com/CompanyNews/SearchNews?${params.toString()}`, {
+      const response = await axiosGetNewsApi(`https://api.qichacha.com/CompanyNews/SearchNews?${params.toString()}`, {
         headers: { Token: token, Timespan: timestamp },
         timeout: 15000
-      });
+      }, '企查查');
       const status = response.data?.Status || response.data?.status;
       if (status === '200') {
         return res.json({ success: true, message: '接口连接成功' });
       }
       return res.json({ success: false, message: response.data?.Message || response.data?.message || '接口返回异常' });
     } else {
-      const response = await axios.get('https://api.qichacha.com/FuzzySearch/GetList', {
+      const response = await axiosGetNewsApi('https://api.qichacha.com/FuzzySearch/GetList', {
         params: { key: appKey, searchKey: '测试', pageIndex: 1 },
         headers: { Token: token, Timespan: timestamp },
         timeout: 15000
-      });
+      }, '企查查');
       const status = response.data?.Status || response.data?.status;
       if (status === '200') {
         return res.json({ success: true, message: '接口连接成功' });
@@ -1409,7 +1425,7 @@ router.post('/shanghai-international-group-config/:id/test', async (req, res) =>
       end_time: probeDay
     });
 
-    const response = await axios.post(
+    const response = await axiosPostNewsApi(
       apiUrl,
       bodyString,
       {
@@ -1422,7 +1438,8 @@ router.post('/shanghai-international-group-config/:id/test', async (req, res) =>
         },
         timeout: 60000,
         transformRequest: [(data) => data]
-      }
+      },
+      '上海国际集团'
     );
 
     if (response.data && response.data.Code === '200') {

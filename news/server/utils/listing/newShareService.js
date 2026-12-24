@@ -1,6 +1,6 @@
 const db = require('../../db');
 const { openSecret } = require('../secretBox');
-const axios = require('axios');
+const { llmPost } = require('../llm/llmHttp');
 const { normalizeDashScopeChatEndpoint, formatDashScopeHttpError } = require('../dashScopeOpenAICompat');
 const { createShanghaiDate, formatDateOnly } = require('./listingBeijingDate');
 const { runNewShareAkSync, runIpoApplyBackfillByCode, runHkIssueTotalWanFetch } = require('./newShareAkSync');
@@ -536,7 +536,7 @@ async function callAiModelForFullName(prompt, modelConfig) {
       top_p: requestTopP,
     };
     const postCompat = (body) =>
-      axios.post(endpoint, body, {
+      llmPost(endpoint, body, {
         headers: { Authorization: `Bearer ${modelConfig.api_key}`, 'Content-Type': 'application/json' },
         timeout: 90000,
       });
@@ -579,7 +579,7 @@ async function callAiModelForFullName(prompt, modelConfig) {
       },
     };
     try {
-      const resp = await axios.post(rawEndpoint || modelConfig.api_endpoint, requestData, {
+      const resp = await llmPost(rawEndpoint || modelConfig.api_endpoint, requestData, {
         headers: { Authorization: `Bearer ${modelConfig.api_key}`, 'Content-Type': 'application/json' },
         timeout: 60000,
       });

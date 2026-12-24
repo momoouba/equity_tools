@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { llmGet, llmPost } = require('../llmHttp');
 const {
   isGatewayAsyncResponsesEnabled,
   getResponsesPollIntervalMs,
@@ -95,7 +95,7 @@ async function pollResponsesUntilDone({
   let round = 0;
   while (Date.now() - start < pollMaxMs) {
     round += 1;
-    const res = await axios.get(pollUrl, {
+    const res = await llmGet(pollUrl, {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
@@ -167,7 +167,7 @@ async function invokeOpenAiResponses({
     `${logPrefix} responses submit_timeout_ms=${submitTimeout} request_timeout_ms=${requestTimeoutMs} poll_max_ms=${pollMaxMs}`
   );
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',

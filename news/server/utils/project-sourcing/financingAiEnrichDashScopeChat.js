@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { llmPost } = require('../llm/llmHttp');
 
 /** 是否开启深度思考（默认关；设 FINANCING_AI_ENABLE_THINKING=1 开启） */
 function isFinancingAiThinkingEnabled() {
@@ -148,7 +148,7 @@ async function postDashScopeChatWithSearchAndThinking({
   };
 
   const post = async ({ withSearch, withThinking }) => {
-    return axios.post(endpoint, buildBody({ withSearch, withThinking }), {
+    return llmPost(endpoint, buildBody({ withSearch, withThinking }), {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',

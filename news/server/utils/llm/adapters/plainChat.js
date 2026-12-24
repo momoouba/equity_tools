@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { llmPost } = require('../llmHttp');
 
 function extractChatContent(response) {
   const msg = response?.data?.choices?.[0]?.message;
@@ -52,7 +52,7 @@ async function invokePlainChat({
     `${logPrefix} POST ${endpoint} model=${model} web_search=${usedWebSearch ? 1 : 0}`
   );
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',

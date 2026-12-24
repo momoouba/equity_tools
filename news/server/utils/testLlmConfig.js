@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { llmPost } = require('./llm/llmHttp');
 const { resolveLlmProfile } = require('./llm/llmProfile');
 const { resolveEndpoint } = require('./llm/llmEndpoint');
 const { WIRE_PROTOCOL, WEB_SEARCH_MODE } = require('./llm/llmConstants');
@@ -90,7 +90,7 @@ async function testAnthropicMessages(config, profile, { maxTokens, temperature }
 
   console.log(`[测试AI模型] Anthropic Messages POST ${endpoint}`);
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       'x-api-key': String(config.api_key || '').trim().replace(/^Bearer\s+/i, ''),
       'anthropic-version': '2023-06-01',
@@ -119,7 +119,7 @@ async function testGeminiGenerateContent(config, profile, { maxTokens, temperatu
 
   console.log(`[测试AI模型] Gemini generateContent POST ${endpoint}`);
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       'x-goog-api-key': config.api_key,
       Authorization: `Bearer ${config.api_key}`,
@@ -170,7 +170,7 @@ async function testVolcengineResponses(config, profile, { maxTokens }) {
 
   console.log(`[测试AI模型] Volcengine Responses POST ${endpoint}`, JSON.stringify(body));
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       Authorization: `Bearer ${config.api_key}`,
       'Content-Type': 'application/json',
@@ -198,7 +198,7 @@ async function testVolcengineBot(config, { temperature, maxTokens, topP }) {
 
   console.log(`[测试AI模型] Volcengine Bot POST ${endpoint}`);
 
-  const response = await axios.post(endpoint, requestData, {
+  const response = await llmPost(endpoint, requestData, {
     headers: {
       Authorization: `Bearer ${config.api_key}`,
       'Content-Type': 'application/json',
@@ -216,7 +216,7 @@ async function testAlibabaNative(config, { temperature, maxTokens, topP }) {
     input: { messages: [{ role: 'user', content: TEST_MSG }] },
     parameters: { temperature, max_tokens: maxTokens, top_p: topP },
   };
-  const response = await axios.post(config.api_endpoint, requestData, {
+  const response = await llmPost(config.api_endpoint, requestData, {
     headers: {
       Authorization: `Bearer ${config.api_key}`,
       'Content-Type': 'application/json',
@@ -246,7 +246,7 @@ async function testResponses(config, profile, { maxTokens }) {
 
   console.log(`[测试AI模型] Responses POST ${endpoint}`, JSON.stringify(body));
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       Authorization: `Bearer ${config.api_key}`,
       'Content-Type': 'application/json',
@@ -277,7 +277,7 @@ async function testChatCompletions(config, profile, { temperature, maxTokens, to
     requestData.web_search_options = {};
   }
 
-  const response = await axios.post(endpoint, requestData, {
+  const response = await llmPost(endpoint, requestData, {
     headers: {
       Authorization: `Bearer ${config.api_key}`,
       'Content-Type': 'application/json',

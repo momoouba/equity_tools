@@ -11,13 +11,26 @@ import re
 import base64
 import requests
 from bs4 import BeautifulSoup
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, unquote, urljoin
 from PIL import Image
 import io
 import os
 from typing import Dict, List, Optional, Tuple
 
 from playwright_host import ensure_playwright_browser_path
+
+
+def is_allowed_wechat_url(url: str) -> bool:
+    try:
+        parsed = urlparse(str(url or '').strip())
+    except Exception:
+        return False
+    if parsed.scheme not in ('http', 'https'):
+        return False
+    if parsed.username or parsed.password:
+        return False
+    host = (parsed.hostname or '').lower().rstrip('.')
+    return host == 'mp.weixin.qq.com'
 
 class WeChatArticleExtractor:
     def __init__(self, image_model_config: Optional[Dict] = None):
@@ -53,6 +66,12 @@ class WeChatArticleExtractor:
         :return: 包含正文内容和图片信息的字典
         """
         try:
+            if not is_allowed_wechat_url(url):
+                return {
+                    'success': False,
+                    'error': '不是允许的微信公众号地址',
+                    'content': ''
+                }
             # 步骤1：处理URL（如果是验证页面，提取真实URL）
             actual_url = url
             if 'wappoc_appmsgcaptcha' in url and 'target_url' in url:
@@ -66,6 +85,12 @@ class WeChatArticleExtractor:
                         actual_url = urllib.parse.unquote(actual_url)
                 except Exception as e:
                     print(f"解析验证页面URL失败，使用原始URL: {str(e)}", file=sys.stderr)
+            if not is_allowed_wechat_url(actual_url):
+                return {
+                    'success': False,
+                    'error': '不是允许的微信公众号地址',
+                    'content': ''
+                }
             
             # 步骤2：爬取网页源码
             html_content = self._fetch_html(actual_url)
@@ -157,6 +182,9 @@ class WeChatArticleExtractor:
         :return: HTML内容，如果失败返回None
         """
         try:
+            if not is_allowed_wechat_url(url):
+                print("[Chromium] 拒绝非微信公众号地址", file=sys.stderr)
+                return None
             import subprocess
             import shutil
             import tempfile
@@ -305,6 +333,9 @@ class WeChatArticleExtractor:
         :param url: 文章URL
         :return: HTML内容
         """
+        if not is_allowed_wechat_url(url):
+            print("[Selenium] 拒绝非微信公众号地址", file=sys.stderr)
+            return None
         # 先尝试Firefox（避免Chromium的crashpad问题）
         firefox_html = self._fetch_html_with_selenium_firefox(url)
         if firefox_html:
@@ -320,6 +351,9 @@ class WeChatArticleExtractor:
         :return: HTML内容
         """
         try:
+            if not is_allowed_wechat_url(url):
+                print("[Selenium Firefox] 拒绝非微信公众号地址", file=sys.stderr)
+                return None
             from selenium import webdriver
             from selenium.webdriver.firefox.options import Options as FirefoxOptions
             from selenium.webdriver.firefox.service import Service as FirefoxService
@@ -463,6 +497,9 @@ class WeChatArticleExtractor:
         :return: HTML内容
         """
         try:
+            if not is_allowed_wechat_url(url):
+                print("[Selenium] 拒绝非微信公众号地址", file=sys.stderr)
+                return None
             from selenium import webdriver
             from selenium.webdriver.chrome.options import Options
             from selenium.webdriver.chrome.service import Service
@@ -662,9 +699,18 @@ class WeChatArticleExtractor:
                     locale='zh-CN'
                 )
                 page = context.new_page()
+
+                if not is_allowed_wechat_url(url):
+                    print("[Playwright] 拒绝非微信公众号地址", file=sys.stderr)
+                    browser.close()
+                    return None
                 
                 # 访问页面
                 page.goto(url, wait_until='networkidle', timeout=60000)
+                if not is_allowed_wechat_url(page.url):
+                    print("[Playwright] 跳转后不是微信公众号地址", file=sys.stderr)
+                    browser.close()
+                    return None
                 
                 # 等待页面加载完成（给JavaScript执行时间）
                 import time
@@ -712,19 +758,23 @@ class WeChatArticleExtractor:
         try:
             # 处理验证页面URL：如果是wappoc_appmsgcaptcha验证页面，提取target_url参数
             actual_url = url
+            if not is_allowed_wechat_url(url):
+                self.last_fetch_error = '不是允许的微信公众号地址'
+                print(f"[HTTP请求] 拒绝非微信公众号地址", file=sys.stderr)
+                return None
             if 'wappoc_appmsgcaptcha' in url and 'target_url' in url:
                 try:
-                    from urllib.parse import urlparse, parse_qs
                     parsed = urlparse(url)
                     params = parse_qs(parsed.query)
                     if 'target_url' in params and params['target_url']:
-                        actual_url = params['target_url'][0]
-                        # URL解码
-                        import urllib.parse
-                        actual_url = urllib.parse.unquote(actual_url)
+                        actual_url = unquote(params['target_url'][0])
                         print(f"检测到验证页面URL，提取真实文章URL: {actual_url}", file=sys.stderr)
                 except Exception as e:
                     print(f"解析验证页面URL失败，使用原始URL: {str(e)}", file=sys.stderr)
+            if not is_allowed_wechat_url(actual_url):
+                self.last_fetch_error = '不是允许的微信公众号地址'
+                print(f"[HTTP请求] 拒绝非微信公众号地址", file=sys.stderr)
+                return None
             
             # 添加延迟，避免请求过快
             import time
@@ -733,7 +783,15 @@ class WeChatArticleExtractor:
             # 设置更长的超时时间
             # 注意：微信公众号可能会根据请求特征进行反爬检测
             print(f"[HTTP请求] 开始请求URL: {actual_url[:100]}...", file=sys.stderr)
-            response = self.session.get(actual_url, timeout=60, allow_redirects=True)
+            response = self.session.get(actual_url, timeout=60, allow_redirects=False)
+            if response.is_redirect or response.status_code in (301, 302, 303, 307, 308):
+                location = response.headers.get('Location') or ''
+                next_url = urljoin(actual_url, location)
+                if not is_allowed_wechat_url(next_url):
+                    self.last_fetch_error = '跳转目标不是微信公众号地址'
+                    print(f"[HTTP请求] 拒绝跳转到非微信公众号地址", file=sys.stderr)
+                    return None
+                response = self.session.get(next_url, timeout=60, allow_redirects=False)
             response.raise_for_status()
             response.encoding = response.apparent_encoding or 'utf-8'
             
@@ -1284,6 +1342,13 @@ def main():
         sys.exit(1)
     
     url = sys.argv[1]
+    if not is_allowed_wechat_url(url):
+        print(json.dumps({
+            'success': False,
+            'error': '不是允许的微信公众号地址',
+            'content': ''
+        }, ensure_ascii=False))
+        sys.exit(1)
     
     # 读取图片识别模型配置（如果提供）
     image_model_config = None

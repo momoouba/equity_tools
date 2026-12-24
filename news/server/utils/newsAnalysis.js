@@ -1,5 +1,5 @@
-const axios = require('axios');
-const { axiosGetPublic } = require('./publicHttpUrl');
+const { axiosGetPublic, isWechatArticleUrl, resolveWechatArticleUrl } = require('./publicHttpUrl');
+const { llmGet, llmPost } = require('./llm/llmHttp');
 const iconv = require('iconv-lite');
 const db = require('../db');
 const { openSecret } = require('./secretBox');
@@ -3254,7 +3254,7 @@ class NewsAnalysis {
         
         // 微信公众号：仅 HTTP 提取；验证页失败即停，不走无头、不二次抓取
         let fetchedContent = null;
-        if (newsItem.source_url && newsItem.source_url.includes('mp.weixin.qq.com')) {
+        if (newsItem.source_url && isWechatArticleUrl(newsItem.source_url)) {
           try {
             console.log(`[ensureNewsContent] 检测到微信公众号URL，使用Python脚本提取内容: ${newsItem.source_url}`);
             const extractResult = await this.extractWeChatArticleContent(newsItem.source_url);
@@ -3648,7 +3648,7 @@ class NewsAnalysis {
     // 记录请求参数（用于调试）
     console.log(`[callAlibabaModelOpenAIFormat] 请求参数: 模型=${requestData.model}, temperature=${requestData.temperature}, max_tokens=${requestData.max_tokens}, prompt长度=${cleanedPrompt.length}字符, prompt token=${promptTokens}`);
 
-    const response = await axios.post(endpoint, requestData, {
+    const response = await llmPost(endpoint, requestData, {
       headers: {
         'Authorization': `Bearer ${config.api_key}`,
         'Content-Type': 'application/json'
@@ -3680,7 +3680,7 @@ class NewsAnalysis {
       }
     };
 
-    const response = await axios.post(config.api_endpoint, requestData, {
+    const response = await llmPost(config.api_endpoint, requestData, {
       headers: {
         'Authorization': `Bearer ${config.api_key}`,
         'Content-Type': 'application/json'
@@ -3740,7 +3740,7 @@ class NewsAnalysis {
       formData.append('file', fs.createReadStream(tempFilePath));
       formData.append('purpose', 'batch');
 
-      const uploadResponse = await axios.post(`${baseUrl}/files`, formData, {
+      const uploadResponse = await llmPost(`${baseUrl}/files`, formData, {
         headers: {
           'Authorization': `Bearer ${config.api_key}`,
           ...formData.getHeaders()
@@ -3758,7 +3758,7 @@ class NewsAnalysis {
       }
 
       // Step 2: 创建Batch任务
-      const batchResponse = await axios.post(`${baseUrl}/batches`, {
+      const batchResponse = await llmPost(`${baseUrl}/batches`, {
         input_file_id: fileId,
         endpoint: "/v1/chat/completions",
         completion_window: "24h"
@@ -3780,7 +3780,7 @@ class NewsAnalysis {
       while (Date.now() - startTime < maxWaitTime) {
         await new Promise(resolve => setTimeout(resolve, pollInterval));
         
-        const statusResponse = await axios.get(`${baseUrl}/batches/${batchId}`, {
+        const statusResponse = await llmGet(`${baseUrl}/batches/${batchId}`, {
           headers: {
             'Authorization': `Bearer ${config.api_key}`
           },
@@ -3793,7 +3793,7 @@ class NewsAnalysis {
           // Step 4: 下载结果
           const outputFileId = statusResponse.data.output_file_id;
           if (outputFileId) {
-            const resultResponse = await axios.get(`${baseUrl}/files/${outputFileId}/content`, {
+            const resultResponse = await llmGet(`${baseUrl}/files/${outputFileId}/content`, {
               headers: {
                 'Authorization': `Bearer ${config.api_key}`
               },
@@ -3846,7 +3846,7 @@ class NewsAnalysis {
       top_p: typeof config.top_p === 'string' ? parseFloat(config.top_p) : config.top_p
     };
 
-    const response = await axios.post(config.api_endpoint, requestData, {
+    const response = await llmPost(config.api_endpoint, requestData, {
       headers: {
         'Authorization': `Bearer ${config.api_key}`,
         'Content-Type': 'application/json'
@@ -7543,7 +7543,7 @@ ${enterpriseList}
           
           if (isContentDirty) {
             // 内容被污染，尝试从source_url提取内容
-            if (newsItem.source_url && newsItem.source_url.includes('mp.weixin.qq.com')) {
+            if (newsItem.source_url && isWechatArticleUrl(newsItem.source_url)) {
               try {
                 logWithTag('[补充新榜分析]', `新闻ID ${newsItem.F_Id} 内容被污染，尝试从微信公众号URL提取内容: ${newsItem.source_url}`);
                 const extractResult = await this.extractWeChatArticleContent(newsItem.source_url);
@@ -7773,21 +7773,10 @@ ${enterpriseList}
     try {
       const { spawn } = require('child_process');
       const path = require('path');
-      const { URL } = require('url');
-      
-      // 处理验证页面URL：如果是wappoc_appmsgcaptcha验证页面，提取target_url参数
-      let actualUrl = url;
-      try {
-        const urlObj = new URL(url);
-        if (urlObj.pathname.includes('wappoc_appmsgcaptcha') && urlObj.searchParams.has('target_url')) {
-          const targetUrl = urlObj.searchParams.get('target_url');
-          if (targetUrl) {
-            actualUrl = decodeURIComponent(targetUrl);
-            console.log(`[提取微信公众号文章] 检测到验证页面URL，提取真实文章URL: ${actualUrl}`);
-          }
-        }
-      } catch (urlError) {
-        console.warn(`[提取微信公众号文章] 解析URL失败，使用原始URL: ${urlError.message}`);
+
+      const actualUrl = resolveWechatArticleUrl(url);
+      if (!actualUrl) {
+        return { success: false, content: '', error: '不是允许的微信公众号地址' };
       }
       
       // ========== 图片识别模型配置获取已禁用 ==========
@@ -7925,7 +7914,7 @@ ${enterpriseList}
       
       if (!hasContent || isContentDirty) {
         // content为空或包含乱码，尝试从source_url提取内容
-        if (newsItem.source_url && newsItem.source_url.includes('mp.weixin.qq.com')) {
+        if (newsItem.source_url && isWechatArticleUrl(newsItem.source_url)) {
           try {
             logWithTag('[立即分析新榜新闻]', `content为空或包含乱码，尝试从微信公众号URL提取内容: ${newsItem.source_url}`);
             const extractResult = await this.extractWeChatArticleContent(newsItem.source_url);

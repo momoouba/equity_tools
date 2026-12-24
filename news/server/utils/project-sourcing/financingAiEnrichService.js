@@ -1,4 +1,4 @@
-const axios = require('axios');
+const { llmPost } = require('../llm/llmHttp');
 const FormDataMultipart = require('form-data');
 const crypto = require('crypto');
 const db = require('../../db');
@@ -1129,8 +1129,10 @@ function financingAiChatParamsFromConfig(config) {
 }
 
 async function dashScopeCompatibleFetchJson(url, apiKey, init = {}) {
+  const { assertLlmEndpoint } = require('../publicHttpUrl');
+  await assertLlmEndpoint(url, 'alibaba');
   const headers = { Authorization: `Bearer ${apiKey}`, ...(init.headers || {}) };
-  const r = await fetch(url, { ...init, headers });
+  const r = await fetch(url, { ...init, headers, redirect: 'error' });
   const text = await r.text();
   let data;
   try {
@@ -1170,7 +1172,7 @@ async function dashScopeUploadBatchInputJsonl(baseUrl, apiKey, jsonlUtf8, logCtx
   }
   let response;
   try {
-    response = await axios.post(url, form, {
+    response = await llmPost(url, form, {
       headers: {
         ...form.getHeaders(),
         Authorization: `Bearer ${apiKey}`,
@@ -1606,7 +1608,9 @@ async function pollAndApplyLargeBatchFileFinancingAiEnrich({
 
     const contentUrl = `${baseUrl}/files/${outputFileId}/content`;
     financingAiJobLog(batchId, 'batch_file', 'download_start', `GET files/.../content output_file_id=${outputFileId}`);
-    const outResp = await fetch(contentUrl, { headers: { Authorization: `Bearer ${openSecret(config.api_key)}` } });
+    const { assertLlmEndpoint } = require('../publicHttpUrl');
+    await assertLlmEndpoint(contentUrl, 'alibaba');
+    const outResp = await fetch(contentUrl, { headers: { Authorization: `Bearer ${openSecret(config.api_key)}` }, redirect: 'error' });
     const outText = await outResp.text();
     if (!outResp.ok) {
       throw new Error(`下载 Batch 输出失败 HTTP ${outResp.status}: ${outText.slice(0, 500)}`);
@@ -1847,7 +1851,7 @@ async function callDashScopeOpenAiChatNoSearch(systemContent, userContent, confi
     top_p,
   };
   try {
-    const response = await axios.post(endpoint, body, {
+    const response = await llmPost(endpoint, body, {
       headers: {
         Authorization: `Bearer ${openSecret(config.api_key)}`,
         'Content-Type': 'application/json',

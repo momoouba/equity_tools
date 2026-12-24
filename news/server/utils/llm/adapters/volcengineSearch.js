@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { llmPost } = require('../llmHttp');
 const { invokePlainChat } = require('./plainChat');
 const { extractResponsesText, errorBlob } = require('./openaiResponses');
 const {
@@ -64,7 +64,7 @@ async function invokeVolcengineBotChat({
 
   console.log(`${logPrefix} POST ${endpoint} model=${model} volcengine_bot=1`);
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
@@ -108,7 +108,7 @@ async function invokeVolcengineResponses({
     `${logPrefix} POST ${endpoint} model=${model} volcengine_responses web_search=${wantSearch ? 1 : 0}`
   );
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
@@ -158,7 +158,7 @@ async function invokeVolcengineChatWithTools({
 
   console.log(`${logPrefix} POST ${endpoint} model=${model} volcengine_chat_tools=1`);
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',

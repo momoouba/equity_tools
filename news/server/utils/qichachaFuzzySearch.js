@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { axiosGetNewsApi } = require('./publicHttpUrl');
 const crypto = require('crypto');
 const db = require('../db');
 const { openSecret } = require('./secretBox');
@@ -52,11 +52,11 @@ async function fetchQichachaFuzzyCompanies(keyword, opts = {}) {
   console.log(`[企查查API] FuzzySearch/GetList 请求开始 searchKey=${keyHint} pageIndex=${pageIndex} timeoutMs=15000`);
   let response;
   try {
-    response = await axios.get('https://api.qichacha.com/FuzzySearch/GetList', {
+    response = await axiosGetNewsApi('https://api.qichacha.com/FuzzySearch/GetList', {
       params: { key: appKey, searchKey, pageIndex },
       headers: { Token: token, Timespan: timespan },
       timeout: 15000,
-    });
+    }, '企查查');
   } catch (axiosErr) {
     const ms = Date.now() - t0;
     const st = axiosErr.response?.status;

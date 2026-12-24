@@ -2,7 +2,7 @@
  * 企查查「企业简介」CompanyBrief/GetInfo（文档 955 企业简介 V1.0）
  * Token：Md5(key + Timespan + SecretKey) 大写；配置与 /api/qichacha/search 一致：企业信息 + 启用。
  */
-const axios = require('axios');
+const { axiosGetNewsApi } = require('./publicHttpUrl');
 const crypto = require('crypto');
 const db = require('../db');
 const { openSecret } = require('./secretBox');
@@ -72,11 +72,11 @@ async function fetchCompanyBriefGetInfo(searchKey) {
   console.log(`[企查查API] CompanyBrief/GetInfo 请求开始 searchKey=${keyHint} timeoutMs=20000`);
   let response;
   try {
-    response = await axios.get(url, {
+    response = await axiosGetNewsApi(url, {
       params: { key: appKey, searchKey: key },
       headers: { Token: token, Timespan: timespan },
       timeout: 20000,
-    });
+    }, '企查查');
   } catch (axiosErr) {
     const ms = Date.now() - t0;
     const st = axiosErr.response?.status;

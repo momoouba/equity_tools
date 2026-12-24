@@ -1,4 +1,4 @@
-const axios = require('axios');
+const { axiosPostNewsApi } = require('../publicHttpUrl');
 const crypto = require('crypto');
 const db = require('../../db');
 const { openSecret } = require('../secretBox');
@@ -83,7 +83,7 @@ async function postDealDetailInfer(apiUrl, xAppId, apiKey, bodyObj) {
   const uuid = crypto.randomUUID();
   const timestamp = String(Date.now());
   const bodyString = JSON.stringify(bodyObj);
-  const response = await axios.post(apiUrl, bodyString, {
+  const response = await axiosPostNewsApi(apiUrl, bodyString, {
     headers: {
       'Content-Type': 'application/json; charset=UTF-8',
       'X-App-Id': String(xAppId).trim(),
@@ -93,7 +93,7 @@ async function postDealDetailInfer(apiUrl, xAppId, apiKey, bodyObj) {
     },
     timeout: 120000,
     transformRequest: [(data) => data],
-  });
+  }, 'shanghai_international_financing');
   return response.data;
 }
 

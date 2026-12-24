@@ -1,6 +1,6 @@
 'use strict';
 
-const axios = require('axios');
+const { llmPost } = require('../llmHttp');
 const { WIRE_PROTOCOL, WEB_SEARCH_MODE } = require('../llmConstants');
 const { errorBlob } = require('./openaiResponses');
 
@@ -75,7 +75,7 @@ async function invokeGeminiGenerateContent({
     `${logPrefix} POST ${endpoint} model=${model} gemini_generateContent google_search=${wantSearch ? 1 : 0}`
   );
 
-  const response = await axios.post(endpoint, body, {
+  const response = await llmPost(endpoint, body, {
     headers: geminiHeaders(apiKey),
     timeout: timeout || 180000,
   });
