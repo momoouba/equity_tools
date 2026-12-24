@@ -71,9 +71,16 @@ async function loadAccessibleIpoProjectRow(req, fId) {
   return { row, err: null };
 }
 
+function rejectPublishExternalSql(req, res) {
+  if (!req.publishLink) return false;
+  res.status(403).json({ success: false, message: '发布链接不能访问外部库查询' });
+  return true;
+}
+
 function registerIpoProjectSourcingRoutes(router) {
   router.get('/ipo-projects/sql-sync-setting', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishExternalSql(req, res)) return;
       const user = req.psUser;
       const configId = (req.query?.external_db_config_id || '').trim();
       const rows = configId
@@ -126,6 +133,7 @@ function registerIpoProjectSourcingRoutes(router) {
 
   router.put('/ipo-projects/sql-sync-setting', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishExternalSql(req, res)) return;
       const user = req.psUser;
       const body = req.body || {};
       const external_db_config_id = body.external_db_config_id || null;
@@ -200,6 +208,7 @@ function registerIpoProjectSourcingRoutes(router) {
 
   router.post('/ipo-projects/sql-sync-preview', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishExternalSql(req, res)) return;
       const body = req.body || {};
       const configId = body.external_db_config_id;
       const sql_text = (body.sql_text || '').trim();
@@ -225,6 +234,7 @@ function registerIpoProjectSourcingRoutes(router) {
 
   router.post('/ipo-projects/sql-sync-run', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
+      if (rejectPublishExternalSql(req, res)) return;
       const user = req.psUser;
       const body = req.body || {};
       let external_db_config_id = body.external_db_config_id;

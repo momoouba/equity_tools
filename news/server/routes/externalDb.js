@@ -10,6 +10,7 @@ const {
 const { isDrillName, recordSecurityEvent } = require('../utils/securityAudit');
 const { sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
 const { getUserFromHeader } = require('../utils/listing/listingAuth');
+const { assertReadOnlyExternalSql } = require('../utils/safeExternalSql');
 
 const router = express.Router();
 
@@ -415,10 +416,10 @@ router.post('/:id/query', [
     const { id } = req.params;
     const { sql, params = [] } = req.body;
 
-    // 安全检查：只允许SELECT查询
-    const trimmedSql = sql.trim().toUpperCase();
-    if (!trimmedSql.startsWith('SELECT')) {
-      return res.status(400).json({ success: false, message: '只允许执行SELECT查询语句' });
+    try {
+      assertReadOnlyExternalSql(sql);
+    } catch (sqlError) {
+      return res.status(400).json({ success: false, message: sqlError.message || '只允许执行只读查询' });
     }
 
     const { queryExternal } = require('../utils/externalDb');

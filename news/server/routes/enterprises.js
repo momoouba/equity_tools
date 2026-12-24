@@ -21,6 +21,7 @@ const {
 const { getApplicationIdByAppName } = require('../utils/applicationIdResolve');
 const { queryExternal, getExternalPool, createExternalPool } = require('../utils/externalDb');
 const { normalizeOptionalHttpUrl } = require('../utils/safeHttpUrl');
+const { assertReadOnlyExternalSql } = require('../utils/safeExternalSql');
 
 const router = express.Router();
 const { requireMutationSession } = require('../middleware/requireWriteSession');
@@ -1763,15 +1764,7 @@ async function executeSyncTask(
 
       // 执行SQL查询（带重试机制）
       try {
-        if (pool.constructor.name === 'Pool' && pool.query && typeof pool.query === 'function' && !pool.getConnection) {
-          // PostgreSQL
-          const result = await pool.query(sqlQuery);
-          externalData = result.rows;
-        } else {
-          // MySQL
-          const [rows] = await pool.query(sqlQuery);
-          externalData = rows;
-        }
+        externalData = await queryExternal(dbConfigId, sqlQuery);
         
         // 查询成功，跳出重试循环
         break;
@@ -2481,6 +2474,9 @@ async function executeSyncTask(
 // 根据数据库配置ID获取当前用户的定时任务（管理员可查任意，普通用户仅本人）；按 data_app_name 分应用存储
 router.get('/sync-task/by-db/:db_config_id', async (req, res) => {
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能访问外部库同步' });
+    }
     const { db_config_id } = req.params;
     const userRole = req.headers['x-user-role'] || 'user';
     const userId = req.headers['x-user-id'] || null;
@@ -2535,15 +2531,19 @@ router.post('/sync-task', [
       return res.status(400).json({ success: false, message: '无效的 data_app_name' });
     }
 
-    // 验证SQL语句（支持WITH语句和SELECT语句）
-    const sql = sql_query.trim().toUpperCase();
-    if (!sql.startsWith('SELECT') && !sql.startsWith('WITH')) {
-      return res.status(400).json({ success: false, message: 'SQL语句必须以SELECT或WITH开头' });
+    try {
+      assertReadOnlyExternalSql(sql_query);
+    } catch (sqlError) {
+      return res.status(400).json({ success: false, message: sqlError.message || 'SQL语句必须是只读查询' });
     }
 
     const userRole = req.headers['x-user-role'] || 'user';
     const userId = req.headers['x-user-id'] || null;
     const isAdmin = userRole === 'admin';
+
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能访问外部库同步' });
+    }
 
     try {
       await assertEnterpriseDataAppPermission(userId, userRole, dataAppName);
@@ -2635,6 +2635,10 @@ router.post('/sync-task/execute', [
     const userId = req.headers['x-user-id'] || null;
     const isAdmin = userRole === 'admin';
 
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能访问外部库同步' });
+    }
+
     try {
       await assertEnterpriseDataAppPermission(userId, userRole, dataAppName);
     } catch (e) {
@@ -2679,10 +2683,10 @@ router.post('/sync-task/execute', [
       }
     }
 
-    // 验证SQL语句（支持WITH语句和SELECT语句）
-    const sql = finalSqlQuery.trim().toUpperCase();
-    if (!sql.startsWith('SELECT') && !sql.startsWith('WITH')) {
-      return res.status(400).json({ success: false, message: 'SQL语句必须以SELECT或WITH开头' });
+    try {
+      assertReadOnlyExternalSql(finalSqlQuery);
+    } catch (sqlError) {
+      return res.status(400).json({ success: false, message: sqlError.message || 'SQL语句必须是只读查询' });
     }
 
     // 执行同步任务（写入对应应用的 invested_enterprises；按任务用户硬删除后全量重写）

@@ -3,6 +3,7 @@ const db = require('../../db');
 const { allocateConsecutiveIpoProjectNos } = require('./ipoProjectNumber');
 const { getApplicationIdByAppName } = require('../applicationIdResolve');
 const { getExternalPool, createExternalPool, queryExternal, closeExternalPool } = require('../externalDb');
+const { assertReadOnlyExternalSql } = require('../safeExternalSql');
 
 const IPO_FIELDS = [
   'project_name',
@@ -18,27 +19,7 @@ const IPO_FIELDS = [
 ];
 
 function assertReadOnlySql(sql) {
-  const s = String(sql || '')
-    .trim()
-    .replace(/^\s*\/\*[\s\S]*?\*\/\s*/gm, '');
-
-  // 拒绝多语句 SQL（分号分隔），防止 "SELECT 1; DROP TABLE ..." 攻击
-  // 简单策略：在去掉字符串字面量后，若存在分号则拒绝
-  const stripped = s.replace(/'(?:[^'\\]|\\.)*'/g, "''").replace(/`(?:[^`\\]|\\.)*`/g, '``');
-  if (stripped.includes(';')) {
-    throw new Error('仅允许单条 SELECT / WITH 查询，不允许包含分号的多语句 SQL');
-  }
-
-  const first = s.split(/\s+/)[0]?.toLowerCase();
-  if (first !== 'select' && first !== 'with') {
-    throw new Error('仅允许 SELECT / WITH 查询');
-  }
-
-  // SELECT ... INTO OUTFILE / INTO DUMPFILE 可写文件，INTO @var 可设置变量
-  const sUpper = s.toUpperCase();
-  if (/\bINTO\s+(OUTFILE|DUMPFILE)\b/.test(sUpper)) {
-    throw new Error('SELECT 中不允许使用 INTO OUTFILE / DUMPFILE');
-  }
+  assertReadOnlyExternalSql(sql);
 }
 
 function camelToSnake(str) {

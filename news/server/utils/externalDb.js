@@ -3,6 +3,7 @@ const mysql = require('mysql2/promise');
 const { noteConnectionFailures } = require('./securityAudit');
 const { Pool: PgPool } = require('pg');
 const { openSecret } = require('./secretBox');
+const { assertReadOnlyExternalSql } = require('./safeExternalSql');
 
 // 存储所有外部数据库连接池
 const externalPools = new Map();
@@ -168,7 +169,50 @@ async function ensureExternalPool(config) {
  * @param {{ timeoutMs?: number }} [options] - timeoutMs：查询超时（毫秒），超时后抛错
  * @returns {Promise<Array>} 查询结果
  */
+function isPostgresPool(pool) {
+  return pool && pool.constructor.name === 'Pool' && pool.query && typeof pool.query === 'function' && !pool.getConnection;
+}
+
+async function withReadOnlyQuery(pool, runner) {
+  if (isPostgresPool(pool)) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN READ ONLY');
+      const result = await runner(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (_) {
+        /* ignore rollback failure */
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.query('START TRANSACTION READ ONLY');
+    const result = await runner(connection);
+    await connection.query('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      await connection.query('ROLLBACK');
+    } catch (_) {
+      /* ignore rollback failure */
+    }
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 async function queryExternal(configId, sql, params = [], options = {}) {
+  const safeSql = assertReadOnlyExternalSql(sql);
   const pool = getExternalPool(configId);
   if (!pool) {
     throw new Error(`外部数据库连接不存在: ${configId}`);
@@ -176,37 +220,34 @@ async function queryExternal(configId, sql, params = [], options = {}) {
   const timeoutMs = options && options.timeoutMs > 0 ? options.timeoutMs : 0;
 
   try {
-    // 判断是 PostgreSQL 还是 MySQL
-    if (pool.constructor.name === 'Pool' && pool.query && typeof pool.query === 'function' && !pool.getConnection) {
-      // PostgreSQL
-      if (timeoutMs) {
-        const client = await pool.connect();
-        let timer;
-        try {
-          const result = await Promise.race([
-            client.query(sql, params),
-            new Promise((_, reject) => {
-              timer = setTimeout(() => {
-                const err = new Error(`外部查询超时（${Math.round(timeoutMs / 1000)} 秒）`);
-                err.code = 'ETIMEDOUT';
-                reject(err);
-              }, timeoutMs);
-            })
-          ]);
-          return result.rows;
-        } finally {
-          if (timer) clearTimeout(timer);
-          client.release();
+    return await withReadOnlyQuery(pool, async (conn) => {
+      if (isPostgresPool(pool)) {
+        if (timeoutMs) {
+          let timer;
+          try {
+            const result = await Promise.race([
+              conn.query(safeSql, params),
+              new Promise((_, reject) => {
+                timer = setTimeout(() => {
+                  const err = new Error(`外部查询超时（${Math.round(timeoutMs / 1000)} 秒）`);
+                  err.code = 'ETIMEDOUT';
+                  reject(err);
+                }, timeoutMs);
+              })
+            ]);
+            return result.rows;
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
         }
+        const result = await conn.query(safeSql, params);
+        return result.rows;
       }
-      const result = await pool.query(sql, params);
-      return result.rows;
-    } else {
-      // MySQL：timeout 需在 query 选项中设置
-      const queryArg = timeoutMs ? { sql, timeout: timeoutMs } : sql;
-      const [rows] = await pool.query(queryArg, params);
+
+      const queryArg = timeoutMs ? { sql: safeSql, timeout: timeoutMs } : safeSql;
+      const [rows] = await conn.query(queryArg, params);
       return rows;
-    }
+    });
   } catch (error) {
     console.error(`外部数据库查询失败 (${configId}):`, error.message);
     throw error;
