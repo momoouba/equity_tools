@@ -1,6 +1,6 @@
 # 多阶段构建 Dockerfile
 # 阶段1: 构建前端
-FROM node:18-slim AS frontend-builder
+FROM node:22-bookworm-slim AS frontend-builder
 
 WORKDIR /app/client
 
@@ -24,7 +24,7 @@ ENV NODE_OPTIONS=${NODE_OPTIONS}
 RUN npm run build
 
 # 阶段2: 构建后端并运行
-FROM node:18-slim
+FROM node:22-bookworm-slim
 
 WORKDIR /app
 
