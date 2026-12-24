@@ -26,11 +26,20 @@ function getMpRssConfig() {
   const baseUrl = String(
     dbBaseUrlOverride || process.env.MP_RSS_BASE_URL || 'http://we-mp-rss:8001'
   ).replace(/\/$/, '');
-  const username = process.env.MP_RSS_USERNAME || 'admin';
-  const password = process.env.MP_RSS_PASSWORD || 'admin@123';
+  const username = String(process.env.MP_RSS_USERNAME || '').trim();
+  const password = String(process.env.MP_RSS_PASSWORD || '').trim();
   const accessKey = String(process.env.MP_RSS_ACCESS_KEY || '').trim();
   const staticToken = String(process.env.MP_RSS_TOKEN || '').trim();
   return { baseUrl, username, password, accessKey, staticToken };
+}
+
+function assertMpRssCredentials() {
+  const cfg = getMpRssConfig();
+  if (cfg.accessKey || cfg.staticToken) return cfg;
+  if (cfg.username && cfg.password) return cfg;
+  const err = new Error('未配置 we-mp-rss 登录凭据');
+  err.code = 'MP_RSS_CREDENTIALS_MISSING';
+  throw err;
 }
 
 function buildClient(extraHeaders = {}) {
@@ -51,7 +60,7 @@ function unwrapPayload(data) {
 }
 
 async function ensureAuthHeaders() {
-  const { accessKey, staticToken } = getMpRssConfig();
+  const { accessKey, staticToken } = assertMpRssCredentials();
   if (accessKey) {
     return { Authorization: `AK-SK ${accessKey}` };
   }
@@ -548,6 +557,7 @@ module.exports = {
   setMpRssBaseUrlOverride,
   setWeweBaseUrlOverride: setMpRssBaseUrlOverride,
   getMpRssConfig,
+  assertMpRssCredentials,
   getWeweConfig,
   probeHealth,
   fetchAllFeedsJson,

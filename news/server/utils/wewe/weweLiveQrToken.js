@@ -5,12 +5,13 @@
 const crypto = require('crypto');
 
 function getSecret() {
-  return (
-    process.env.WEWE_LIVE_QR_SECRET ||
-    process.env.APP_SECRET ||
-    process.env.JWT_SECRET ||
-    'wewe-live-qr-dev-secret'
-  );
+  const secret = String(process.env.WEWE_LIVE_QR_SECRET || '').trim();
+  if (!secret || secret.length < 32 || secret.startsWith('请换') || secret === 'wewe-live-qr-dev-secret') {
+    const err = new Error('WEWE_LIVE_QR_SECRET 未配置或过短');
+    err.code = 'LIVE_QR_SECRET_MISSING';
+    throw err;
+  }
+  return secret;
 }
 
 function b64url(buf) {
@@ -32,6 +33,7 @@ function fromB64url(s) {
  * @returns {{ token: string, exp: number, expiresAt: string }}
  */
 function signLiveQrToken(options = {}) {
+  getSecret();
   const ttlHours = Math.min(168, Math.max(1, Number(options.ttlHours) || 48));
   const exp = Math.floor(Date.now() / 1000) + ttlHours * 3600;
   const payload = {
@@ -53,6 +55,11 @@ function signLiveQrToken(options = {}) {
  * @returns {{ ok: true, payload: object } | { ok: false, error: string }}
  */
 function verifyLiveQrToken(token) {
+  try {
+    getSecret();
+  } catch (_) {
+    return { ok: false, error: 'secret_unconfigured' };
+  }
   const raw = String(token || '').trim();
   const parts = raw.split('.');
   if (parts.length !== 2) return { ok: false, error: 'invalid_token' };

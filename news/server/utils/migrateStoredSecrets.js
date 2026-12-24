@@ -1,6 +1,6 @@
 'use strict';
 
-const { isSealed, sealSecret } = require('./secretBox');
+const { assertListingSecretKey, isCurrentGcm, isSealed, openSecret, sealSecret } = require('./secretBox');
 
 const COLUMNS = [
   { table: 'external_db_config', column: 'password' },
@@ -11,6 +11,9 @@ const COLUMNS = [
   { table: 'news_interface_config', column: 'api_key' },
   { table: 'shanghai_international_group_config', column: 'api_key' },
   { table: 'ai_model_config', column: 'api_key' },
+  { table: 'listing_data_config', column: 'ifind_username' },
+  { table: 'listing_data_config', column: 'ifind_password' },
+  { table: 'listing_data_config', column: 'ifind_token' },
 ];
 
 function quoteColumn(column) {
@@ -42,15 +45,24 @@ async function sealExistingColumn(pool, spec) {
      WHERE ${col} IS NOT NULL AND ${col} <> ''`
   );
   let n = 0;
+  let failed = 0;
   for (const row of rows) {
-    if (isSealed(row.secret)) continue;
-    const sealed = sealSecret(row.secret);
-    if (!sealed || sealed === row.secret) continue;
-    await pool.execute(
-      `UPDATE \`${spec.table}\` SET ${col} = ? WHERE \`F_Id\` = ?`,
-      [sealed, row.id]
-    );
-    n += 1;
+    if (isCurrentGcm(row.secret)) continue;
+    try {
+      const plain = isSealed(row.secret) ? openSecret(row.secret) : String(row.secret);
+      const sealed = sealSecret(plain);
+      if (!sealed || sealed === row.secret) continue;
+      await pool.execute(
+        `UPDATE \`${spec.table}\` SET ${col} = ? WHERE \`F_Id\` = ?`,
+        [sealed, row.id]
+      );
+      n += 1;
+    } catch (_) {
+      failed += 1;
+    }
+  }
+  if (failed) {
+    console.warn(`重封 ${spec.table}.${spec.column} 失败 ${failed} 条`);
   }
   return n;
 }
@@ -67,6 +79,7 @@ async function scrubSecretChangeLog(pool) {
 }
 
 async function migrateStoredSecrets(pool) {
+  assertListingSecretKey();
   let sealed = 0;
   for (const spec of COLUMNS) {
     try {

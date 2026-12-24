@@ -3,7 +3,7 @@
 #   cd news/deploy/we-mp-rss
 #   copy .env.example .env   # 按需改密码
 #   docker compose up -d
-# 管理页：http://127.0.0.1:8001  默认账号 admin / admin@123
+# 管理页：http://127.0.0.1:8001  账号口令来自 .env，不要使用公开默认口令
 # 文档：./README.md 、 https://github.com/rachelos/we-mp-rss
 
 services:
@@ -16,8 +16,8 @@ services:
     environment:
       TZ: Asia/Shanghai
       PORT: 8001
-      USERNAME: ${MP_RSS_USERNAME:-admin}
-      PASSWORD: ${MP_RSS_PASSWORD:-admin@123}
+      USERNAME: ${MP_RSS_USERNAME}
+      PASSWORD: ${MP_RSS_PASSWORD}
       # 微信读书直连采集（不经 wewe 死掉的 PLATFORM_URL 中转）
       GATHER.MODEL: ${GATHER_MODEL:-weread_mp}
       GATHER.CONTENT: ${GATHER_CONTENT:-True}

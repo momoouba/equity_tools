@@ -3642,7 +3642,7 @@ router.post('/database-config', [
         host,
         port,
         user,
-        password,
+        sealSecret(password),
         database,
         finalIsActive,
         userId,
@@ -3718,9 +3718,9 @@ router.put('/database-config/:id', [
       updateFields.push('`user` = ?');
       updateValues.push(user);
     }
-    if (password !== undefined && password !== null && password !== '') {
+    if (password !== undefined && password !== null && !isSecretPlaceholder(password)) {
       updateFields.push('password = ?');
-      updateValues.push(password);
+      updateValues.push(sealSecret(password));
     }
     if (database !== undefined) {
       updateFields.push('`database` = ?');
@@ -3782,7 +3782,7 @@ router.post('/database-config/test', async (req, res) => {
     if (!rejectUnlessDbConfigSession(req, res, { admin: true })) return;
     const { db_type, host, port, user, password, database } = req.body;
 
-    if (!host || !port || !user || !password || !database) {
+    if (!host || !port || !user || !password || !database || isSecretPlaceholder(password)) {
       return res.status(400).json({ success: false, message: '请填写完整的数据库配置信息' });
     }
 
@@ -3798,7 +3798,7 @@ router.post('/database-config/test', async (req, res) => {
         host: host,
         port: parseInt(port, 10),
         user: user,
-        password: password,
+        password: openSecret(password),
         database: database,
         connectTimeout: 5000
       });

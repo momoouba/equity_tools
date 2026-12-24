@@ -16,7 +16,7 @@ docker compose up -d
 ```
 
 - 管理页：http://127.0.0.1:8001
-- 默认账号：`admin` / `admin@123`（首次登录后请改密）
+- 账号口令写在 `.env` 的 `MP_RSS_USERNAME` / `MP_RSS_PASSWORD`，不要使用公开默认口令
 - JSON Feed：`http://127.0.0.1:8001/feed/{MP_WXS_xxx}.json`
 
 ## 新闻侧配置
@@ -29,8 +29,8 @@ docker compose up -d
 ```env
 MP_RSS_PROVIDER=werss
 MP_RSS_BASE_URL=http://we-mp-rss:8001
-MP_RSS_USERNAME=admin
-MP_RSS_PASSWORD=admin@123
+MP_RSS_USERNAME=请替换
+MP_RSS_PASSWORD=请替换
 ```
 
 5. 在 we-mp-rss 管理页完成「微信读书」扫码或粘贴 Cookie，并订阅目标公众号
@@ -77,7 +77,7 @@ docker compose up -d
 MP_RSS_PROVIDER=werss
 MP_RSS_BASE_URL=http://we-mp-rss:8001
 # 或 http://<内网IP>:8001
-MP_RSS_USERNAME=admin
+MP_RSS_USERNAME=<与 .env 一致>
 MP_RSS_PASSWORD=<与 .env 一致>
 ```
 

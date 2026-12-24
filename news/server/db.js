@@ -2,6 +2,7 @@
 process.env.TZ = 'Asia/Shanghai';
 // 加载 .env 文件，但不覆盖已存在的环境变量（Docker 环境变量优先级更高）
 require('dotenv').config({ override: false });
+require('./utils/secretBox').assertListingSecretKey();
 const mysql = require('mysql2/promise');
 const fs = require('fs');
 const path = require('path');

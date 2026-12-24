@@ -17,6 +17,7 @@ const cron = require('node-cron');
 const path = require('path');
 const fs = require('fs');
 const db = require('./db');
+const { assertListingSecretKey } = require('./utils/secretBox');
 const authRoutes = require('./routes/auth');
 const enterpriseRoutes = require('./routes/enterprises');
 const companyRoutes = require('./routes/companies');
@@ -471,6 +472,7 @@ app.use((req, res) => {
 // 等待数据库初始化完成后启动服务器
 async function startServer() {
   try {
+    assertListingSecretKey();
     // 等待数据库初始化（通过执行一个查询来确保数据库已就绪）
     try {
       await db.query('SELECT 1');

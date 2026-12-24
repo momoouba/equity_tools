@@ -233,9 +233,16 @@ async function runScanRemindTick(options = {}) {
     return { action: 'skip_quiet_hours', kind, phase: phaseInfo.phase };
   }
 
-  const { token, expiresAt: tokenExp } = signLiveQrToken({
-    ttlHours: Number(process.env.WEWE_LIVE_QR_TTL_HOURS) || 48
-  });
+  let token;
+  let tokenExp;
+  try {
+    ({ token, expiresAt: tokenExp } = signLiveQrToken({
+      ttlHours: Number(process.env.WEWE_LIVE_QR_TTL_HOURS) || 48
+    }));
+  } catch (e) {
+    console.warn(`[wewe催办] 活码签发失败: ${e.message}`);
+    return { action: 'skip_live_qr_secret', kind, phase: phaseInfo.phase };
+  }
   const liveUrl = buildLiveQrPageUrl(publicBaseUrl(options.req), token);
   const mail = buildScanMail({ kind, liveUrl, expiresAt: phaseInfo.expiresAt });
   const sendResult = await sendWeweOpsMail({
