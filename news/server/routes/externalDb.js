@@ -78,7 +78,7 @@ router.get('/', checkDatabaseConfigPermission('read'), async (req, res) => {
     });
   } catch (error) {
     console.error('获取外部数据库配置列表失败：', error);
-    res.status(500).json({ success: false, message: '获取外部数据库配置列表失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取外部数据库配置列表失败' });
   }
 });
 
@@ -106,7 +106,7 @@ router.get('/:id', checkDatabaseConfigPermission('read'), async (req, res) => {
     });
   } catch (error) {
     console.error('获取外部数据库配置失败：', error);
-    res.status(500).json({ success: false, message: '获取外部数据库配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取外部数据库配置失败' });
   }
 });
 
@@ -175,7 +175,7 @@ router.post('/', [
     });
   } catch (error) {
     console.error('创建外部数据库配置失败：', error);
-    res.status(500).json({ success: false, message: '创建外部数据库配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建外部数据库配置失败' });
   }
 });
 
@@ -292,7 +292,7 @@ router.put('/:id', [
     });
   } catch (error) {
     console.error('更新外部数据库配置失败：', error);
-    res.status(500).json({ success: false, message: '更新外部数据库配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新外部数据库配置失败' });
   }
 });
 
@@ -333,7 +333,7 @@ router.delete('/:id', checkDatabaseConfigPermission('write'), async (req, res) =
     });
   } catch (error) {
     console.error('删除外部数据库配置失败：', error);
-    res.status(500).json({ success: false, message: '删除外部数据库配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '删除外部数据库配置失败' });
   }
 });
 
@@ -369,7 +369,7 @@ router.post('/:id/test', checkDatabaseConfigPermission('write'), async (req, res
     });
   } catch (error) {
     console.error('测试外部数据库连接失败：', error);
-    res.status(500).json({ success: false, message: '测试连接失败：' + error.message });
+    res.status(500).json({ success: false, message: '测试连接失败' });
   }
 });
 
@@ -398,7 +398,7 @@ router.post('/test', [
     });
   } catch (error) {
     console.error('测试外部数据库连接失败：', error);
-    res.status(500).json({ success: false, message: '测试连接失败：' + error.message });
+    res.status(500).json({ success: false, message: '测试连接失败' });
   }
 });
 
@@ -432,7 +432,7 @@ router.post('/:id/query', [
     });
   } catch (error) {
     console.error('查询外部数据库失败：', error);
-    res.status(500).json({ success: false, message: '查询失败：' + error.message });
+    res.status(500).json({ success: false, message: '查询失败' });
   }
 });
 

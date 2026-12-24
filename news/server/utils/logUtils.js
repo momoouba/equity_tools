@@ -3,10 +3,18 @@
  * 提供带时间戳的日志输出函数
  */
 
+const { sanitizeLogText } = require('./clientSafeError');
+
 /**
  * 格式化时间为字符串（用于日志输出）
  * @returns {string} 格式化的时间字符串，格式：YYYY-MM-DD HH:mm:ss
  */
+
+function sanitizeLogArg(arg) {
+  if (typeof arg === 'string') return sanitizeLogText(arg, 2000);
+  return arg;
+}
+
 function getLogTimestamp() {
   const now = new Date();
   const year = now.getFullYear();
@@ -24,7 +32,7 @@ function getLogTimestamp() {
  */
 function logWithTimestamp(...args) {
   const timestamp = getLogTimestamp();
-  console.log(`[${timestamp}]`, ...args);
+  console.log(`[${timestamp}]`, ...args.map(sanitizeLogArg));
 }
 
 /**
@@ -33,7 +41,7 @@ function logWithTimestamp(...args) {
  */
 function errorWithTimestamp(...args) {
   const timestamp = getLogTimestamp();
-  console.error(`[${timestamp}]`, ...args);
+  console.error(`[${timestamp}]`, ...args.map(sanitizeLogArg));
 }
 
 /**
@@ -42,7 +50,7 @@ function errorWithTimestamp(...args) {
  */
 function warnWithTimestamp(...args) {
   const timestamp = getLogTimestamp();
-  console.warn(`[${timestamp}]`, ...args);
+  console.warn(`[${timestamp}]`, ...args.map(sanitizeLogArg));
 }
 
 /**
@@ -52,7 +60,7 @@ function warnWithTimestamp(...args) {
  */
 function logWithTag(tag, ...args) {
   const timestamp = getLogTimestamp();
-  console.log(`[${timestamp}] ${tag}`, ...args);
+  console.log(`[${timestamp}] ${tag}`, ...args.map(sanitizeLogArg));
 }
 
 /**
@@ -62,7 +70,7 @@ function logWithTag(tag, ...args) {
  */
 function errorWithTag(tag, ...args) {
   const timestamp = getLogTimestamp();
-  console.error(`[${timestamp}] ${tag}`, ...args);
+  console.error(`[${timestamp}] ${tag}`, ...args.map(sanitizeLogArg));
 }
 
 /**
@@ -72,7 +80,7 @@ function errorWithTag(tag, ...args) {
  */
 function warnWithTag(tag, ...args) {
   const timestamp = getLogTimestamp();
-  console.warn(`[${timestamp}] ${tag}`, ...args);
+  console.warn(`[${timestamp}] ${tag}`, ...args.map(sanitizeLogArg));
 }
 
 module.exports = {

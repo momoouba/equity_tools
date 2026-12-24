@@ -133,7 +133,7 @@ router.get('/', checkAdminPermission, async (req, res) => {
     console.error('错误堆栈：', error.stack);
     res.status(500).json({ 
       success: false, 
-      message: error.message || '查询失败',
+      message: '查询失败',
       error: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
@@ -230,7 +230,7 @@ router.post('/', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     console.error('新增提示词配置失败：', error);
-    res.status(500).json({ success: false, message: '添加失败：' + error.message });
+    res.status(500).json({ success: false, message: '添加失败' });
   }
 });
 
@@ -330,7 +330,7 @@ router.put('/:id', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     console.error('更新提示词配置失败：', error);
-    res.status(500).json({ success: false, message: '更新失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新失败' });
   }
 });
 
@@ -376,7 +376,7 @@ router.delete('/:id', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     console.error('删除提示词配置失败：', error);
-    res.status(500).json({ success: false, message: '删除失败：' + error.message });
+    res.status(500).json({ success: false, message: '删除失败' });
   }
 });
 
@@ -426,7 +426,7 @@ router.patch('/:id/toggle-active', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     console.error('切换提示词配置状态失败：', error);
-    res.status(500).json({ success: false, message: '操作失败：' + error.message });
+    res.status(500).json({ success: false, message: '操作失败' });
   }
 });
 

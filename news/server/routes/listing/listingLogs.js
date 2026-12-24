@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { getUserFromHeader, canAccessListing } = require('../../utils/listing/listingAuth');
 
@@ -38,7 +39,7 @@ async function listDataChangeLog(req, res) {
     return res.json({ success: true, data: rows });
   } catch (e) {
     console.error('listDataChangeLog', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -111,7 +112,7 @@ async function listSyncExecutionLog(req, res) {
     });
   } catch (e) {
     console.error('listSyncExecutionLog', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

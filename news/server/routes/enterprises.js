@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const multer = require('multer');
@@ -1130,7 +1131,7 @@ router.get('/export', async (req, res) => {
 
   } catch (error) {
     console.error('导出被投企业数据失败：', error);
-    res.status(500).json({ success: false, message: '导出失败：' + error.message });
+    res.status(500).json({ success: false, message: '导出失败' });
   }
 });
 
@@ -1249,14 +1250,13 @@ router.post('/', [
   } catch (error) {
     console.error('创建被投企业失败：', error);
     console.error('错误详情：', {
-      message: error.message,
+      message: clientSafeErrorMessage(error, '操作失败'),
       stack: error.stack,
       code: error.code
     });
     res.status(500).json({ 
       success: false, 
-      message: '创建失败：' + (error.message || '未知错误'),
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
+      message: '创建失败'
     });
   }
 });
@@ -1655,7 +1655,7 @@ router.post('/batch-import/upload', upload.single('file'), async (req, res) => {
         });
         successCount += 1;
       } catch (err) {
-        errors.push({ row: rowNumber, message: err.message });
+        errors.push({ row: rowNumber, message: '导入失败' });
       }
     }
 
@@ -2507,7 +2507,7 @@ router.get('/sync-task/by-db/:db_config_id', async (req, res) => {
     }
   } catch (error) {
     console.error('获取定时任务失败：', error);
-    res.status(500).json({ success: false, message: '获取任务失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取任务失败' });
   }
 });
 
@@ -2610,7 +2610,7 @@ router.post('/sync-task', [
     });
   } catch (error) {
     console.error('创建/更新同步任务失败：', error);
-    res.status(500).json({ success: false, message: '操作失败：' + error.message });
+    res.status(500).json({ success: false, message: '操作失败' });
   }
 });
 
@@ -2741,7 +2741,7 @@ router.post('/sync-task/execute', [
 
     res.status(500).json({ 
       success: false, 
-      message: '执行失败：' + error.message 
+      message: '执行失败' 
     });
   }
 });

@@ -146,11 +146,11 @@ class NewsAnalysis {
   async fetchContentFromUrl(url, accountName = '') {
     try {
       if (!url || typeof url !== 'string' || (!url.startsWith('http://') && !url.startsWith('https://'))) {
-        warnWithTag('[fetchContentFromUrl]', `无效的URL: ${url}`);
+        warnWithTag('[fetchContentFromUrl]', `无效的URL: ${require('./clientSafeError').sanitizeLogText(url)}`);
         return null;
       }
 
-      logWithTag('[fetchContentFromUrl]', `开始抓取网页内容: ${url}`);
+      logWithTag('[fetchContentFromUrl]', `开始抓取网页内容: ${require('./clientSafeError').sanitizeLogText(url)}`);
       
       const isCbnet = url.includes('cb.com.cn') || url.includes('cbnet.com');
       const isEncodingSensitive = ENCODING_SENSITIVE_DOMAINS.some(d => url.toLowerCase().includes(d));
@@ -360,7 +360,7 @@ class NewsAnalysis {
         throw error;
       }
       
-      errorWithTag('[fetchContentFromUrl]', `抓取网页内容失败: ${error.message}, URL: ${url}`);
+      errorWithTag('[fetchContentFromUrl]', `抓取网页内容失败: ${require('./clientSafeError').sanitizeLogText(error.message)}, URL: ${require('./clientSafeError').sanitizeLogText(url)}`);
       if (error.response) {
         errorWithTag('[fetchContentFromUrl]', `HTTP状态码: ${error.response.status}`);
       }

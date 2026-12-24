@@ -234,7 +234,7 @@ router.get('/', checkAuth, async (req, res) => {
     console.error('错误堆栈：', error.stack);
     res.status(500).json({ 
       success: false, 
-      message: '查询失败：' + (error.message || '未知错误') 
+      message: '查询失败' 
     });
   }
 });
@@ -343,7 +343,7 @@ router.post('/', checkAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('新增额外公众号失败：', error);
-    res.status(500).json({ success: false, message: '添加失败：' + error.message });
+    res.status(500).json({ success: false, message: '添加失败' });
   }
 });
 
@@ -429,7 +429,7 @@ router.put('/:id', checkAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('更新额外公众号失败：', error);
-    res.status(500).json({ success: false, message: '更新失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新失败' });
   }
 });
 
@@ -497,7 +497,7 @@ router.post('/batch-status', checkAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('批量改第三方公众号新榜获取状态失败：', error);
-    res.status(500).json({ success: false, message: '批量改新榜获取状态失败：' + error.message });
+    res.status(500).json({ success: false, message: '批量改新榜获取状态失败' });
   }
 });
 
@@ -540,7 +540,7 @@ router.delete('/:id', checkAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('删除额外公众号失败：', error);
-    res.status(500).json({ success: false, message: '删除失败：' + error.message });
+    res.status(500).json({ success: false, message: '删除失败' });
   }
 });
 
@@ -692,7 +692,7 @@ router.post('/batch-import', checkAuth, upload.single('file'), async (req, res) 
     });
   } catch (error) {
     console.error('批量导入失败：', error);
-    res.status(500).json({ success: false, message: '导入失败：' + error.message });
+    res.status(500).json({ success: false, message: '导入失败' });
   }
 });
 
@@ -780,7 +780,7 @@ router.get('/download-template', checkAuth, async (req, res) => {
     res.send(buffer);
   } catch (error) {
     console.error('下载模板失败：', error);
-    res.status(500).json({ success: false, message: '下载失败：' + error.message });
+    res.status(500).json({ success: false, message: '下载失败' });
   }
 });
 
@@ -859,7 +859,7 @@ router.get('/export', checkAuth, async (req, res) => {
     res.send(buffer);
   } catch (error) {
     console.error('导出额外公众号失败：', error);
-    res.status(500).json({ success: false, message: '导出失败：' + error.message });
+    res.status(500).json({ success: false, message: '导出失败' });
   }
 });
 

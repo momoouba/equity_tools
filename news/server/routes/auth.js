@@ -9,6 +9,7 @@ const { describeLoginSms } = require('../utils/sms/smsNotifyService');
 const { createSession, revokeSessionToken, revokeUserSessions, readBearer } = require('../utils/auth/sessionStore');
 const { buildClientUser } = require('../utils/auth/clientUser');
 const { isDrillName, recordSecurityEvent } = require('../utils/securityAudit');
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 const {
   loginClientAddress,
   recordLoginFailure,
@@ -151,7 +152,7 @@ router.post('/register', [
   } catch (error) {
     console.error('注册错误：', error);
     console.error('错误详情：', {
-      message: error.message,
+      message: clientSafeErrorMessage(error, '操作失败'),
       code: error.code,
       sqlState: error.sqlState,
       sqlMessage: error.sqlMessage,
@@ -176,8 +177,7 @@ router.post('/register', [
     
     res.status(500).json({ 
       success: false, 
-      message: '服务器错误：' + (error.message || '未知错误'),
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
+      message: '服务器错误'
     });
   }
 });
@@ -258,7 +258,7 @@ router.post('/login', [
   } catch (error) {
     const status = error.statusCode || 500;
     if (status >= 500) console.error('登录错误：', error);
-    res.status(status).json({ success: false, message: error.statusCode ? error.message : '服务器错误' });
+    res.status(status).json({ success: false, message: error.statusCode ? clientSafeErrorMessage(error, '服务器错误') : '服务器错误' });
   }
 });
 
@@ -275,7 +275,7 @@ router.post('/login/sms', async (req, res) => {
   } catch (error) {
     const status = error.statusCode || 500;
     if (status >= 500) console.error('重发登录验证码失败：', error);
-    res.status(status).json({ success: false, message: error.statusCode ? error.message : '验证码发送失败' });
+    res.status(status).json({ success: false, message: error.statusCode ? clientSafeErrorMessage(error, '验证码发送失败') : '验证码发送失败' });
   }
 });
 
@@ -307,7 +307,7 @@ router.post('/login/verify', async (req, res) => {
   } catch (error) {
     const status = error.statusCode || 500;
     if (status >= 500) console.error('校验登录验证码失败：', error);
-    res.status(status).json({ success: false, message: error.statusCode ? error.message : '登录失败' });
+    res.status(status).json({ success: false, message: error.statusCode ? clientSafeErrorMessage(error, '登录失败') : '登录失败' });
   }
 });
 
@@ -679,7 +679,7 @@ router.put('/users/:id/memberships', [
     });
   } catch (error) {
     console.error('更新用户会员等级失败：', error);
-    res.status(500).json({ success: false, message: '更新用户会员等级失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新用户会员等级失败' });
   }
 });
 
@@ -725,7 +725,7 @@ router.put('/users/:id/main-membership', [
     });
   } catch (error) {
     console.error('更新用户主会员等级失败：', error);
-    res.status(500).json({ success: false, message: '更新用户主会员等级失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新用户主会员等级失败' });
   }
 });
 
@@ -857,7 +857,7 @@ router.put('/profile', [
     });
   } catch (error) {
     console.error('更新用户信息失败：', error);
-    res.status(500).json({ success: false, message: '更新用户信息失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新用户信息失败' });
   }
 });
 
@@ -915,7 +915,7 @@ router.put('/change-password', [
     });
   } catch (error) {
     console.error('修改密码失败：', error);
-    res.status(500).json({ success: false, message: '修改密码失败：' + error.message });
+    res.status(500).json({ success: false, message: '修改密码失败' });
   }
 });
 

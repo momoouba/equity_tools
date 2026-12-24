@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 /**
  * P5：活码页 HTML + 公开 API（免登录，靠 HMAC token）
  * 页面：GET /wewe/live-qr?token=
@@ -61,7 +62,7 @@ router.get('/session', authLiveQr, async (req, res) => {
       token: req.liveQr
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -168,7 +169,7 @@ router.get('/poll', authLiveQr, async (req, res) => {
         /* fall through */
       }
     }
-    res.status(502).json({ success: false, message: e.message, body: e.body });
+    res.status(502).json({ success: false, message: '获取二维码失败' });
   }
 });
 

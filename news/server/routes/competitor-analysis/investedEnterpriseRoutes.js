@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const {
   enqueueManualInvestedEnterpriseAiEnrich,
@@ -60,7 +61,7 @@ function registerInvestedEnterpriseAiRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/invested-enterprises/ai-enrich-logs]', e);
-      res.status(500).json({ success: false, message: e.message || '查询失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -96,7 +97,7 @@ function registerInvestedEnterpriseAiRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/invested-enterprises/batch-ai-enrich]', e);
-      res.status(500).json({ success: false, message: e.message || '受理失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '受理失败') });
     }
   });
 
@@ -120,7 +121,7 @@ function registerInvestedEnterpriseAiRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/invested-enterprises/batch-qcc-company-brief]', e);
-      res.status(500).json({ success: false, message: e.message || '批量同步失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '批量同步失败') });
     }
   });
 
@@ -143,7 +144,7 @@ function registerInvestedEnterpriseAiRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/invested-enterprises/ai-enrich]', e);
-      res.status(500).json({ success: false, message: e.message || '受理失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '受理失败') });
     }
   });
 
@@ -163,7 +164,7 @@ function registerInvestedEnterpriseAiRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/invested-enterprises/qcc-company-brief]', e);
-      res.status(code).json({ success: false, message: e.message || '同步失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '同步失败') });
     }
   });
   /** 管理员：单条被投企业百科查词 */
@@ -202,7 +203,7 @@ function registerInvestedEnterpriseAiRoutes(router) {
       });
     } catch (e) {
       console.error('[competitor-analysis/invested-enterprises/baike-lookup]', e);
-      res.status(500).json({ success: false, message: e.message || '百科查词失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '百科查词失败') });
     }
   });
 
@@ -229,7 +230,7 @@ function registerInvestedEnterpriseAiRoutes(router) {
       });
     } catch (e) {
       console.error('[competitor-analysis/invested-enterprises/batch-baike-lookup]', e);
-      res.status(500).json({ success: false, message: e.message || '批量百科查词失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '批量百科查词失败') });
     }
   });
 }

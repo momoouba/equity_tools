@@ -3,6 +3,7 @@
 const express = require('express');
 const db = require('../db');
 const { SERVICE_ACCOUNT } = require('../utils/agent/contract');
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 const {
   listAssignees,
   listKeys,
@@ -43,7 +44,7 @@ router.use(requireSystemAdmin);
 function sendErr(res, err) {
   const code = err && (err.code === 400 || err.code === 404) ? err.code : 500;
   if (code === 500) console.error('[agent admin]', err);
-  res.status(code).json({ success: false, message: code === 500 ? '操作失败' : err.message });
+  res.status(code).json({ success: false, message: code === 500 ? '操作失败' : clientSafeErrorMessage(err, '操作失败', code) });
 }
 
 function paging(req) {

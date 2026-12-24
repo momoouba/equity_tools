@@ -58,6 +58,7 @@ const { initializeWeweRemindScheduledTasks } = require('./utils/wewe/scheduledWe
 const { initializeListingScheduledTasks } = require('./utils/listing/scheduledListingTasks');
 const { initializeScheduledTaskFromConfig: initializeNewsReanalysisTask } = require('./utils/scheduledNewsReanalysisTasks');
 const { ensureUploadsDir } = require('./utils/uploadsPath');
+const { clientSafeErrorMessage } = require('./utils/clientSafeError');
 
 const app = express();
 app.disable('x-powered-by');
@@ -440,7 +441,7 @@ app.use((err, req, res, next) => {
     const status = Number(err.status || err.statusCode) || (err.code === 'LIMIT_FILE_SIZE' ? 400 : 500);
     res.status(status).json({
       success: false,
-      message: status >= 500 ? '服务器内部错误' : (err.message || '请求失败')
+      message: status >= 500 ? '服务器内部错误' : clientSafeErrorMessage(err, '请求失败', status)
     });
   }
 });

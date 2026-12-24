@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { generateId } = require('../../utils/idGenerator');
 const {
@@ -74,7 +75,7 @@ async function getContext(req, res) {
     });
   } catch (e) {
     console.error('listing context', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -109,7 +110,7 @@ async function listRecipients(req, res) {
     return res.json({ success: true, data: rows });
   } catch (e) {
     console.error('listRecipients', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -171,7 +172,7 @@ async function createRecipient(req, res) {
     return res.json({ success: true, data: row[0] });
   } catch (e) {
     console.error('createRecipient', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -230,7 +231,7 @@ async function updateRecipient(req, res) {
     return res.json({ success: true, data: row[0] });
   } catch (e) {
     console.error('updateRecipient', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -267,7 +268,7 @@ async function deleteRecipient(req, res) {
     return res.json({ success: true });
   } catch (e) {
     console.error('deleteRecipient', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -315,7 +316,7 @@ async function sendTest(req, res) {
     return res.json({ success: true, message: '邮件已发送（按发件内容配置生成）' });
   } catch (e) {
     console.error('sendTest', e);
-    return res.status(500).json({ success: false, message: e.message || '发送失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '发送失败') });
   }
 }
 

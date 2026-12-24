@@ -146,7 +146,7 @@ router.post('/create', checkAuth, async (req, res) => {
     console.error('创建/更新分享链接失败:', error);
     res.status(500).json({
       success: false,
-      message: '创建/更新分享链接失败：' + error.message
+      message: '创建/更新分享链接失败'
     });
   }
 });
@@ -212,7 +212,7 @@ router.get('/current', checkAuth, async (req, res) => {
     console.error('获取当前分享链接失败:', error);
     res.status(500).json({
       success: false,
-      message: '获取当前分享链接失败：' + error.message
+      message: '获取当前分享链接失败'
     });
   }
 });
@@ -253,7 +253,7 @@ router.get('/list', checkAuth, async (req, res) => {
     console.error('获取分享链接列表失败:', error);
     res.status(500).json({
       success: false,
-      message: '获取分享链接列表失败：' + error.message
+      message: '获取分享链接列表失败'
     });
   }
 });
@@ -344,7 +344,7 @@ router.put('/:id', checkAuth, async (req, res) => {
     console.error('更新分享链接失败:', error);
     res.status(500).json({
       success: false,
-      message: '更新分享链接失败：' + error.message
+      message: '更新分享链接失败'
     });
   }
 });
@@ -384,7 +384,7 @@ router.delete('/:id', checkAuth, async (req, res) => {
     console.error('删除分享链接失败:', error);
     res.status(500).json({
       success: false,
-      message: '删除分享链接失败：' + error.message
+      message: '删除分享链接失败'
     });
   }
 });
@@ -444,7 +444,7 @@ router.get('/verify/:token', async (req, res) => {
     console.error('验证分享链接失败:', error);
     res.status(500).json({
       success: false,
-      message: '验证分享链接失败：' + error.message
+      message: '验证分享链接失败'
     });
   }
 });
@@ -527,7 +527,7 @@ router.post('/verify-password/:token', async (req, res) => {
     console.error('验证密码失败:', error);
     res.status(500).json({
       success: false,
-      message: '验证密码失败：' + error.message
+      message: '验证密码失败'
     });
   }
 });
@@ -832,7 +832,7 @@ router.get('/news/:token', async (req, res) => {
     console.error('获取分享的舆情信息失败:', error);
     res.status(500).json({
       success: false,
-      message: '获取舆情信息失败：' + error.message
+      message: '获取舆情信息失败'
     });
   }
 });

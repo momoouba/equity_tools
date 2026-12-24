@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 /**
  * H5 竞品分析只读：主体列表（含状态）+ 进度/结果摘要
  */
@@ -214,7 +215,7 @@ router.get('/competitor/subjects', async (req, res) => {
     });
   } catch (e) {
     console.error('[h5] competitor subjects', e);
-    return res.status(500).json({ success: false, message: e.message || '查询失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
   }
 });
 
@@ -303,7 +304,7 @@ router.get('/competitor/summary', async (req, res) => {
   } catch (e) {
     const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
     if (code === 500) console.error('[h5] competitor summary', e);
-    return res.status(code).json({ success: false, message: e.message || '查询失败' });
+    return res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
   }
 });
 

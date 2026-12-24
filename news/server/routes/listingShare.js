@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
@@ -114,7 +115,7 @@ router.post('/create', checkAuth, async (req, res) => {
     });
   } catch (e) {
     console.error('listingShare create', e);
-    return res.status(500).json({ success: false, message: e.message || '创建分享失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '创建分享失败') });
   }
 });
 
@@ -144,7 +145,7 @@ router.get('/current', checkAuth, async (req, res) => {
     });
   } catch (e) {
     console.error('listingShare current', e);
-    return res.status(500).json({ success: false, message: e.message || '获取分享失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '获取分享失败') });
   }
 });
 
@@ -171,7 +172,7 @@ router.get('/verify/:token', async (req, res) => {
     });
   } catch (e) {
     console.error('listingShare verify', e);
-    return res.status(500).json({ success: false, message: e.message || '验证失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '验证失败') });
   }
 });
 
@@ -194,7 +195,7 @@ router.post('/verify-password/:token', async (req, res) => {
     return res.json({ success: true });
   } catch (e) {
     console.error('listingShare verify-password', e);
-    return res.status(500).json({ success: false, message: e.message || '验证失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '验证失败') });
   }
 });
 
@@ -367,7 +368,7 @@ router.get('/data/:token', async (req, res) => {
     });
   } catch (e) {
     console.error('listingShare data', e);
-    return res.status(500).json({ success: false, message: e.message || '获取数据失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '获取数据失败') });
   }
 });
 
@@ -423,7 +424,7 @@ router.get('/project-progress-export/:token', async (req, res) => {
     sendCsv(res, `底层项目上市进展_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('listingShare project-progress-export', e);
-    return res.status(500).json({ success: false, message: e.message || '导出失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '导出失败') });
   }
 });
 
@@ -472,7 +473,7 @@ router.get('/ipo-progress-stats/:token', async (req, res) => {
     });
   } catch (e) {
     console.error('listingShare ipo-progress-stats', e);
-    return res.status(500).json({ success: false, message: e.message || '获取统计失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '获取统计失败') });
   }
 });
 
@@ -513,7 +514,7 @@ router.get('/ipo-progress-data/:token', async (req, res) => {
     return res.json({ success: true, data: { list: rows, total, page, pageSize } });
   } catch (e) {
     console.error('listingShare ipo-progress-data', e);
-    return res.status(500).json({ success: false, message: e.message || '获取数据失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '获取数据失败') });
   }
 });
 
@@ -553,7 +554,7 @@ router.get('/ipo-progress-export/:token', async (req, res) => {
     sendCsv(res, `上市信息表_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('listingShare ipo-progress-export', e);
-    return res.status(500).json({ success: false, message: e.message || '导出失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '导出失败') });
   }
 });
 

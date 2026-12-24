@@ -10,6 +10,7 @@ const {
   runCompetitorMigration,
 } = require('../../utils/scheduledCompetitorMigrationTasks');
 const { requireAdmin } = require('../../utils/competitor-analysis/competitorAnalysisRouteAuth');
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 
 function registerCompetitorMigrationRoutes(router) {
   // 获取迁移配置
@@ -19,7 +20,7 @@ function registerCompetitorMigrationRoutes(router) {
       res.json({ success: true, data: config });
     } catch (err) {
       console.error('[competitor-migration/config] GET 失败:', err);
-      res.status(500).json({ success: false, message: err.message });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(err, '操作失败') });
     }
   });
 
@@ -38,7 +39,7 @@ function registerCompetitorMigrationRoutes(router) {
       res.json({ success: true, message: '配置已更新', data: config });
     } catch (err) {
       console.error('[competitor-migration/config] PUT 失败:', err);
-      res.status(400).json({ success: false, message: err.message });
+      res.status(400).json({ success: false, message: clientSafeErrorMessage({ ...err, statusCode: 400 }, '更新配置失败') });
     }
   });
 
@@ -53,7 +54,7 @@ function registerCompetitorMigrationRoutes(router) {
       });
     } catch (err) {
       console.error('[competitor-migration/run] POST 失败:', err);
-      res.status(500).json({ success: false, message: err.message });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(err, '操作失败') });
     }
   });
 }

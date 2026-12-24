@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { rowsToCsv, sendCsv, formatCsvDateYmdSlash } = require('../../utils/listing/listingCsv');
 const { buildCompetitorAnalysisIpoWhereClause } = require('../../utils/competitor-analysis/ipoProjectSourcingListFilter');
@@ -127,7 +128,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/sql-sync-setting GET]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -202,7 +203,7 @@ function registerIpoProjectSourcingRoutes(router) {
       return res.json({ success: true, data: saved[0] });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/sql-sync-setting PUT]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -276,7 +277,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/sql-sync-run]', e);
-      return res.status(400).json({ success: false, message: e.message || '服务器错误' });
+      return res.status(400).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -325,7 +326,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/ai-enrich-logs]', e);
-      res.status(500).json({ success: false, message: e.message || '查询失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -361,7 +362,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/batch-ai-enrich]', e);
-      res.status(500).json({ success: false, message: e.message || '受理失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '受理失败') });
     }
   });
 
@@ -384,7 +385,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/batch-qcc-company-brief]', e);
-      res.status(500).json({ success: false, message: e.message || '批量同步失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '批量同步失败') });
     }
   });
 
@@ -408,7 +409,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/qcc-company-brief-sync-all-filtered]', e);
-      res.status(500).json({ success: false, message: e.message || '同步失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '同步失败') });
     }
   });
 
@@ -449,7 +450,7 @@ function registerIpoProjectSourcingRoutes(router) {
       sendCsv(res, `底层项目_竞品分析_${Date.now()}.csv`, csv);
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/export]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -480,7 +481,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -545,7 +546,7 @@ function registerIpoProjectSourcingRoutes(router) {
       return res.json({ success: true, data: row });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects POST]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -553,7 +554,7 @@ function registerIpoProjectSourcingRoutes(router) {
     try {
       const fid = String(req.params.f_id || '').trim();
       const { err } = await loadAccessibleIpoProjectRow(req, fid);
-      if (err) return res.status(err.status).json({ success: false, message: err.message });
+      if (err) return res.status(err.status).json({ success: false, message: clientSafeErrorMessage(err, '操作失败') });
       const body = req.body || {};
       const checks = [
         ['project_name', '项目简称'],
@@ -610,7 +611,7 @@ function registerIpoProjectSourcingRoutes(router) {
       return res.json({ success: true, data: updated[0] });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects PUT]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -618,7 +619,7 @@ function registerIpoProjectSourcingRoutes(router) {
     try {
       const fid = String(req.params.f_id || '').trim();
       const { err } = await loadAccessibleIpoProjectRow(req, fid);
-      if (err) return res.status(err.status).json({ success: false, message: err.message });
+      if (err) return res.status(err.status).json({ success: false, message: clientSafeErrorMessage(err, '操作失败') });
       const user = req.psUser;
       const now = new Date();
       await db.execute(
@@ -628,7 +629,7 @@ function registerIpoProjectSourcingRoutes(router) {
       return res.json({ success: true, message: '已删除' });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects DELETE]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -636,7 +637,7 @@ function registerIpoProjectSourcingRoutes(router) {
     try {
       const fid = String(req.params.f_id || '').trim();
       const { err } = await loadAccessibleIpoProjectRow(req, fid);
-      if (err) return res.status(err.status).json({ success: false, message: err.message });
+      if (err) return res.status(err.status).json({ success: false, message: clientSafeErrorMessage(err, '操作失败') });
       const rows = await db.query(
         `SELECT d.*, u.account AS change_user_account
          FROM data_change_log d
@@ -649,7 +650,7 @@ function registerIpoProjectSourcingRoutes(router) {
       return res.json({ success: true, data: rows });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/change-log]', e);
-      res.status(500).json({ success: false, message: e.message || '服务器错误' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
     }
   });
 
@@ -672,7 +673,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/ai-enrich]', e);
-      res.status(500).json({ success: false, message: e.message || '受理失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '受理失败') });
     }
   });
 
@@ -691,7 +692,7 @@ function registerIpoProjectSourcingRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/ipo-projects/qcc-company-brief]', e);
-      res.status(code).json({ success: false, message: e.message || '同步失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '同步失败') });
     }
   });
 
@@ -731,7 +732,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/baike-lookup]', e);
-      res.status(500).json({ success: false, message: e.message || '百科查词失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '百科查词失败') });
     }
   });
 
@@ -751,7 +752,7 @@ function registerIpoProjectSourcingRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/ipo-projects/batch-baike-lookup]', e);
-      res.status(500).json({ success: false, message: e.message || '批量百科查词失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '批量百科查词失败') });
     }
   });
 }

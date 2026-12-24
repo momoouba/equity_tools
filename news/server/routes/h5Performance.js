@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 /**
  * H5 业绩看板只读：日期列表 / 版本列表 / 看板四板块聚合
  */
@@ -77,7 +78,7 @@ router.get('/performance/dates', async (req, res) => {
     return res.json({ success: true, data: { dates } });
   } catch (e) {
     console.error('[h5] performance/dates', e);
-    return res.status(500).json({ success: false, message: e.message || '获取日期失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '获取日期失败') });
   }
 });
 
@@ -117,7 +118,7 @@ router.get('/performance/versions', async (req, res) => {
     return res.json({ success: true, data: { versions } });
   } catch (e) {
     console.error('[h5] performance/versions', e);
-    return res.status(500).json({ success: false, message: e.message || '获取版本失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '获取版本失败') });
   }
 });
 
@@ -167,7 +168,7 @@ router.get('/performance/board', async (req, res) => {
     });
   } catch (e) {
     console.error('[h5] performance/board', e);
-    return res.status(500).json({ success: false, message: e.message || '获取看板失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '获取看板失败') });
   }
 });
 

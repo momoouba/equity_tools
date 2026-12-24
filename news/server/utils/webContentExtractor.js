@@ -16,7 +16,7 @@ class WebContentExtractor {
    */
   async fetchWebContent(url) {
     try {
-      console.log(`[网页抓取] 开始抓取网页内容: ${url}`);
+      console.log(`[网页抓取] 开始抓取网页内容: ${require('./clientSafeError').sanitizeLogText(url)}`);
       
       const response = await axiosGetPublic(url, {
         timeout: 30000,

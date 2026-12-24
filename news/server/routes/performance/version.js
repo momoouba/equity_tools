@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 /**
  * 业绩看板应用 - 版本管理路由
  */
@@ -573,7 +574,7 @@ async function executeConfiguredSql(row, ctx) {
       ...logBase,
       event: 'fail',
       durationMs,
-      message: err.message
+      message: clientSafeErrorMessage(err, '操作失败')
     });
     if (!String(err.message || '').includes(`数据接口「${name}」`)) {
       err.message = `数据接口「${name}」执行失败: ${err.message}`;
@@ -1001,7 +1002,7 @@ router.post('/', async (req, res) => {
     console.error('创建版本失败:', error);
     res.status(500).json({
       success: false,
-      message: '创建版本失败: ' + error.message,
+      message: '创建版本失败',
       data: {
         version: error.failedVersion || null,
         runLogs: error.versionRunLogs || []

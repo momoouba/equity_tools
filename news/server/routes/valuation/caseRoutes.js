@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { requireProjectValuationAccess } = require('../../utils/valuation/routeAuth');
 const {
@@ -86,7 +87,7 @@ function paging(req) {
 function sendErr(res, e) {
   const code = [400, 403, 404, 409].includes(e.code) ? e.code : 500;
   if (code === 500) console.error('[valuation]', e);
-  const body = { success: false, message: e.message || '服务器错误' };
+  const body = { success: false, message: clientSafeErrorMessage(e, '服务器错误') };
   if (code === 409) body.accepted = false;
   return res.status(code).json(body);
 }
@@ -140,7 +141,7 @@ function registerValuationRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 'NO_CONFIG' ? 400 : 500;
       if (code === 500) console.error('[valuation/qcc-fuzzy-lookup]', e);
-      return res.status(code).json({ success: false, message: e.message || '企查查查询失败' });
+      return res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '企查查查询失败') });
     }
   });
 

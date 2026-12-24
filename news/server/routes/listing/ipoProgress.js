@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { rowsToCsv, sendCsv, formatCsvDateYmdSlash } = require('../../utils/listing/listingCsv');
 const {
@@ -128,7 +129,7 @@ async function listIpoProgress(req, res) {
     return res.json({ success: true, data: { list: rows, total, page, pageSize } });
   } catch (e) {
     console.error('listIpoProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -155,7 +156,7 @@ async function listIpoProgressFilterOptions(req, res) {
     return res.json({ success: true, data: { exchanges, boards, statuses } });
   } catch (e) {
     console.error('listIpoProgressFilterOptions', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -195,7 +196,7 @@ async function exportIpoProgressCsv(req, res) {
     sendCsv(res, `上市信息表_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('exportIpoProgressCsv', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -239,7 +240,7 @@ async function fetchIpoProgressStats(req, res) {
     });
   } catch (e) {
     console.error('fetchIpoProgressStats', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -323,7 +324,7 @@ async function createIpoProgress(req, res) {
     return res.json({ success: true, data: rows[0] });
   } catch (e) {
     console.error('createIpoProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -366,7 +367,7 @@ async function updateIpoProgress(req, res) {
     return res.json({ success: true, data: updated[0] });
   } catch (e) {
     console.error('updateIpoProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -389,7 +390,7 @@ async function softDeleteIpoProgress(req, res) {
     return res.json({ success: true });
   } catch (e) {
     console.error('softDeleteIpoProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -422,7 +423,7 @@ async function getIpoProgressRecheck(req, res) {
     });
   } catch (e) {
     console.error('getIpoProgressRecheck', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -447,7 +448,7 @@ async function postIpoProgressBackfillTimeline(req, res) {
     return res.json({ success: true, data: { backfill, cleanup } });
   } catch (e) {
     console.error('postIpoProgressBackfillTimeline', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const { runListingMatchBatch, tryBeginListingMatchBatch, releaseListingMatchBatchHold } = require('../../utils/listing/listingMatchRunner');
 const { getUserFromHeader, isAdminAccount, canAccessListing } = require('../../utils/listing/listingAuth');
 const db = require('../../db');
@@ -103,7 +104,7 @@ async function runMatch(req, res) {
     });
   } catch (e) {
     console.error('runMatch', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

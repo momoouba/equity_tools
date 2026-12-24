@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { rowsToCsv, sendCsv } = require('../../utils/listing/listingCsv');
 const { getUserFromHeader, canAccessListing } = require('../../utils/listing/listingAuth');
@@ -62,7 +63,7 @@ async function listGuidanceProgress(req, res) {
     return res.json({ success: true, data: { list, total: Number(countRows[0].total || 0), page, pageSize } });
   } catch (e) {
     console.error('listGuidanceProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -91,7 +92,7 @@ async function exportGuidanceProgress(req, res) {
     sendCsv(res, `辅导备案进展_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('exportGuidanceProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -146,7 +147,7 @@ async function syncGuidanceProgressRoute(req, res) {
       }
     }
     console.error('syncGuidanceProgressRoute', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

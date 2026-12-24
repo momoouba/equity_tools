@@ -1,4 +1,5 @@
 'use strict';
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 
 const express = require('express');
 const db = require('../db');
@@ -74,7 +75,7 @@ router.post('/create', async (req, res) => {
   } catch (e) {
     const code = e.statusCode || 500;
     if (code >= 500) console.error('appPublish create', e);
-    return res.status(code).json({ success: false, message: e.message || '发布失败' });
+    return res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '发布失败') });
   }
 });
 
@@ -95,7 +96,7 @@ router.get('/current', async (req, res) => {
     return res.json({ success: true, data: publicLinkPayload(full || link, req) });
   } catch (e) {
     console.error('appPublish current', e);
-    return res.status(500).json({ success: false, message: e.message || '读取发布信息失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '读取发布信息失败') });
   }
 });
 
@@ -119,7 +120,7 @@ router.post('/close', async (req, res) => {
     return res.json({ success: true, message: '发布已关闭' });
   } catch (e) {
     console.error('appPublish close', e);
-    return res.status(500).json({ success: false, message: e.message || '关闭发布失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '关闭发布失败') });
   }
 });
 
@@ -165,7 +166,7 @@ router.get('/verify', async (req, res) => {
     });
   } catch (e) {
     console.error('appPublish verify', e);
-    return res.status(500).json({ success: false, message: e.message || '验证失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '验证失败') });
   }
 });
 

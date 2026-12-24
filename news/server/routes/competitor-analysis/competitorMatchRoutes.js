@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const {
   applyRelationReview,
   loadRelationRowFull,
@@ -381,7 +382,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-readiness]', e);
-      res.status(code).json({ success: false, message: e.message || '校验失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '校验失败') });
     }
   });
 
@@ -393,7 +394,7 @@ function registerCompetitorMatchRoutes(router) {
       res.json({ success: true, data: out });
     } catch (e) {
       console.error('[project-sourcing/extract-tags-from-narrative]', e);
-      res.status(500).json({ success: false, message: e.message || '抽取失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '抽取失败') });
     }
   });
 
@@ -445,7 +446,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-supplement]', e);
-      res.status(code).json({ success: false, message: e.message || '保存失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '保存失败') });
     }
   });
 
@@ -469,7 +470,7 @@ function registerCompetitorMatchRoutes(router) {
       } catch (e) {
         const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
         console.error('[competition-lens-proposal/invested]', e);
-        res.status(code).json({ success: false, message: e.message || '提案失败' });
+        res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '提案失败') });
       }
     }
   );
@@ -486,7 +487,7 @@ function registerCompetitorMatchRoutes(router) {
       res.json({ success: true, data: { phone: phone || '' } });
     } catch (e) {
       console.error('[competitor-notify-phone]', e);
-      res.status(500).json({ success: false, message: e.message || '读取通知手机号失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '读取通知手机号失败') });
     }
   });
 
@@ -573,7 +574,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis-run]', e);
-      res.status(code).json({ success: false, message: e.message || '受理失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '受理失败') });
     }
   });
 
@@ -617,7 +618,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis/step-logs]', e);
-      res.status(code).json({ success: false, message: e.message || '查询失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -659,7 +660,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis/runs]', e);
-      res.status(code).json({ success: false, message: e.message || '查询失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -698,7 +699,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 || e.code === 409 ? e.code : 500;
       console.error('[competitor-analysis/runs/latest DELETE]', e);
-      res.status(code).json({ success: false, message: e.message || '删除版本失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '删除版本失败') });
     }
   });
 
@@ -882,7 +883,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis/relations]', e);
-      res.status(code).json({ success: false, message: e.message || '查询失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -1034,7 +1035,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 401 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[competitor-analysis/relations POST]', e);
-      res.status(code).json({ success: false, message: e.message || '新增失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '新增失败') });
     }
   });
 
@@ -1092,7 +1093,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 401 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[competitor-analysis/relations/review PATCH]', e);
-      res.status(code).json({ success: false, message: e.message || '复核失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '复核失败') });
     }
   });
 
@@ -1145,7 +1146,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 401 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[competitor-analysis/relations PUT]', e);
-      res.status(code).json({ success: false, message: e.message || '保存失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '保存失败') });
     }
   });
 
@@ -1165,7 +1166,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 401 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[competitor-analysis/relations DELETE]', e);
-      res.status(code).json({ success: false, message: e.message || '删除失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '删除失败') });
     }
   });
 
@@ -1230,7 +1231,7 @@ function registerCompetitorMatchRoutes(router) {
       } catch (e) {
         const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
         console.error('[competitor-analysis/relations/comparable]', e);
-        res.status(code).json({ success: false, message: e.message || '更新失败' });
+        res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '更新失败') });
       }
     }
   );
@@ -1276,7 +1277,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis/summary]', e);
-      res.status(code).json({ success: false, message: e.message || '查询失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -1303,7 +1304,7 @@ function registerCompetitorMatchRoutes(router) {
       });
     } catch (e) {
       console.error('[competitor-analysis/relink-by-credit-code]', e);
-      res.status(500).json({ success: false, message: e.message || '重挂失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '重挂失败') });
     }
   });
 
@@ -1332,7 +1333,7 @@ function registerCompetitorMatchRoutes(router) {
       });
     } catch (e) {
       console.error('[competitor-analysis/restore-sync-snapshot]', e);
-      res.status(500).json({ success: false, message: e.message || '恢复失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '恢复失败') });
     }
   });
 
@@ -1347,7 +1348,7 @@ function registerCompetitorMatchRoutes(router) {
       res.json({ success: true, data: { years } });
     } catch (e) {
       console.error('[project-sourcing/competitor-analysis/export/years]', e);
-      res.status(500).json({ success: false, message: e.message || '查询失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -1451,7 +1452,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis/export]', e);
-      res.status(code).json({ success: false, message: e.message || '导出失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '导出失败') });
     }
   });
 
@@ -1502,7 +1503,7 @@ function registerCompetitorMatchRoutes(router) {
       res.json({ success: true, data: { list, total, page, pageSize } });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects GET]', e);
-      res.status(500).json({ success: false, message: e.message || '查询失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
   });
 
@@ -1530,7 +1531,7 @@ function registerCompetitorMatchRoutes(router) {
       res.json({ success: true, data });
     } catch (e) {
       console.error('[pre-investment-projects/analysis-stages]', e);
-      res.status(500).json({ success: false, message: e.message || '读取阶段时间失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '读取阶段时间失败') });
     }
   });
 
@@ -1565,7 +1566,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 'NO_CONFIG' ? 400 : 500;
       console.error('[project-sourcing/pre-investment-projects/qcc-fuzzy-lookup]', e);
-      res.status(code).json({ success: false, message: e.message || '企查查查询失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '企查查查询失败') });
     }
   });
 
@@ -1671,7 +1672,7 @@ function registerCompetitorMatchRoutes(router) {
       res.json({ success: true, data: { id, project_no: projectNo } });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects POST]', e);
-      res.status(500).json({ success: false, message: e.message || '创建失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '创建失败') });
     }
   });
 
@@ -1806,7 +1807,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/pre-investment-projects PUT]', e);
-      res.status(code).json({ success: false, message: e.message || '保存失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '保存失败') });
     }
   });
 
@@ -1835,7 +1836,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/pre-investment-projects DELETE]', e);
-      res.status(code).json({ success: false, message: e.message || '删除失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '删除失败') });
     }
   });
 
@@ -1888,7 +1889,7 @@ function registerCompetitorMatchRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/qcc]', e);
-      res.status(500).json({ success: false, message: e.message || '同步失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '同步失败') });
     }
   });
 
@@ -1933,7 +1934,7 @@ function registerCompetitorMatchRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/bp-extract]', e);
-      res.status(500).json({ success: false, message: e.message || 'BP 提取受理失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, 'BP 提取受理失败') });
     }
   });
 
@@ -1976,7 +1977,7 @@ function registerCompetitorMatchRoutes(router) {
       res.json({ success: true, data: versions });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/bp-versions]', e);
-      res.status(500).json({ success: false, message: e.message || '查询版本列表失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询版本列表失败') });
     }
   });
 
@@ -2016,7 +2017,7 @@ function registerCompetitorMatchRoutes(router) {
       fs.createReadStream(filePath).pipe(res);
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/bp-versions/download]', e);
-      res.status(500).json({ success: false, message: e.message || '下载失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '下载失败') });
     }
   });
 
@@ -2041,7 +2042,7 @@ function registerCompetitorMatchRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/ai-enrich]', e);
-      res.status(500).json({ success: false, message: e.message || '受理失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '受理失败') });
     }
   });
 
@@ -2076,7 +2077,7 @@ function registerCompetitorMatchRoutes(router) {
       } catch (e) {
         const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
         console.error('[competition-lens-proposal/pre]', e);
-        res.status(code).json({ success: false, message: e.message || '提案失败' });
+        res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '提案失败') });
       }
     }
   );
@@ -2171,7 +2172,7 @@ function registerCompetitorMatchRoutes(router) {
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/competitor-analysis-run]', e);
       const code = e.code === 400 ? 400 : 500;
-      res.status(code).json({ success: false, message: e.message || '受理失败' });
+      res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '受理失败') });
     }
   });
 
@@ -2226,7 +2227,7 @@ function registerCompetitorMatchRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/baike-lookup]', e);
-      res.status(500).json({ success: false, message: e.message || '百科查词失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '百科查词失败') });
     }
   });
 
@@ -2248,7 +2249,7 @@ function registerCompetitorMatchRoutes(router) {
       });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects/batch-baike-lookup]', e);
-      res.status(500).json({ success: false, message: e.message || '批量百科查词失败' });
+      res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '批量百科查词失败') });
     }
   });
 }

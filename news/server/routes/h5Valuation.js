@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 /**
  * H5 项目估值只读：案件摘要（草稿/版本结论 + 足球场图所需区间），不返回工作台全量 payload
  */
@@ -183,7 +184,7 @@ router.get('/valuation/cases/:id', async (req, res) => {
   } catch (e) {
     const code = e.code === 403 ? 403 : e.code === 404 ? 404 : 500;
     if (code === 500) console.error('[h5] valuation case detail', e);
-    return res.status(code).json({ success: false, message: e.message || '查询失败' });
+    return res.status(code).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
   }
 });
 

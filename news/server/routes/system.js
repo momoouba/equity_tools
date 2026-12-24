@@ -11,6 +11,7 @@ const psNewsIf = require('./project-sourcing/newsInterfaceConfigHelpers');
 const { initializeExternalDatabases } = require('../utils/externalDb');
 const { openSecret, sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
 const { axiosGetNewsApi, axiosPostNewsApi, assertNewsApiUrl } = require('../utils/publicHttpUrl');
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 
 async function refreshActiveExternalDbPools() {
   const configs = await db.query(
@@ -539,7 +540,7 @@ router.post('/news-config', [
       });
     }
     
-    res.status(500).json({ success: false, message: '创建配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建配置失败' });
   }
 });
 
@@ -802,7 +803,7 @@ router.put('/news-config/:id', [
     res.json({ success: true, message: '新闻接口配置更新成功' });
   } catch (error) {
     errorWithTag('[系统配置]', '更新新闻接口配置失败：', error);
-    res.status(500).json({ success: false, message: '更新配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新配置失败' });
   }
 });
 
@@ -914,7 +915,7 @@ router.post('/qichacha-config', [
     res.json({ success: true, message: '企查查配置创建成功', data: { id: configId } });
   } catch (error) {
     console.error('创建企查查配置失败：', error);
-    res.status(500).json({ success: false, message: '创建配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建配置失败' });
   }
 });
 
@@ -1032,7 +1033,7 @@ router.put('/qichacha-config/:id', [
     res.json({ success: true, message: '企查查配置更新成功' });
   } catch (error) {
     console.error('更新企查查配置失败：', error);
-    res.status(500).json({ success: false, message: '更新配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新配置失败' });
   }
 });
 
@@ -1134,9 +1135,8 @@ router.post('/qichacha-config/:id/test', async (req, res) => {
       return res.json({ success: false, message: response.data?.Message || response.data?.message || '接口返回异常' });
     }
   } catch (error) {
-    const msg = error.response?.data?.Message || error.response?.data?.message || error.message || '网络或接口异常';
     errorWithTag('[系统配置]', '企查查接口测试失败：', error);
-    res.status(500).json({ success: false, message: msg });
+    res.status(500).json({ success: false, message: '网络或接口异常' });
   }
 });
 
@@ -1248,7 +1248,7 @@ router.post('/shanghai-international-group-config', [
     res.json({ success: true, message: '上海国际集团配置创建成功', data: { id: configId } });
   } catch (error) {
     errorWithTag('[系统配置]', '创建上海国际集团配置失败：', error);
-    res.status(500).json({ success: false, message: '创建配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建配置失败' });
   }
 });
 
@@ -1453,7 +1453,7 @@ router.post('/shanghai-international-group-config/:id/test', async (req, res) =>
     const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
     const msg = timedOut
       ? '集团接口超过 60 秒没有返回'
-      : (error.response?.data?.Desc || error.response?.data?.message || error.message || '网络或接口异常');
+      : '网络或接口异常';
     errorWithTag('[系统配置]', '上海国际集团接口测试失败：', error);
     res.status(500).json({ success: false, message: msg });
   }
@@ -1550,7 +1550,7 @@ router.post('/qichacha-news-category', [
     res.json({ success: true, message: '企查查新闻类别创建成功', data: { id: categoryId } });
   } catch (error) {
     console.error('创建企查查新闻类别失败：', error);
-    res.status(500).json({ success: false, message: '创建类别失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建类别失败' });
   }
 });
 
@@ -1616,7 +1616,7 @@ router.put('/qichacha-news-category/:id', [
     res.json({ success: true, message: '企查查新闻类别更新成功' });
   } catch (error) {
     console.error('更新企查查新闻类别失败：', error);
-    res.status(500).json({ success: false, message: '更新类别失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新类别失败' });
   }
 });
 
@@ -1773,7 +1773,7 @@ router.post('/qichacha-news-categories/import', excelUpload.single('file'), asyn
         results.errors.push({
           row: rowNumber,
           category_code: category_code,
-          message: error.message || '导入失败'
+          message: '导入失败'
         });
       }
     }
@@ -1790,7 +1790,7 @@ router.post('/qichacha-news-categories/import', excelUpload.single('file'), asyn
     });
   } catch (error) {
     console.error('批量导入企查查新闻类别失败：', error);
-    res.status(500).json({ success: false, message: '导入失败：' + error.message });
+    res.status(500).json({ success: false, message: '导入失败' });
   }
 });
 
@@ -2026,7 +2026,7 @@ router.post('/email-config', [
     res.json({ success: true, message: '邮件配置创建成功', data: { id: configId } });
   } catch (error) {
     console.error('创建邮件配置失败：', error);
-    res.status(500).json({ success: false, message: '创建配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建配置失败' });
   }
 });
 
@@ -2186,7 +2186,7 @@ router.put('/email-config/:id', [
     res.json({ success: true, message: '邮件配置更新成功' });
   } catch (error) {
     console.error('更新邮件配置失败：', error);
-    res.status(500).json({ success: false, message: '更新配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新配置失败' });
   }
 });
 
@@ -2282,7 +2282,7 @@ router.post('/email-config/test', async (req, res) => {
     } catch (verifyError) {
       return res.status(400).json({
         success: false,
-        message: 'SMTP连接失败：' + verifyError.message
+        message: 'SMTP连接失败'
       });
     }
 
@@ -2314,7 +2314,7 @@ router.post('/email-config/test', async (req, res) => {
     console.error('测试邮件发送失败：', error);
     res.status(500).json({
       success: false,
-      message: '测试邮件发送失败：' + error.message
+      message: '测试邮件发送失败'
     });
   }
 });
@@ -2373,7 +2373,7 @@ router.post('/email-config/:id/test', async (req, res) => {
     } catch (verifyError) {
       return res.status(400).json({
         success: false,
-        message: 'SMTP连接失败：' + verifyError.message
+        message: 'SMTP连接失败'
       });
     }
 
@@ -2406,7 +2406,7 @@ router.post('/email-config/:id/test', async (req, res) => {
     console.error('测试邮件发送失败：', error);
     res.status(500).json({
       success: false,
-      message: '测试邮件发送失败：' + error.message
+      message: '测试邮件发送失败'
     });
   }
 });
@@ -2777,7 +2777,7 @@ router.put('/basic-config', async (req, res) => {
     res.json({ success: true, message: '系统配置更新成功', data: result });
   } catch (error) {
     console.error('更新系统基础配置失败：', error);
-    res.status(500).json({ success: false, message: '更新配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新配置失败' });
   }
 });
 
@@ -3389,7 +3389,7 @@ router.post('/holidays/import', excelUpload.single('file'), async (req, res) => 
         });
         successCount += 1;
       } catch (err) {
-        errors.push({ row: rowNumber, message: err.message || '导入失败' });
+        errors.push({ row: rowNumber, message: '导入失败' });
       }
     }
 
@@ -3400,7 +3400,7 @@ router.post('/holidays/import', excelUpload.single('file'), async (req, res) => 
     });
   } catch (error) {
     console.error('导入节假日数据失败：', error);
-    res.status(500).json({ success: false, message: '导入节假日数据失败：' + error.message });
+    res.status(500).json({ success: false, message: '导入节假日数据失败' });
   }
 });
 
@@ -3463,7 +3463,7 @@ router.post('/holidays/generate', [
     });
   } catch (error) {
     console.error('批量生成周末节假日失败：', error);
-    res.status(500).json({ success: false, message: '生成失败：' + error.message });
+    res.status(500).json({ success: false, message: '生成失败' });
   }
 });
 
@@ -3655,7 +3655,7 @@ router.post('/database-config', [
     res.json({ success: true, message: '数据库配置创建成功', data: { id: configId } });
   } catch (error) {
     console.error('创建数据库配置失败：', error);
-    res.status(500).json({ success: false, message: '创建配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建配置失败' });
   }
 });
 
@@ -3744,7 +3744,7 @@ router.put('/database-config/:id', [
     res.json({ success: true, message: '数据库配置更新成功' });
   } catch (error) {
     console.error('更新数据库配置失败：', error);
-    res.status(500).json({ success: false, message: '更新配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新配置失败' });
   }
 });
 
@@ -3815,14 +3815,14 @@ router.post('/database-config/test', async (req, res) => {
       }
       return res.status(400).json({
         success: false,
-        message: '数据库连接失败：' + connectError.message
+        message: '数据库连接失败'
       });
     }
   } catch (error) {
     console.error('测试数据库连接失败：', error);
     res.status(500).json({
       success: false,
-      message: '测试失败：' + error.message
+      message: '测试失败'
     });
   }
 });
@@ -3870,14 +3870,14 @@ router.post('/database-config/:id/test', async (req, res) => {
       }
       return res.status(400).json({
         success: false,
-        message: '数据库连接失败：' + connectError.message
+        message: '数据库连接失败'
       });
     }
   } catch (error) {
     console.error('测试数据库连接失败：', error);
     res.status(500).json({
       success: false,
-      message: '测试失败：' + error.message
+      message: '测试失败'
     });
   }
 });
@@ -3917,7 +3917,7 @@ router.post('/cron/parse', async (req, res) => {
       errorWithTag('[系统配置]', '加载 cron-parser 模块失败：', requireError);
       return res.status(500).json({
         success: false,
-        message: `无法加载 cron-parser 模块：${requireError.message}`
+        message: '无法加载 cron-parser 模块'
       });
     }
 
@@ -3979,7 +3979,7 @@ router.post('/cron/parse', async (req, res) => {
       errorWithTag('[系统配置]', '解析 Cron 表达式失败：', parseError);
       return res.status(400).json({
         success: false,
-        message: `表达式格式错误：${parseError.message}`
+        message: '表达式格式错误'
       });
     }
 
@@ -4070,7 +4070,7 @@ router.post('/cron/parse', async (req, res) => {
     errorWithTag('[系统配置]', '解析Cron表达式失败：', error);
     res.status(400).json({
       success: false,
-      message: `表达式格式错误：${error.message}`
+      message: '表达式格式错误'
     });
   }
 });
@@ -4504,7 +4504,7 @@ router.put('/sms-notify-config', async (req, res) => {
   } catch (error) {
     const code = error.code === 400 ? 400 : 500;
     if (code === 500) console.error('保存短信通知配置失败：', error);
-    res.status(code).json({ success: false, message: error.message || '保存短信通知配置失败' });
+    res.status(code).json({ success: false, message: code === 400 ? clientSafeErrorMessage(error, '保存短信通知配置失败', 400) : '保存短信通知配置失败' });
   }
 });
 

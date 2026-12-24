@@ -2096,7 +2096,7 @@ router.post('/sync', requireAdminSession, async (req, res) => {
     });
   } catch (error) {
     errorWithTag('[手动同步]', '同步新闻数据失败：', error);
-    res.status(500).json({ success: false, message: '同步失败：' + error.message });
+    res.status(500).json({ success: false, message: '同步失败' });
   }
 });
 
@@ -3380,7 +3380,7 @@ router.post('/export', async (req, res) => {
 
   } catch (error) {
     console.error('导出舆情数据失败：', error);
-    res.status(500).json({ success: false, message: '导出失败：' + error.message });
+    res.status(500).json({ success: false, message: '导出失败' });
   }
 });
 
@@ -3435,7 +3435,7 @@ router.delete('/:id', async (req, res) => {
     console.error('删除新闻记录失败:', error);
     res.status(500).json({
       success: false,
-      message: '删除失败：' + error.message
+      message: '删除失败'
     });
   }
 });
@@ -3467,7 +3467,7 @@ router.get('/debug/time-range', (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: '时间范围计算失败: ' + error.message
+      message: '时间范围计算失败'
     });
   }
 });
@@ -3608,7 +3608,7 @@ router.get('/recipients', async (req, res) => {
     console.error('错误详情：', error.message);
     res.status(500).json({ 
       success: false, 
-      message: '获取列表失败：' + (error.message || '未知错误') 
+      message: '获取列表失败' 
     });
   }
 });
@@ -3989,7 +3989,7 @@ router.post('/recipients', [
     res.json({ success: true, message: '收件管理创建成功', data: { id: recipientId } });
   } catch (error) {
     console.error('创建收件管理失败：', error);
-    res.status(500).json({ success: false, message: '创建失败：' + error.message });
+    res.status(500).json({ success: false, message: '创建失败' });
   }
 });
 
@@ -4229,7 +4229,7 @@ router.put('/recipients/:id', [
     res.json({ success: true, message: '收件管理更新成功' });
   } catch (error) {
     console.error('更新收件管理失败：', error);
-    res.status(500).json({ success: false, message: '更新失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新失败' });
   }
 });
 
@@ -4292,7 +4292,7 @@ router.delete('/recipients/:id', async (req, res) => {
     res.json({ success: true, message: '收件管理删除成功' });
   } catch (error) {
     console.error('删除收件管理失败：', error);
-    res.status(500).json({ success: false, message: '删除失败：' + error.message });
+    res.status(500).json({ success: false, message: '删除失败' });
   }
 });
 
@@ -4330,7 +4330,7 @@ router.get('/recipients/:id/logs', async (req, res) => {
     res.json({ success: true, data: logs });
   } catch (error) {
     console.error('获取收件管理日志失败：', error);
-    res.status(500).json({ success: false, message: '获取日志失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取日志失败' });
   }
 });
 
@@ -4355,7 +4355,7 @@ router.post('/send-news-emails', checkAdminPermission, async (req, res) => {
     console.error('发送舆情信息邮件失败：', error);
     res.status(500).json({
       success: false,
-      message: '发送邮件失败：' + error.message
+      message: '发送邮件失败'
     });
   }
 });
@@ -4807,7 +4807,7 @@ router.post('/recipients/:id/send-email', async (req, res) => {
     console.error('发送舆情信息邮件失败：', error);
     res.status(500).json({
       success: false,
-      message: '发送邮件失败：' + error.message
+      message: '发送邮件失败'
     });
   }
 });

@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { generateId } = require('../../utils/idGenerator');
 const { getUserFromHeader, canAccessListing } = require('../../utils/listing/listingAuth');
@@ -69,7 +70,7 @@ async function getSqlSyncSetting(req, res) {
     });
   } catch (e) {
     console.error('getSqlSyncSetting', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -152,7 +153,7 @@ async function putSqlSyncSetting(req, res) {
     return res.json({ success: true, data: saved[0] });
   } catch (e) {
     console.error('putSqlSyncSetting', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -231,7 +232,7 @@ async function postSqlSyncRun(req, res) {
     });
   } catch (e) {
     console.error('postSqlSyncRun', e);
-    return res.status(400).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(400).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

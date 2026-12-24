@@ -1,6 +1,7 @@
 const express = require('express');
 const { fetchQichachaFuzzyCompanies } = require('../utils/qichachaFuzzySearch');
 const { requireSession } = require('../middleware/requireWriteSession');
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 
 const router = express.Router();
 router.use(requireSession);
@@ -27,13 +28,13 @@ router.get('/search', async (req, res) => {
   } catch (error) {
     console.error('企查查接口调用失败：', error);
     console.error('错误详情：', {
-      message: error.message,
+      message: clientSafeErrorMessage(error, '操作失败'),
       response: error.response?.data,
       status: error.response?.status,
     });
 
     if (error.code === 400 || error.code === 'NO_CONFIG') {
-      return res.status(400).json({ success: false, message: error.message || '参数错误' });
+      return res.status(400).json({ success: false, message: clientSafeErrorMessage(error, '参数错误') });
     }
 
     if (error.response) {
@@ -53,7 +54,7 @@ router.get('/search', async (req, res) => {
     } else {
       res.status(500).json({
         success: false,
-        message: error.message || '查询失败，请稍后重试',
+        message: '查询失败，请稍后重试',
       });
     }
   }

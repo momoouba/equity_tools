@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const multer = require('multer');
 const xlsx = require('xlsx');
@@ -178,7 +179,7 @@ function registerTrackRoutes(router) {
         try {
           dataRows = trackExcelImport.parseWorkbook(req.file.buffer);
         } catch (err) {
-          return res.status(400).json({ success: false, message: err.message || '文件解析失败' });
+          return res.status(400).json({ success: false, message: clientSafeErrorMessage(err, '文件解析失败') });
         }
         if (!dataRows.length) {
           return res.status(400).json({ success: false, message: '未检测到可导入的数据行（勿删除表头）' });

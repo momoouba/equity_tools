@@ -285,7 +285,7 @@ router.get('/ai-analysis-config', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     errorWithTag('[定时任务]', '获取AI分析定时任务配置失败：', error);
-    res.status(500).json({ success: false, message: '获取配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取配置失败' });
   }
 });
 
@@ -377,7 +377,7 @@ router.put('/ai-analysis-config', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     errorWithTag('[定时任务]', '更新AI分析定时任务配置失败：', error);
-    res.status(500).json({ success: false, message: '更新配置失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新配置失败' });
   }
 });
 
@@ -406,7 +406,7 @@ router.post('/ai-analysis-config/execute', checkAdminPermission, async (req, res
     });
   } catch (error) {
     errorWithTag('[定时任务]', '执行AI分析定时任务失败：', error);
-    res.status(500).json({ success: false, message: '执行失败：' + error.message });
+    res.status(500).json({ success: false, message: '执行失败' });
   }
 });
 
@@ -603,7 +603,7 @@ router.get('/', checkAdminPermission, async (req, res) => {
     }
   } catch (error) {
     errorWithTag('[定时任务]', '获取定时任务列表失败：', error);
-    res.status(500).json({ success: false, message: '获取定时任务列表失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取定时任务列表失败' });
   }
 });
 
@@ -667,7 +667,7 @@ router.get('/:id', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     errorWithTag('[定时任务]', '获取定时任务详情失败：', error);
-    res.status(500).json({ success: false, message: '获取定时任务详情失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取定时任务详情失败' });
   }
 });
 
@@ -853,7 +853,7 @@ router.get('/:id/logs', checkAdminPermission, async (req, res) => {
     }
   } catch (error) {
     errorWithTag('[定时任务]', '获取定时任务日志失败：', error);
-    res.status(500).json({ success: false, message: '获取定时任务日志失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取定时任务日志失败' });
   }
 });
 
@@ -935,7 +935,7 @@ router.post('/:id/execute', checkAdminPermission, async (req, res) => {
     errorWithTag('[定时任务]', '执行定时任务失败：', error);
     res.status(500).json({
       success: false,
-      message: '执行定时任务失败：' + error.message
+      message: '执行定时任务失败'
     });
   }
 });
@@ -1087,7 +1087,7 @@ router.put('/:id', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     errorWithTag('[定时任务]', '更新定时任务失败：', error);
-    res.status(500).json({ success: false, message: '更新定时任务失败：' + error.message });
+    res.status(500).json({ success: false, message: '更新定时任务失败' });
   }
 });
 
@@ -1134,7 +1134,7 @@ router.delete('/:id', checkAdminPermission, async (req, res) => {
     res.json({ success: true, message: '定时任务删除成功' });
   } catch (error) {
     errorWithTag('[定时任务]', '删除定时任务失败：', error);
-    res.status(500).json({ success: false, message: '删除定时任务失败：' + error.message });
+    res.status(500).json({ success: false, message: '删除定时任务失败' });
   }
 });
 

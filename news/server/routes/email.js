@@ -104,7 +104,7 @@ router.get('/records', async (req, res) => {
     });
   } catch (error) {
     console.error('获取邮件记录失败：', error);
-    res.status(500).json({ success: false, message: '获取邮件记录失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取邮件记录失败' });
   }
 });
 
@@ -198,7 +198,7 @@ router.get('/logs', async (req, res) => {
     });
   } catch (error) {
     console.error('获取邮件日志失败：', error);
-    res.status(500).json({ success: false, message: '获取邮件日志失败：' + error.message });
+    res.status(500).json({ success: false, message: '获取邮件日志失败' });
   }
 });
 
@@ -318,7 +318,7 @@ router.post('/send', [
     }
   } catch (error) {
     console.error('发送邮件处理失败：', error);
-    res.status(500).json({ success: false, message: '发送邮件处理失败：' + error.message });
+    res.status(500).json({ success: false, message: '发送邮件处理失败' });
   }
 });
 
@@ -371,7 +371,7 @@ router.post('/receive', [
     });
   } catch (error) {
     console.error('接收邮件处理失败：', error);
-    res.status(500).json({ success: false, message: '接收邮件处理失败：' + error.message });
+    res.status(500).json({ success: false, message: '接收邮件处理失败' });
   }
 });
 

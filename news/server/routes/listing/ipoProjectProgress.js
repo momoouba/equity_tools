@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { createShanghaiDate, formatDateOnly, addDaysCalendar } = require('../../utils/listing/listingBeijingDate');
 const { rowsToCsv, sendCsv, formatCsvDateYmdSlash } = require('../../utils/listing/listingCsv');
@@ -248,7 +249,7 @@ async function listIpoProjectProgress(req, res) {
     return res.json({ success: true, data: { list: rows, total, page, pageSize } });
   } catch (e) {
     console.error('listIpoProjectProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -295,7 +296,7 @@ async function exportIpoProjectProgressCsv(req, res) {
     sendCsv(res, `底层项目上市进展_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('exportIpoProjectProgressCsv', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -338,7 +339,7 @@ async function updateIpoProjectProgress(req, res) {
     return res.json({ success: true, data: updated[0] });
   } catch (e) {
     console.error('updateIpoProjectProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -358,7 +359,7 @@ async function softDeleteIpoProjectProgress(req, res) {
     return res.json({ success: true });
   } catch (e) {
     console.error('softDeleteIpoProjectProgress', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

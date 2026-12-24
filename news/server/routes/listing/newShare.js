@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { rowsToCsv, sendCsv } = require('../../utils/listing/listingCsv');
 const {
@@ -92,7 +93,7 @@ async function listNewShare(req, res) {
     return res.json({ success: true, data: { list, total: Number(countRows[0].total || 0), page, pageSize } });
   } catch (e) {
     console.error('listNewShare', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -139,7 +140,7 @@ async function exportNewShare(req, res) {
     sendCsv(res, `打新日历_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('exportNewShare', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -252,7 +253,7 @@ async function aiNameNewShare(req, res) {
     return res.json({ success: true, data: result });
   } catch (e) {
     console.error('aiNameNewShare', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

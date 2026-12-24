@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 /**
  * G0 探路 + P1 专队只读/开关（非正式完整运维页，P6 再做 NewsConfig）
  * GET  /api/wewe-probe/health
@@ -173,7 +174,7 @@ router.get('/health', requireAdmin, async (req, res) => {
   } catch (e) {
     res.status(502).json({
       success: false,
-      message: e.message || 'wewe health failed',
+      message: clientSafeErrorMessage(e, 'wewe health failed'),
       config: await getWeweConfig().catch(() => ({}))
     });
   }
@@ -192,7 +193,7 @@ router.get('/feeds', requireAdmin, async (req, res) => {
   } catch (e) {
     res.status(502).json({
       success: false,
-      message: e.message || 'fetch all feeds failed',
+      message: clientSafeErrorMessage(e, 'fetch all feeds failed'),
       status: e.status,
       body: e.body
     });
@@ -213,7 +214,7 @@ router.get('/feeds/:feedId', requireAdmin, async (req, res) => {
   } catch (e) {
     res.status(502).json({
       success: false,
-      message: e.message || 'fetch feed failed',
+      message: clientSafeErrorMessage(e, 'fetch feed failed'),
       status: e.status,
       body: e.body
     });
@@ -225,7 +226,7 @@ router.get('/team/config', requireAdmin, async (req, res) => {
     const cfg = await getWewePrivateConfig();
     res.json({ success: true, phase: 'P1', config: cfg });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -323,7 +324,7 @@ router.patch('/team/config', requireAdmin, async (req, res) => {
     }
     res.json({ success: true, message: '已更新', config: next });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -341,7 +342,7 @@ router.get('/team/accounts', requireAdmin, async (req, res) => {
     const enriched = await enrichWeweTeamAccounts(rows);
     res.json({ success: true, phase: 'P1', count: enriched.length, accounts: enriched });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -386,7 +387,7 @@ router.post('/team/sync-from-monitor', requireAdmin, async (req, res) => {
       result
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -413,7 +414,7 @@ router.post('/team/enqueue-test', requireAdmin, async (req, res) => {
     );
     res.json({ success: true, phase: 'P1', result, mapPreview, account: rows[0] || null });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -442,7 +443,7 @@ router.post('/team/unsubscribe', requireAdmin, async (req, res) => {
       account: rows[0] || null
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -494,7 +495,7 @@ router.post('/team/unsubscribe-batch', requireAdmin, async (req, res) => {
       items
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -526,7 +527,7 @@ router.post('/team/enqueue-block', requireAdmin, async (req, res) => {
       account: rows[0] || null
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -583,7 +584,7 @@ router.post('/team/enqueue-block-batch', requireAdmin, async (req, res) => {
       items
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -650,7 +651,7 @@ router.post('/team/subscribe-batch', requireAdmin, async (req, res) => {
       items
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -701,7 +702,7 @@ router.post('/team/auto-map', requireAdmin, async (req, res) => {
     );
     res.json({ success: true, phase: 'P2', mapped, account: rows[0] || null });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -711,7 +712,7 @@ router.post('/team/extract-enqueue-all', requireAdmin, async (req, res) => {
     const n = await markAllActiveForExtract();
     res.json({ success: true, phase: 'P3', marked: n });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -726,7 +727,7 @@ router.post('/team/extract-tick', requireAdmin, async (req, res) => {
     });
     res.json({ success: true, phase: 'P3', result });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -758,7 +759,7 @@ router.post('/team/extract-one', requireAdmin, async (req, res) => {
     );
     res.json({ success: true, phase: 'P3', result, stagedCount: staged.length, staged });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -768,7 +769,7 @@ router.post('/team/session-pause', requireAdmin, async (req, res) => {
     await setExtractPaused(true, req.body.note || '手动暂停提取');
     res.json({ success: true, phase: 'P3', paused: true });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -780,7 +781,7 @@ router.post('/team/session-resume', requireAdmin, async (req, res) => {
     });
     res.json({ success: true, phase: 'P5', result: recovered });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -797,7 +798,7 @@ router.get('/team/stage', requireAdmin, async (req, res) => {
     );
     res.json({ success: true, phase: 'P3', extract_ymd: ymd, count: rows.length, items: rows });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -808,7 +809,7 @@ router.get('/team/ingest-preview', requireAdmin, async (req, res) => {
     const preview = await previewIngest(runDate);
     res.json({ success: true, phase: 'P4', preview });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -825,7 +826,7 @@ router.post('/team/ingest-run', requireAdmin, async (req, res) => {
     const result = await runIngestTick({ force, runDate, bizDates });
     res.json({ success: true, phase: 'P4', result });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -869,7 +870,7 @@ router.get('/team/session', requireAdmin, async (req, res) => {
       provider: await resolveProvider()
     });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -879,7 +880,7 @@ router.post('/team/live-qr-link', requireAdmin, async (req, res) => {
     const issued = await issueLiveQrForMail(req);
     res.json({ success: true, phase: 'P5', ...issued });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -889,7 +890,7 @@ router.post('/team/remind-scan', requireAdmin, async (req, res) => {
     const result = await runScanRemindTick({ force: req.body.force === true, req });
     res.json({ success: true, phase: 'P5', result });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -899,7 +900,7 @@ router.post('/team/remind-pending', requireAdmin, async (req, res) => {
     const result = await runPendingSubscribeRemindTick({ force: req.body.force === true, req });
     res.json({ success: true, phase: 'P5', result });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 
@@ -912,7 +913,7 @@ router.post('/team/session-recovered', requireAdmin, async (req, res) => {
     });
     res.json({ success: true, phase: 'P5', recovered });
   } catch (e) {
-    res.status(500).json({ success: false, message: e.message });
+    res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '操作失败') });
   }
 });
 

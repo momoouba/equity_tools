@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { generateId } = require('../../utils/idGenerator');
 const {
@@ -149,7 +150,7 @@ async function listConfig(req, res) {
     return res.json({ success: true, data: safeRows });
   } catch (e) {
     console.error('listConfig', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -220,7 +221,7 @@ async function createConfig(req, res) {
     return res.json({ success: true, data: row[0] });
   } catch (e) {
     console.error('createConfig', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -298,7 +299,7 @@ async function initDefaultConfigs(req, res) {
     return res.json({ success: true, data: { createdCount: created.length, created } });
   } catch (e) {
     console.error('initDefaultConfigs', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -389,7 +390,7 @@ async function updateConfig(req, res) {
     return res.json({ success: true, data: row[0] });
   } catch (e) {
     console.error('updateConfig', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -403,7 +404,7 @@ async function deleteConfig(req, res) {
     return res.json({ success: true });
   } catch (e) {
     console.error('deleteConfig', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -468,7 +469,7 @@ async function copyListingConfig(req, res) {
     return res.json({ success: true, data: row[0] });
   } catch (e) {
     console.error('copyListingConfig', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -718,7 +719,7 @@ async function syncListingConfig(req, res) {
       success: false,
       message: String(e.message || e).includes('Traceback')
         ? shortenNewShareSyncError(e)
-        : e.message || '服务器错误',
+        : '服务器错误',
     });
   }
 }

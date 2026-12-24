@@ -121,7 +121,7 @@ router.get('/', async (req, res) => {
     console.error('[news-detail] list error:', error);
     res.status(500).json({
       success: false,
-      message: '查询失败：' + (error.message || '未知错误')
+      message: '查询失败'
     });
   }
 });
@@ -186,7 +186,7 @@ router.get('/:id', async (req, res) => {
     console.error('[news-detail] getById error:', error);
     res.status(500).json({
       success: false,
-      message: '查询失败：' + (error.message || '未知错误')
+      message: '查询失败'
     });
   }
 });

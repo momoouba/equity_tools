@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 /**
  * H5 融资事件只读接口（三期起步：详情）
  */
@@ -69,7 +70,7 @@ router.get('/financing-events/:id', async (req, res) => {
     });
   } catch (e) {
     console.error('[h5] financing-events detail', e);
-    return res.status(500).json({ success: false, message: e.message || '查询失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
   }
 });
 

@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { rowsToCsv, sendCsv } = require('../../utils/listing/listingCsv');
 const { getUserFromHeader, canAccessListing } = require('../../utils/listing/listingAuth');
@@ -78,7 +79,7 @@ async function listOverseasFiling(req, res) {
     return res.json({ success: true, data: { list, total: Number(countRows[0].total || 0), page, pageSize } });
   } catch (e) {
     console.error('listOverseasFiling', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -114,7 +115,7 @@ async function exportOverseasFiling(req, res) {
     sendCsv(res, `境外上市备案审核_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('exportOverseasFiling', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -175,7 +176,7 @@ async function syncOverseasFilingRoute(req, res) {
       }
     }
     console.error('syncOverseasFilingRoute', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 

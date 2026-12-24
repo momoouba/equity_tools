@@ -3,6 +3,7 @@ const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
 const { sealSecret, isSecretPlaceholder } = require('../utils/secretBox');
 const { assertLlmEndpoint } = require('../utils/publicHttpUrl');
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 
 const router = express.Router();
 
@@ -113,7 +114,7 @@ router.get('/active', checkAdminPermission, async (req, res) => {
     console.error('错误堆栈：', error.stack);
     res.status(500).json({ 
       success: false, 
-      message: error.message || '查询失败',
+      message: '查询失败',
       error: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
@@ -126,7 +127,7 @@ router.get('/models/available', checkAdminPermission, async (req, res) => {
     res.json({ success: true, data });
   } catch (error) {
     console.error('获取可用模型字典失败：', error);
-    res.status(500).json({ success: false, message: error.message || '获取失败' });
+    res.status(500).json({ success: false, message: '获取失败' });
   }
 });
 
@@ -137,7 +138,7 @@ router.get('/meta/options', checkAdminPermission, async (req, res) => {
     res.json({ success: true, data });
   } catch (error) {
     console.error('获取 AI 模型元数据字典失败：', error);
-    res.status(500).json({ success: false, message: error.message || '获取失败' });
+    res.status(500).json({ success: false, message: '获取失败' });
   }
 });
 
@@ -222,7 +223,7 @@ router.post('/', checkAdminPermission, async (req, res) => {
       await assertUsageTypeAllowed(usage_type);
       await assertApplicationTypeAllowed(application_type);
     } catch (e) {
-      return res.status(e.statusCode || 400).json({ success: false, message: e.message });
+      return res.status(e.statusCode || 400).json({ success: false, message: clientSafeErrorMessage(e, '操作失败', e.statusCode || 400) });
     }
 
     await assertModelNameAllowedForProvider(provider, model_name);
@@ -267,7 +268,7 @@ router.post('/', checkAdminPermission, async (req, res) => {
   } catch (error) {
     console.error('新增AI模型配置失败：', error);
     const code = error.statusCode === 400 ? 400 : 500;
-    res.status(code).json({ success: false, message: '添加失败：' + error.message });
+    res.status(code).json({ success: false, message: code === 400 ? clientSafeErrorMessage(error, '添加失败', 400) : '添加失败' });
   }
 });
 
@@ -331,7 +332,7 @@ router.put('/:id', checkAdminPermission, async (req, res) => {
       if (usage_type !== undefined) await assertUsageTypeAllowed(usage_type);
       if (application_type !== undefined) await assertApplicationTypeAllowed(application_type);
     } catch (e) {
-      return res.status(e.statusCode || 400).json({ success: false, message: e.message });
+      return res.status(e.statusCode || 400).json({ success: false, message: clientSafeErrorMessage(e, '操作失败', e.statusCode || 400) });
     }
 
     const rowFull = await db.query(
@@ -408,7 +409,7 @@ router.put('/:id', checkAdminPermission, async (req, res) => {
   } catch (error) {
     console.error('更新AI模型配置失败：', error);
     const code = error.statusCode === 400 ? 400 : 500;
-    res.status(code).json({ success: false, message: '更新失败：' + error.message });
+    res.status(code).json({ success: false, message: code === 400 ? clientSafeErrorMessage(error, '更新失败', 400) : '更新失败' });
   }
 });
 
@@ -440,7 +441,7 @@ router.delete('/:id', checkAdminPermission, async (req, res) => {
     });
   } catch (error) {
     console.error('删除AI模型配置失败：', error);
-    res.status(500).json({ success: false, message: '删除失败：' + error.message });
+    res.status(500).json({ success: false, message: '删除失败' });
   }
 });
 
@@ -507,7 +508,7 @@ router.post('/:id/test', checkAdminPermission, async (req, res) => {
     
     res.status(500).json({ 
       success: false, 
-      message: '测试失败：' + errorMessage 
+      message: '测试失败' 
     });
   }
 });

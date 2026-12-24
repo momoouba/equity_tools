@@ -51,7 +51,7 @@ router.post('/analyze', checkAdminPermission, async (req, res) => {
     errorWithTag('[AI分析]', '手动触发新闻分析失败:', error);
     res.status(500).json({ 
       success: false, 
-      message: '分析失败: ' + error.message 
+      message: '分析失败' 
     });
   }
 });
@@ -362,7 +362,7 @@ router.post('/analyze/:id', checkAdminPermission, async (req, res) => {
     console.error('单条新闻分析失败:', error);
     res.status(500).json({ 
       success: false, 
-      message: '分析失败: ' + error.message 
+      message: '分析失败' 
     });
   }
 });
@@ -423,7 +423,7 @@ router.get('/stats', checkAdminPermission, async (req, res) => {
     console.error('获取分析统计失败:', error);
     res.status(500).json({ 
       success: false, 
-      message: '获取统计失败: ' + error.message 
+      message: '获取统计失败' 
     });
   }
 });
@@ -465,7 +465,7 @@ router.get('/pending', checkAdminPermission, async (req, res) => {
     console.error('获取待分析新闻列表失败:', error);
     res.status(500).json({ 
       success: false, 
-      message: '获取列表失败: ' + error.message 
+      message: '获取列表失败' 
     });
   }
 });
@@ -537,7 +537,7 @@ router.post('/clean-associations', checkAdminPermission, async (req, res) => {
     console.error('清理企业关联失败:', error);
     res.status(500).json({ 
       success: false, 
-      message: '清理失败: ' + error.message 
+      message: '清理失败' 
     });
   }
 });
@@ -976,7 +976,7 @@ router.post('/batch-analyze-selected', async (req, res) => {
     console.error('批量分析失败:', error);
     res.status(500).json({
       success: false,
-      message: '批量分析失败: ' + error.message
+      message: '批量分析失败'
     });
   }
 });
@@ -1021,7 +1021,7 @@ router.get('/analysis-status', async (req, res) => {
     console.error('查询分析状态失败:', error);
     res.status(500).json({
       success: false,
-      message: '查询分析状态失败: ' + error.message
+      message: '查询分析状态失败'
     });
   }
 });
@@ -1101,7 +1101,7 @@ router.post('/clean-invalid-associations', async (req, res) => {
     console.error('清理无效企业关联失败:', error);
     res.status(500).json({
       success: false,
-      message: '清理失败: ' + error.message
+      message: '清理失败'
     });
   }
 });
@@ -1185,7 +1185,7 @@ router.post('/clean-invalid-associations-selected', async (req, res) => {
     console.error('批量清理无效企业关联失败:', error);
     res.status(500).json({
       success: false,
-      message: '清理失败: ' + error.message
+      message: '清理失败'
     });
   }
 });
@@ -1262,7 +1262,7 @@ router.get('/analysis-progress/:taskId', async (req, res) => {
     console.error('获取分析进度失败:', error);
     res.status(500).json({
       success: false,
-      message: '获取进度失败: ' + error.message
+      message: '获取进度失败'
     });
   }
 });
@@ -1315,7 +1315,7 @@ router.get('/debug-enterprise/:enterpriseName', async (req, res) => {
     console.error('调试企业检查失败:', error);
     res.status(500).json({
       success: false,
-      message: '调试失败: ' + error.message
+      message: '调试失败'
     });
   }
 });
@@ -1515,7 +1515,7 @@ router.post('/reanalyze-xinbang-missing', checkAdminPermission, async (req, res)
             id: news.id,
             title: news.title,
             status: 'error',
-            message: error.message
+            message: '分析失败'
           });
         }
 
@@ -1551,7 +1551,7 @@ router.post('/reanalyze-xinbang-missing', checkAdminPermission, async (req, res)
     console.error('批量重新分析失败:', error);
     res.status(500).json({
       success: false,
-      message: '分析失败: ' + error.message
+      message: '分析失败'
     });
   }
 });
@@ -1725,7 +1725,7 @@ router.post('/diagnose-extraction', checkAdminPermission, async (req, res) => {
     console.error('[诊断工具] 诊断失败:', error);
     res.status(500).json({
       success: false,
-      message: '诊断失败: ' + error.message,
+      message: '诊断失败',
       error: error.stack
     });
   }

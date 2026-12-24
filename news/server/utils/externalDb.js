@@ -356,7 +356,7 @@ async function testExternalConnection(config) {
   } catch (error) {
     return {
       success: false,
-      message: error.message || '连接失败'
+      message: '连接失败'
     };
   } finally {
     if (connection) {

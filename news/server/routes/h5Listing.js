@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../utils/clientSafeError');
 /**
  * H5 上市进展只读接口（打新详情 / 底层项目上市进展详情）
  */
@@ -54,7 +55,7 @@ router.get('/listing/new-share/:id', async (req, res) => {
     return res.json({ success: true, data: rows[0] });
   } catch (e) {
     console.error('[h5] new-share detail', e);
-    return res.status(500).json({ success: false, message: e.message || '查询失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
   }
 });
 
@@ -131,7 +132,7 @@ router.get('/listing/ipo-project-progress/:id', async (req, res) => {
     return res.json({ success: true, data: rows[0] });
   } catch (e) {
     console.error('[h5] ipo-project-progress detail', e);
-    return res.status(500).json({ success: false, message: e.message || '查询失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
   }
 });
 

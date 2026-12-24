@@ -1,3 +1,4 @@
+const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const xlsx = require('xlsx');
 const multer = require('multer');
 const db = require('../../db');
@@ -97,7 +98,7 @@ async function listIpoProjects(req, res) {
     });
   } catch (e) {
     console.error('listIpoProjects', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -142,7 +143,7 @@ async function exportIpoProjectsCsv(req, res) {
     sendCsv(res, `底层项目表_${Date.now()}.csv`, csv);
   } catch (e) {
     console.error('exportIpoProjectsCsv', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -221,7 +222,7 @@ async function batchImportIpoProjects(req, res) {
     return res.json(result);
   } catch (e) {
     console.error('batchImportIpoProjects', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -248,7 +249,7 @@ async function uploadBatchImportIpoProjects(req, res) {
     return res.json({ success: true, message: `导入完成：成功 ${result.data.inserted} 条`, data: result.data });
   } catch (e) {
     console.error('uploadBatchImportIpoProjects', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -276,7 +277,7 @@ async function downloadIpoProjectBatchImportTemplate(req, res) {
     return res.send(buffer);
   } catch (e) {
     console.error('downloadIpoProjectBatchImportTemplate', e);
-    return res.status(500).json({ success: false, message: e.message || '模板生成失败' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '模板生成失败') });
   }
 }
 
@@ -324,7 +325,7 @@ async function createIpoProject(req, res) {
     return res.json({ success: true, data: inserted[0] });
   } catch (e) {
     console.error('createIpoProject', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -377,7 +378,7 @@ async function updateIpoProject(req, res) {
     return res.json({ success: true, data: updated[0] });
   } catch (e) {
     console.error('updateIpoProject', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
@@ -407,7 +408,7 @@ async function softDeleteIpoProject(req, res) {
     return res.json({ success: true });
   } catch (e) {
     console.error('softDeleteIpoProject', e);
-    return res.status(500).json({ success: false, message: e.message || '服务器错误' });
+    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
   }
 }
 
