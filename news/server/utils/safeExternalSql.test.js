@@ -39,5 +39,9 @@ rejects('SELECT * FROM t FOR UPDATE');
 rejects('UPDATE t SET a = 1');
 rejects("SELECT LOAD_FILE('/etc/passwd')");
 rejects("SELECT pg_read_file('/etc/passwd')");
+rejects("SELECT 1 /*!50000 INTO OUTFILE '/tmp/x' */");
+rejects('SELECT /*+ MAX_EXECUTION_TIME(1) */ 1');
+rejects('SELECT /*M!100000 INTO OUTFILE "/tmp/x" */ 1');
+assert.ok(isReadOnlyExternalSql('SELECT 1 /* normal comment */'));
 
 console.log('safeExternalSql.test.js ok');

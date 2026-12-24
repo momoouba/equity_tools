@@ -1,7 +1,7 @@
 const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
 const { rowsToCsv, sendCsv } = require('../../utils/listing/listingCsv');
-const { getUserFromHeader, canAccessListing } = require('../../utils/listing/listingAuth');
+const { getUserFromHeader, canAccessListing, isAdminAccount } = require('../../utils/listing/listingAuth');
 const { syncOverseasFiling } = require('../../utils/listing/overseasFilingService');
 const { createExecutionLog, finishExecutionLog } = require('../../utils/listing/listingSyncExecutionLog');
 const { buildTaskKey } = require('../../utils/listing/listingSourceType');
@@ -122,15 +122,19 @@ async function exportOverseasFiling(req, res) {
 async function syncOverseasFilingRoute(req, res) {
   let logId = null;
   try {
+    if (req.publishLink) {
+      return res.status(403).json({ success: false, message: '发布链接不能执行同步' });
+    }
     const user = await getUserFromHeader(req);
     if (!user) return unauthorized(res);
+    if (!isAdminAccount(user.account)) return forbidden(res);
     if (!(await canAccessListing(user.id, user.account))) return forbidden(res);
     const body = req.body || {};
     const from = body.from || null;
     const to = body.to || null;
     const source = String(body.source || 'url').trim().toLowerCase();
     const sourceUrl = String(body.sourceUrl || body.url || '').trim();
-    const sourceFile = String(body.sourceFile || body.file || '').trim();
+    const sourceFile = '';
     const useCsrcDiscover = body.useCsrcDiscover !== false;
     const sourceType = 'overseas_filing';
     const configId = 'direct_overseas';
@@ -176,7 +180,11 @@ async function syncOverseasFilingRoute(req, res) {
       }
     }
     console.error('syncOverseasFilingRoute', e);
-    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
+    const status = e.statusCode || e.status || 500;
+    return res.status(status).json({
+      success: false,
+      message: status === 400 ? (e.message || '请求无效') : clientSafeErrorMessage(e, '服务器错误'),
+    });
   }
 }
 

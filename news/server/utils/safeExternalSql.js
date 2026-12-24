@@ -31,6 +31,11 @@ function skipWsAndComments(sql, index) {
       continue;
     }
     if (c === '/' && sql[i + 1] === '*') {
+      const marker = sql[i + 2];
+      const marker2 = sql[i + 3];
+      if (marker === '!' || marker === '+' || ((marker === 'M' || marker === 'm') && marker2 === '!')) {
+        fail('SQL 不允许使用可执行注释');
+      }
       i += 2;
       while (i < n - 1 && !(sql[i] === '*' && sql[i + 1] === '/')) i += 1;
       if (i >= n - 1) fail('SQL 注释未闭合');

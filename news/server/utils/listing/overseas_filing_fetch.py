@@ -23,6 +23,11 @@ _pw_utils = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if _pw_utils not in sys.path:
     sys.path.insert(0, _pw_utils)
 from playwright_host import ensure_playwright_browser_path  # noqa: E402
+from overseas_filing_discover import (  # noqa: E402
+    assert_csrc_public_url,
+    install_csrc_playwright_guard,
+    safe_request,
+)
 
 
 def _encode_http_url_iri(url: str) -> str:
@@ -227,6 +232,7 @@ def _read_overseas_excel_to_normalized_df(source):
         if sl.startswith("http://") or sl.startswith("https://"):
             enc = _encode_http_url_iri(source.strip())
             # 勿用 pandas 直接读 URL；证监会需 Session+详情页 Referer，见 _http_get_bytes_csrc_xlsx
+            enc = assert_csrc_public_url(enc)
             if "csrc.gov.cn" in enc.lower():
                 body = _http_get_bytes_csrc_xlsx(enc)
                 if not _looks_like_xlsx_bytes(body):
@@ -360,7 +366,9 @@ def _http_get_bytes(target_url, timeout=90, referer=None):
         headers["Sec-Fetch-Mode"] = "navigate"
         headers["Sec-Fetch-Site"] = "same-origin"
         headers["Sec-Fetch-User"] = "?1"
-    r = requests.get(target_url, timeout=timeout, headers=headers, allow_redirects=True)
+    target_url = assert_csrc_public_url(target_url)
+    session = requests.Session()
+    r = safe_request(session, "GET", target_url, timeout=timeout, headers=headers)
     r.raise_for_status()
     return r.content
 
@@ -372,6 +380,7 @@ def _http_get_bytes_csrc_xlsx(file_url: str, timeout=90) -> bytes:
     """
     import requests  # noqa: PLC0415
 
+    file_url = assert_csrc_public_url(file_url)
     low = (file_url or "").lower()
     if "csrc.gov.cn" not in low:
         return _http_get_bytes(file_url, timeout=timeout)
@@ -391,7 +400,9 @@ def _http_get_bytes_csrc_xlsx(file_url: str, timeout=90) -> bytes:
         except Exception:
             site_root = "https://www.csrc.gov.cn/"
         try:
-            s.get(
+            safe_request(
+                s,
+                "GET",
                 detail,
                 timeout=min(timeout, 90),
                 headers={
@@ -404,7 +415,6 @@ def _http_get_bytes_csrc_xlsx(file_url: str, timeout=90) -> bytes:
                     "Sec-Fetch-Site": "same-origin",
                     "Sec-Fetch-User": "?1",
                 },
-                allow_redirects=True,
             )
         except Exception:
             pass
@@ -422,7 +432,7 @@ def _http_get_bytes_csrc_xlsx(file_url: str, timeout=90) -> bytes:
     if ref:
         headers["Referer"] = ref
 
-    r = s.get(file_url, timeout=timeout, headers=headers, allow_redirects=True)
+    r = safe_request(s, "GET", file_url, timeout=timeout, headers=headers)
     r.raise_for_status()
     return r.content
 
@@ -495,8 +505,8 @@ def _download_csrc_xlsx_via_playwright(file_url: str, detail_url: str) -> bytes:
 
     timeout_ms = int(os.environ.get("OVERSEAS_FILING_PW_TIMEOUT_MS", "120000"))
     headless = os.environ.get("OVERSEAS_FILING_PW_HEADLESS", "1").strip().lower() not in ("0", "false", "no")
-    enc_file = _encode_http_url_iri(file_url.strip())
-    du = (detail_url or "").strip()
+    enc_file = assert_csrc_public_url(_encode_http_url_iri(file_url.strip()))
+    du = assert_csrc_public_url((detail_url or "").strip()) if (detail_url or "").strip() else ""
     if not du:
         raise RuntimeError("Playwright 下载需 OVERSEAS_FILING_DETAIL_PAGE_URL（详情页）")
 
@@ -532,10 +542,12 @@ def _download_csrc_xlsx_via_playwright(file_url: str, detail_url: str) -> bytes:
                 user_agent=ua,
                 ignore_https_errors=True,
             )
+            install_csrc_playwright_guard(context)
 
             # ① 不加载详情页：部分环境页面永不触发 domcontentloaded，但直链仍可拉
             try:
                 r0 = context.request.get(enc_file, headers=req_hdr, timeout=t_req)
+                assert_csrc_public_url(r0.url)
                 if r0.ok:
                     b0 = r0.body()
                     if _looks_like_xlsx_bytes(b0):
@@ -553,6 +565,7 @@ def _download_csrc_xlsx_via_playwright(file_url: str, detail_url: str) -> bytes:
                 last_err = e
 
             r1 = page.request.get(enc_file, headers=req_hdr, timeout=t_req)
+            assert_csrc_public_url(r1.url)
             if r1.status >= 400:
                 raise RuntimeError(
                     f"Playwright 下载 Excel HTTP {r1.status}；"
@@ -608,9 +621,10 @@ def _fetch_excel_via_playwright(portal_url):
                 "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             ),
         )
+        install_csrc_playwright_guard(context)
         page = context.new_page()
         page.set_default_timeout(timeout_ms)
-        page.goto(portal_url.strip(), wait_until="domcontentloaded", timeout=timeout_ms)
+        page.goto(assert_csrc_public_url(portal_url.strip()), wait_until="domcontentloaded", timeout=timeout_ms)
         # 带 #tab= 时布局可能晚于 domcontentloaded 渲染
         page.wait_for_timeout(int(os.environ.get("OVERSEAS_FILING_PW_AFTER_GOTO_MS", "2500")))
         # 政府信息公开页：搜索框为 input#content，按钮为 a.search-icon（放大镜），非 button「搜索」
@@ -742,7 +756,7 @@ def _fetch_excel_via_playwright(portal_url):
             raise RuntimeError("Playwright：未定位到首条结果链接")
 
         if detail_href and not detail_href.strip().lower().startswith("javascript:"):
-            full_detail = urljoin(page.url, detail_href.strip())
+            full_detail = assert_csrc_public_url(urljoin(page.url, detail_href.strip()))
             page.goto(full_detail, wait_until="domcontentloaded", timeout=timeout_ms)
         else:
             try:
@@ -801,8 +815,9 @@ def _load_df(file_path, url, source_mode):
     if mode == "url":
         if not url:
             raise RuntimeError("source=url 但未配置 OVERSEAS_FILING_FILE_URL")
+        url = assert_csrc_public_url(url)
         if _is_direct_csv_url(url):
-            return pd.read_csv(url, encoding="utf-8"), "url"
+            return pd.read_csv(io.BytesIO(_http_get_bytes(url)), encoding="utf-8"), "url"
         if _is_direct_excel_url(url):
             return _read_overseas_excel_to_normalized_df(url), "url"
         return _load_df_from_portal_url(url)

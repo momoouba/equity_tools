@@ -32,8 +32,7 @@ async function rejectPassword(res, account, ip) {
 const router = express.Router();
 
 function clientIp(req) {
-  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return (forwarded || req.ip || '').slice(0, 64);
+  return loginClientAddress(req);
 }
 
 function wantsRemember(value) {

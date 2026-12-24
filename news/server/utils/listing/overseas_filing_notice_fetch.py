@@ -22,7 +22,12 @@ _pw_utils = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if _pw_utils not in sys.path:
     sys.path.insert(0, _pw_utils)
 from playwright_host import ensure_playwright_browser_path  # noqa: E402
-from overseas_filing_discover import prefer_https  # noqa: E402
+from overseas_filing_discover import (  # noqa: E402
+    assert_csrc_public_url,
+    install_csrc_playwright_guard,
+    prefer_https,
+    safe_request,
+)
 
 # 默认：需求文档 14.5 列表入口（https 直连：http 301 会把 POST 降级为 GET 导致 getSearch 404）
 DEFAULT_NOTICE_LIST_URL = (
@@ -209,8 +214,9 @@ def _fetch_notice_rows_via_requests(start_date: str, end_date: str, list_url: st
     timeout = int(os.environ.get("OVERSEAS_FILING_NOTICE_HTTP_TIMEOUT", "35"))
     page_size = 10
 
+    list_url = assert_csrc_public_url(list_url)
     s = _notice_session(list_url)
-    r0 = s.get(list_url, timeout=timeout)
+    r0 = safe_request(s, "GET", list_url, timeout=timeout)
     r0.raise_for_status()
     r0.encoding = r0.apparent_encoding or r0.encoding or "utf-8"
     channel_id = _parse_channel_id(r0.text)
@@ -231,7 +237,7 @@ def _fetch_notice_rows_via_requests(start_date: str, end_date: str, list_url: st
             "page": str(page_idx),
             "size": str(page_size),
         }
-        r1 = s.post(search_url, data=data, timeout=timeout)
+        r1 = safe_request(s, "POST", search_url, data=data, timeout=timeout)
         r1.raise_for_status()
         try:
             payload = r1.json()
@@ -268,7 +274,7 @@ def _fetch_notice_rows_via_requests(start_date: str, end_date: str, list_url: st
     }
     for abs_url, meta in list(candidates.items())[:detail_cap]:
         try:
-            r2 = s.get(abs_url, timeout=timeout, headers=detail_headers)
+            r2 = safe_request(s, "GET", abs_url, timeout=timeout, headers=detail_headers)
             r2.raise_for_status()
             r2.encoding = r2.apparent_encoding or r2.encoding or "utf-8"
             parsed = _parse_detail_html(r2.text, abs_url)
@@ -333,6 +339,7 @@ def fetch_notice_rows(start_date: str, end_date: str, list_url: str) -> list[dic
 
 
 def _fetch_notice_rows_via_playwright(start_date: str, end_date: str, list_url: str) -> list[dict]:
+    list_url = assert_csrc_public_url(list_url)
     try:
         from playwright.sync_api import sync_playwright  # noqa: PLC0415
     except ImportError as e:
@@ -363,9 +370,10 @@ def _fetch_notice_rows_via_playwright(start_date: str, end_date: str, list_url: 
         browser = p.chromium.launch(**launch_kw)
         try:
             context = browser.new_context(locale="zh-CN", user_agent=ua, ignore_https_errors=True)
+            install_csrc_playwright_guard(context)
             page = context.new_page()
             page.set_default_timeout(timeout_ms)
-            page.goto(list_url.strip(), wait_until="domcontentloaded", timeout=timeout_ms)
+            page.goto(assert_csrc_public_url(list_url.strip()), wait_until="domcontentloaded", timeout=timeout_ms)
             page.wait_for_timeout(1200)
 
             for page_idx in range(max_pages):
@@ -449,7 +457,7 @@ def _fetch_notice_rows_via_playwright(start_date: str, end_date: str, list_url: 
                 seen.add(key)
 
                 try:
-                    page.goto(c["list_href"], wait_until="domcontentloaded", timeout=timeout_ms)
+                    page.goto(assert_csrc_public_url(c["list_href"]), wait_until="domcontentloaded", timeout=timeout_ms)
                     page.wait_for_timeout(detail_delay_ms)
                     html = page.content()
                 except Exception as ex:
@@ -507,7 +515,7 @@ def main():
     args = p.parse_args()
     start_date = args.start_date.strip()[:10]
     end_date = args.end_date.strip()[:10]
-    list_url = prefer_https(args.list_url or DEFAULT_NOTICE_LIST_URL)
+    list_url = assert_csrc_public_url(args.list_url or DEFAULT_NOTICE_LIST_URL)
 
     rows = fetch_notice_rows(start_date, end_date, list_url)
     print(

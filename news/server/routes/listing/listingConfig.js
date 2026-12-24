@@ -18,6 +18,7 @@ const { createExecutionLog, appendExecutionLogProgress, finishExecutionLog } = r
 const { syncNewShareCalendar, shortenNewShareSyncError } = require('../../utils/listing/newShareService');
 const { syncGuidanceProgress } = require('../../utils/listing/guidanceProgressService');
 const { syncOverseasFiling, DEFAULT_CSRC_PORTAL_URL } = require('../../utils/listing/overseasFilingService');
+const { assertOverseasFilingUrl } = require('../../utils/listing/overseasFilingUrl');
 const { createShanghaiDate, formatDateOnly, subtractOneBeijingCalendarDay } = require('../../utils/listing/listingBeijingDate');
 const {
   parseCrawlExchanges,
@@ -171,6 +172,10 @@ async function createConfig(req, res) {
         ? serializeCrawlExchanges(body.crawl_exchanges)
         : null;
     const maxSyncDate = normalizeYmd(body.max_sync_date) || null;
+    let requestUrl = body.request_url || null;
+    if (String(body.news_interface_type || '') === 'overseas_filing' && String(requestUrl || '').trim()) {
+      requestUrl = await assertOverseasFilingUrl(requestUrl);
+    }
     await db.execute(
       `INSERT INTO listing_data_config (
         F_Id, name, interface_type, request_url, min_sync_date, max_sync_date, crawl_exchanges, cron_expression, last_sync_time, status, is_active, news_interface_type, skip_holiday,
@@ -180,7 +185,7 @@ async function createConfig(req, res) {
         id,
         body.name,
         body.interface_type || 'crawler',
-        body.request_url || null,
+        requestUrl,
         normalizeYmd(body.min_sync_date) || DEFAULT_MIN_SYNC_DATE,
         maxSyncDate,
         crawlExchanges,
@@ -221,7 +226,11 @@ async function createConfig(req, res) {
     return res.json({ success: true, data: row[0] });
   } catch (e) {
     console.error('createConfig', e);
-    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
+    const status = e.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      message: status === 400 ? (e.message || '请求无效') : clientSafeErrorMessage(e, '服务器错误'),
+    });
   }
 }
 
@@ -339,6 +348,18 @@ async function updateConfig(req, res) {
         ? serializeCrawlExchanges(body.crawl_exchanges)
         : null;
     const maxSyncDate = normalizeYmd(body.max_sync_date) || null;
+    let requestUrl = body.request_url;
+    let sourceType = String(body.news_interface_type || '').trim();
+    if (!sourceType) {
+      const existing = await db.query(
+        'SELECT news_interface_type FROM listing_data_config WHERE F_Id = ? LIMIT 1',
+        [id]
+      );
+      sourceType = String(existing[0]?.news_interface_type || '').trim();
+    }
+    if (sourceType === 'overseas_filing' && String(requestUrl || '').trim()) {
+      requestUrl = await assertOverseasFilingUrl(requestUrl);
+    }
     await db.execute(
       `UPDATE listing_data_config SET
         name = ?, interface_type = ?, request_url = ?, min_sync_date = ?, max_sync_date = ?, crawl_exchanges = ?, cron_expression = ?, status = ?, is_active = ?, news_interface_type = ?, skip_holiday = ?,
@@ -348,7 +369,7 @@ async function updateConfig(req, res) {
       [
         body.name,
         body.interface_type,
-        body.request_url,
+        requestUrl,
         normalizeYmd(body.min_sync_date) || DEFAULT_MIN_SYNC_DATE,
         maxSyncDate,
         crawlExchanges,
@@ -390,7 +411,11 @@ async function updateConfig(req, res) {
     return res.json({ success: true, data: row[0] });
   } catch (e) {
     console.error('updateConfig', e);
-    return res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '服务器错误') });
+    const status = e.statusCode || 500;
+    return res.status(status).json({
+      success: false,
+      message: status === 400 ? (e.message || '请求无效') : clientSafeErrorMessage(e, '服务器错误'),
+    });
   }
 }
 

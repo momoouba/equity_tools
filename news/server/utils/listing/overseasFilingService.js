@@ -4,19 +4,13 @@ const { runOverseasFilingDiscoverSync } = require('./overseasFilingDiscoverSync'
 const { runOverseasFilingSync } = require('./overseasFilingSync');
 const { runOverseasFilingNoticeSync } = require('./overseasFilingNoticeSync');
 const { normalizeCompanyName } = require('./zhconvUtils');
+const { preferHttpsCsrcUrl, assertOverseasFilingUrl } = require('./overseasFilingUrl');
 
 const OVERSEAS_BOARD = '境外发行备案';
 /** 证监会政府信息公开 · 境外证券发行（含 channelid，与需求文档列表入口一致）
  *  注意必须用 https：http 301 跳转会把 POST 降级为 GET，导致 /getSearch 404 */
 const DEFAULT_CSRC_PORTAL_URL =
   'https://www.csrc.gov.cn/csrc/c101935/zfxxgk_zdgk.shtml?channelid=8f3f0d4be56b4f8aa8183b3234b88ede';
-
-/** csrc.gov.cn 域名一律直连 https（与 Python prefer_https 同义） */
-function preferHttpsCsrcUrl(url) {
-  const u = String(url || '').trim();
-  if (u.startsWith('http://') && u.includes('csrc.gov.cn')) return `https://${u.slice('http://'.length)}`;
-  return u;
-}
 
 /** 企业名称匹配：Unicode 规范化 + 繁简统一 + 去空白（与 listingMatchRunner 的 canonicalCompanyForMatchCross 对齐） */
 function normalizeOverseasNameKey(name) {
@@ -278,7 +272,7 @@ async function syncOverseasFiling(options = {}) {
   const triggerType = options.triggerType || 'manual';
   const logTag = options.logTag || '[境外备案审核同步]';
   const source = options.source || 'url';
-  const explicitUrl = preferHttpsCsrcUrl(options.sourceUrl);
+  const explicitUrl = options.sourceUrl ? await assertOverseasFilingUrl(options.sourceUrl) : '';
   const explicitFile = String(options.sourceFile || '').trim();
   const useCsrcDiscover = options.useCsrcDiscover !== false;
 
@@ -303,6 +297,7 @@ async function syncOverseasFiling(options = {}) {
 
   console.log(`${logTag} 执行开始 from=${from} to=${to} trigger=${triggerType}`);
   let sourceUrl = explicitUrl || (source === 'url' ? await resolveOverseasSourceUrl() : '');
+  if (sourceUrl) sourceUrl = await assertOverseasFilingUrl(sourceUrl);
   let csrcDiscover = null;
   if (
     triggerType === 'manual' &&
@@ -315,24 +310,28 @@ async function syncOverseasFiling(options = {}) {
     if (!disc.ok) {
       // getSearch 偶发 5xx/502 时，直接回退到政府信息公开门户地址，
       // 由 overseas_filing_fetch.py 继续执行 discover/playwright 兜底，避免整次任务提前失败。
-      sourceUrl = preferHttpsCsrcUrl(process.env.CSRC_ZFXXGK_PAGE_URL) || DEFAULT_CSRC_PORTAL_URL;
+      sourceUrl = await assertOverseasFilingUrl(
+        preferHttpsCsrcUrl(process.env.CSRC_ZFXXGK_PAGE_URL) || DEFAULT_CSRC_PORTAL_URL
+      );
       console.warn(
         `${logTag} 自动解析 Excel 失败，回退门户抓取 sourceUrl=${sourceUrl} err=${
           disc.stderr || 'unknown'
         }`
       );
     } else {
-      sourceUrl = disc.excelUrl;
+      sourceUrl = await assertOverseasFilingUrl(disc.excelUrl);
       csrcDiscover = {
-        detailUrl: disc.detailUrl,
+        detailUrl: disc.detailUrl ? await assertOverseasFilingUrl(disc.detailUrl) : '',
         tableTitle: disc.title,
-        excelUrl: disc.excelUrl,
+        excelUrl: sourceUrl,
       };
       console.log(`${logTag} 已自动解析 Excel`, csrcDiscover);
     }
   }
   if (source === 'url' && !explicitFile && !sourceUrl) {
-    sourceUrl = preferHttpsCsrcUrl(process.env.CSRC_ZFXXGK_PAGE_URL) || DEFAULT_CSRC_PORTAL_URL;
+    sourceUrl = await assertOverseasFilingUrl(
+      preferHttpsCsrcUrl(process.env.CSRC_ZFXXGK_PAGE_URL) || DEFAULT_CSRC_PORTAL_URL
+    );
     console.log(`${logTag} request_url 未配置，使用默认证监会信息公开入口`);
   }
   const fetched = runOverseasFilingSync({
@@ -366,7 +365,8 @@ async function syncOverseasFiling(options = {}) {
   let noticeSkipped = 0;
   let noticeError = null;
   const noticeDisabled = String(process.env.OVERSEAS_FILING_NOTICE_DISABLE || '').trim() === '1';
-  const noticeListUrl = String(process.env.OVERSEAS_FILING_NOTICE_LIST_URL || '').trim();
+  const noticeListUrlRaw = String(process.env.OVERSEAS_FILING_NOTICE_LIST_URL || '').trim();
+  const noticeListUrl = noticeListUrlRaw ? await assertOverseasFilingUrl(noticeListUrlRaw) : '';
 
   if (source !== 'file' && !noticeDisabled) {
     const noticeLog = `${logTag}[备案通知书HTML]`;
@@ -425,4 +425,5 @@ module.exports = {
   syncOverseasFiling,
   assertManualOverseasDateRange,
   DEFAULT_CSRC_PORTAL_URL,
+  preferHttpsCsrcUrl,
 };

@@ -5,9 +5,11 @@ Resolve the latest CSRC「境内企业境外发行证券和上市备案情况表
 by mirroring the 政府信息公开 directory search (same as site /getSearch).
 """
 
+import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 from html import unescape
 from urllib.parse import urljoin, urlparse
@@ -27,6 +29,86 @@ DEFAULT_KEYWORD = os.environ.get(
     "境内企业境外发行证券和上市备案",
 )
 ORIGIN = "https://www.csrc.gov.cn"
+
+
+def _blocked_ip(ip_text):
+    try:
+        ip = ipaddress.ip_address(ip_text)
+    except ValueError:
+        return True
+    if ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10"):
+        return True
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def assert_csrc_public_url(url):
+    """只允许证监会公网站点；解析后拒绝内网和云元数据地址。"""
+    u = prefer_https((url or "").strip())
+    parsed = urlparse(u)
+    if parsed.scheme not in ("http", "https"):
+        raise RuntimeError("不允许访问该地址")
+    if parsed.username or parsed.password:
+        raise RuntimeError("不允许访问该地址")
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if not host:
+        raise RuntimeError("不允许访问该地址")
+    try:
+        ipaddress.ip_address(host)
+        raise RuntimeError("不允许访问该地址")
+    except ValueError:
+        pass
+    if host != "csrc.gov.cn" and not host.endswith(".csrc.gov.cn"):
+        raise RuntimeError("境外备案只允许证监会站点地址")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise RuntimeError("不允许访问该地址") from e
+    if not infos or any(_blocked_ip(item[4][0]) for item in infos):
+        raise RuntimeError("不允许访问该地址")
+    return u
+
+
+def safe_request(session, method, url, **kwargs):
+    current = assert_csrc_public_url(url)
+    method = str(method or "GET").upper()
+    req_kwargs = dict(kwargs)
+    req_kwargs["allow_redirects"] = False
+    for _ in range(4):
+        response = session.request(method, current, **req_kwargs)
+        if response.status_code in (301, 302, 303, 307, 308):
+            location = response.headers.get("Location")
+            if not location:
+                return response
+            current = assert_csrc_public_url(urljoin(current, location))
+            if response.status_code in (301, 302, 303) and method == "POST":
+                method = "GET"
+                req_kwargs.pop("data", None)
+                req_kwargs.pop("json", None)
+            continue
+        return response
+    raise RuntimeError("重定向过多")
+
+
+def install_csrc_playwright_guard(target):
+    def _guard(route):
+        req_url = route.request.url
+        if req_url.startswith("http://") or req_url.startswith("https://"):
+            try:
+                assert_csrc_public_url(req_url)
+            except Exception:
+                route.abort()
+                return
+        route.continue_()
+
+    target.route("**/*", _guard)
 
 
 def prefer_https(url):
@@ -125,13 +207,13 @@ def _pick_excel_url(soup, page_url):
 
 
 def discover_excel_url(page_url=None, keyword=None):
-    page_url = prefer_https(page_url or DEFAULT_PAGE)
+    page_url = assert_csrc_public_url(page_url or DEFAULT_PAGE)
     keyword = (keyword or DEFAULT_KEYWORD).strip()
     if not keyword:
         raise RuntimeError("empty search keyword")
 
     s = _session()
-    r0 = s.get(page_url, timeout=30)
+    r0 = safe_request(s, "GET", page_url, timeout=30)
     r0.raise_for_status()
     r0.encoding = r0.apparent_encoding or r0.encoding or "utf-8"
     channel_id = _parse_channel_id(r0.text)
@@ -150,7 +232,7 @@ def discover_excel_url(page_url=None, keyword=None):
     host = f"{urlparse(page_url).scheme}://{urlparse(page_url).netloc}"
     search_url = urljoin(host + "/", "getSearch")
     s.headers["Referer"] = page_url
-    r1 = s.post(search_url, data=data, timeout=35)
+    r1 = safe_request(s, "POST", search_url, data=data, timeout=35)
     r1.raise_for_status()
     try:
         payload = r1.json()
@@ -173,7 +255,7 @@ def discover_excel_url(page_url=None, keyword=None):
     if not detail_url:
         raise RuntimeError("首条结果缺少 url")
 
-    r2 = s.get(detail_url, timeout=35)
+    r2 = safe_request(s, "GET", detail_url, timeout=35)
     r2.raise_for_status()
     r2.encoding = r2.apparent_encoding or r2.encoding or "utf-8"
     soup = BeautifulSoup(r2.text, "lxml")
