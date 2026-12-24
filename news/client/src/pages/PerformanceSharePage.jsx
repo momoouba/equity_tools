@@ -528,7 +528,7 @@ function PerformanceSharePage() {
         setPasswordError(res.data.message || '密码错误')
       }
     } catch (err) {
-      setPasswordError('密码验证失败')
+      setPasswordError(err.response?.data?.message || '密码验证失败')
     }
   }
 

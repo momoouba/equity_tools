@@ -77,9 +77,16 @@ function isPublishableApp(appName) {
 async function guardValuationEnterprise(req, res, pathOnly) {
   if (!pathOnly.startsWith('/api/enterprises')) return true;
   const fromQuery = req.query && req.query.data_app_name;
-  const fromBody = req.body && typeof req.body === 'object' ? req.body.data_app_name : undefined;
-  const nameFromClient = String(fromQuery || fromBody || '').trim();
-  if (nameFromClient && nameFromClient !== APP_VALUATION) {
+  const fromBody = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? req.body.data_app_name
+    : undefined;
+  const queryName = String(fromQuery || '').trim();
+  const bodyName = String(fromBody || '').trim();
+  if (queryName && bodyName && queryName !== bodyName) {
+    res.status(403).json({ success: false, message: '该发布链接仅可访问项目估值下的被投企业' });
+    return false;
+  }
+  if ((queryName && queryName !== APP_VALUATION) || (bodyName && bodyName !== APP_VALUATION)) {
     res.status(403).json({ success: false, message: '该发布链接仅可访问项目估值下的被投企业' });
     return false;
   }
@@ -88,8 +95,8 @@ async function guardValuationEnterprise(req, res, pathOnly) {
   const parts = rest.split('/').filter(Boolean);
   const staticFirst = new Set(['export', 'batch-import', 'sync-task']);
   if (parts.length === 0 || staticFirst.has(parts[0])) {
-    if (req.query && !req.query.data_app_name) req.query.data_app_name = APP_VALUATION;
-    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body) && !req.body.data_app_name) {
+    if (req.query) req.query.data_app_name = APP_VALUATION;
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) {
       req.body.data_app_name = APP_VALUATION;
     }
     return true;

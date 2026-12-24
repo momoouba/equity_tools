@@ -38,6 +38,7 @@ function AgentKeyConfig() {
   const [showForm, setShowForm] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(emptyForm)
+  const [allowlistEdit, setAllowlistEdit] = useState(null)
   const [secret, setSecret] = useState(null)
   const [logs, setLogs] = useState([])
   const [logTotal, setLogTotal] = useState(0)
@@ -145,6 +146,27 @@ function AgentKeyConfig() {
     }
   }
 
+  const saveAllowlist = async () => {
+    if (!allowlistEdit?.id) return
+    setSaving(true)
+    try {
+      const res = await axios.put(`/api/system/agent/keys/${allowlistEdit.id}/allowlist`, {
+        ip_allowlist: allowlistEdit.ip_allowlist,
+      })
+      if (res.data?.success) {
+        Message.success(res.data.message || '白名单已更新')
+        setAllowlistEdit(null)
+        loadKeys(keyPage)
+      } else {
+        Message.error(res.data?.message || '更新失败')
+      }
+    } catch (err) {
+      Message.error(err.response?.data?.message || '更新失败')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const submit = async () => {
     if (!form.display_name.trim()) {
       Message.warning('请填写名称')
@@ -152,6 +174,10 @@ function AgentKeyConfig() {
     }
     if (!form.assignee_user_id) {
       Message.warning('请选择用户')
+      return
+    }
+    if (!String(form.ip_allowlist || '').trim()) {
+      Message.warning('请填写来源 IP 白名单')
       return
     }
     setSaving(true)
@@ -195,6 +221,12 @@ function AgentKeyConfig() {
       render: (v) => (v === 'active' ? '启用' : '已关闭'),
     },
     {
+      title: '来源 IP',
+      dataIndex: 'ip_allowlist',
+      width: 160,
+      render: (v) => v || '未限制',
+    },
+    {
       title: '最近调用',
       dataIndex: 'last_called_at',
       width: 120,
@@ -208,9 +240,12 @@ function AgentKeyConfig() {
     },
     {
       title: '操作',
-      width: 280,
+      width: 360,
       render: (_, row) => (
         <AdminOps>
+          <Button onClick={() => setAllowlistEdit({ id: row.id, ip_allowlist: row.ip_allowlist || '' })}>
+            白名单
+          </Button>
           {row.status === 'active' ? (
             <Popconfirm
               title="关闭后这把密钥和已发出的访问令牌会立即失效。"
@@ -346,10 +381,10 @@ function AgentKeyConfig() {
             </Select>
           </div>
           <div style={{ marginBottom: 12 }}>
-            <div style={{ marginBottom: 6 }}>来源 IP 白名单（可选，逗号分隔）</div>
+            <div style={{ marginBottom: 6 }}>来源 IP 白名单（生产必填，逗号分隔）</div>
             <Input
               value={form.ip_allowlist}
-              placeholder="不填则不限制来源"
+              placeholder="例如：203.0.113.8"
               onChange={(value) => setForm((prev) => ({ ...prev, ip_allowlist: value }))}
             />
           </div>
@@ -370,6 +405,21 @@ function AgentKeyConfig() {
           onSubmitClick={submit}
         />
       </SheetModal>
+
+      <Modal
+        title="更新来源 IP 白名单"
+        visible={!!allowlistEdit}
+        onCancel={() => !saving && setAllowlistEdit(null)}
+        onOk={saveAllowlist}
+        confirmLoading={saving}
+        okText="保存"
+      >
+        <Input
+          value={allowlistEdit?.ip_allowlist || ''}
+          placeholder="生产环境必填，逗号分隔"
+          onChange={(value) => setAllowlistEdit((prev) => (prev ? { ...prev, ip_allowlist: value } : prev))}
+        />
+      </Modal>
 
       <Modal
         title="密钥只显示这一次"

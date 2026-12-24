@@ -28,7 +28,7 @@ router.use((req, res, next) => {
 });
 
 function sendError(res, err) {
-  const code = err && (err.code === 400 || err.code === 401 || err.code === 403 || err.code === 404)
+  const code = err && (err.code === 400 || err.code === 401 || err.code === 403 || err.code === 404 || err.code === 429)
     ? err.code
     : 500;
   if (code === 500) console.error('[agent]', err);

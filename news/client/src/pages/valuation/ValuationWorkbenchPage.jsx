@@ -1423,6 +1423,7 @@ function buildMethodParamGroups({ method, assumptions, payload, patchPayload }) 
         <DcfNumInput
           precision={0}
           min={0}
+          max={50}
           step={1}
           value={assumptions.gordon_stage1_years ?? 5}
           onChange={(v) => patchGordon({ gordon_stage1_years: v })}
@@ -1444,6 +1445,7 @@ function buildMethodParamGroups({ method, assumptions, payload, patchPayload }) 
         <DcfNumInput
           precision={0}
           min={0}
+          max={50}
           step={1}
           placeholder="可空"
           value={assumptions.gordon_stage2_years}

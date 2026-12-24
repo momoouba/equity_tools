@@ -18,6 +18,8 @@ assert.strictEqual(normalizeIp('::ffff:10.1.2.3'), '10.1.2.3');
 assert.strictEqual(normalizeIp(' 10.1.2.3 '), '10.1.2.3');
 assert.strictEqual(ipAllowed(null, '10.0.0.8'), true);
 assert.strictEqual(ipAllowed('', '::ffff:10.0.0.8'), true);
+assert.strictEqual(ipAllowed(null, '10.0.0.8', { requireAllowlist: true }), false);
+assert.strictEqual(ipAllowed('', '::ffff:10.0.0.8', { requireAllowlist: true }), false);
 assert.strictEqual(ipAllowed(JSON.stringify(['10.0.0.8']), '::ffff:10.0.0.8'), true);
 assert.strictEqual(ipAllowed(JSON.stringify(['10.0.0.8']), '10.0.0.9'), false);
 assert.strictEqual(ipAllowed('{', '10.0.0.8'), false);

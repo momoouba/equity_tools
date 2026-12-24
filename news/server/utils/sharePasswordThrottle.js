@@ -28,7 +28,7 @@ function ipKey(ip) {
 
 function sharePasswordClient(req) {
   return {
-    token: String(req.params?.token || '').trim(),
+    token: String(req.params?.token || req.query?.token || '').trim(),
     ip: loginClientAddress(req),
   };
 }

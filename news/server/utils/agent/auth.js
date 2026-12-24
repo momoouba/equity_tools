@@ -13,6 +13,12 @@ const {
   parseScopes,
   normalizeIp,
 } = require('./contract');
+const {
+  agentTokenLocked,
+  recordAgentTokenFailure,
+  clearAgentTokenFailures,
+  requireAgentAllowlist,
+} = require('./tokenThrottle');
 
 let dummyHashPromise = null;
 
@@ -53,6 +59,9 @@ async function issueToken({ clientId, clientSecret, ip }) {
   await ensureAgent();
   const id = String(clientId || '').trim();
   const secret = String(clientSecret || '');
+  if (agentTokenLocked(id, ip)) {
+    throw httpError('尝试过多，请稍后再试', 429);
+  }
   const rows = await db.query(
     `SELECT F_Id AS id, client_id, secret_hash, status, ip_allowlist, scopes
      FROM agent_client WHERE client_id = ? LIMIT 1`,
@@ -62,11 +71,16 @@ async function issueToken({ clientId, clientSecret, ip }) {
   const hash = client ? client.secret_hash : await dummyHash();
   const secretOk = secret ? await bcrypt.compare(secret, hash) : false;
   if (!client || client.status !== 'active' || !secretOk) {
+    recordAgentTokenFailure(id, ip);
+    if (agentTokenLocked(id, ip)) {
+      throw httpError('尝试过多，请稍后再试', 429);
+    }
     throw httpError('凭证无效', 401);
   }
-  if (!ipAllowed(client.ip_allowlist, ip)) {
+  if (!ipAllowed(client.ip_allowlist, ip, { requireAllowlist: requireAgentAllowlist() })) {
     throw httpError('来源地址不在白名单', 403);
   }
+  clearAgentTokenFailures(id, ip);
   const token = crypto.randomBytes(32).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
   const tokenId = await generateId('agent_access_token');
   await db.execute(
@@ -122,7 +136,7 @@ async function requireAgentAuth(req, res, next) {
       return res.status(401).json({ success: false, message: '访问令牌无效或已过期' });
     }
     const ip = requestIp(req);
-    if (!ipAllowed(row.ip_allowlist, ip)) {
+    if (!ipAllowed(row.ip_allowlist, ip, { requireAllowlist: requireAgentAllowlist() })) {
       await writeAudit({
         clientId: row.client_id,
         action: 'auth.denied',

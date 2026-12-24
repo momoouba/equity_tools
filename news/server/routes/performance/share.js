@@ -12,6 +12,7 @@ const { getCurrentUser } = require('../../middleware/auth');
 const { fetchDashboardData } = require('./dashboardQueries');
 const { readIndicatorDescribe } = require('./config');
 const { resolvePerformanceAccess } = require('../../utils/performance/access');
+const { verifySharePassword } = require('../../utils/sharePassword');
 
 router.use(getCurrentUser);
 router.use((req, res, next) => {
@@ -212,17 +213,13 @@ router.get('/verify', async (req, res) => {
       }
     }
     
-    // 检查密码（当 has_password 为 true 时必须验证，即使 password_hash 意外为空也拒绝访问）
     if (link.has_password) {
-      if (!link.password_hash) {
-        return res.json({ success: false, message: '分享链接密码配置异常，请联系管理员' });
-      }
-      if (!password) {
-        return res.json({ success: false, message: '需要访问密码' });
-      }
-      const isValid = await bcrypt.compare(password, link.password_hash);
-      if (!isValid) {
-        return res.json({ success: false, message: '密码错误' });
+      const passwordResult = await verifySharePassword(link, req, password);
+      if (!passwordResult.ok) {
+        if (passwordResult.status === 429) {
+          return res.status(429).json({ success: false, message: passwordResult.message });
+        }
+        return res.json({ success: false, message: passwordResult.message });
       }
     }
     
@@ -282,17 +279,11 @@ router.get('/data', async (req, res) => {
       return res.status(403).json({ success: false, message: '分享链接所有者已无业绩看板查看权限' });
     }
 
-    // 密码校验（与 /verify 端点对齐，防止绕过 verify 直接拉数据）
     if (link.has_password) {
-      if (!link.password_hash) {
-        return res.status(403).json({ success: false, message: '分享链接密码配置异常，请联系管理员' });
-      }
-      if (!password) {
-        return res.status(403).json({ success: false, message: '需要访问密码' });
-      }
-      const isValid = await bcrypt.compare(password, link.password_hash);
-      if (!isValid) {
-        return res.status(403).json({ success: false, message: '密码错误' });
+      const passwordResult = await verifySharePassword(link, req, password);
+      if (!passwordResult.ok) {
+        const status = passwordResult.status === 429 ? 429 : 403;
+        return res.status(status).json({ success: false, message: passwordResult.message });
       }
     }
 

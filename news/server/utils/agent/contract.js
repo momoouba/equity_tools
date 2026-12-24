@@ -35,10 +35,11 @@ function parseAllowlist(raw) {
   };
 }
 
-function ipAllowed(allowlistRaw, ip) {
+function ipAllowed(allowlistRaw, ip, options = {}) {
   const parsed = parseAllowlist(allowlistRaw);
-  if (parsed.mode === 'any') return true;
+  if (parsed.mode === 'any') return options.requireAllowlist !== true;
   if (parsed.mode === 'invalid') return false;
+  if (!parsed.ips.length) return options.requireAllowlist !== true;
   const needle = normalizeIp(ip);
   if (!needle) return false;
   return parsed.ips.includes(needle);

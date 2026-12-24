@@ -1,5 +1,6 @@
 const { axiosGetPublic, isWechatArticleUrl, resolveWechatArticleUrl } = require('./publicHttpUrl');
 const { sanitizeNewsHtml } = require('./sanitizeNewsHtml');
+const { sanitizeLogText } = require('./clientSafeError');
 const { llmGet, llmPost } = require('./llm/llmHttp');
 const iconv = require('iconv-lite');
 const db = require('../db');
@@ -3443,7 +3444,7 @@ class NewsAnalysis {
     }
 
     // content为空且没有source_url，或抓取失败
-    console.warn(`[ensureNewsContent] 新闻ID ${newsItem.id} 的content为空且无法抓取，标题: ${newsItem.title}`);
+    console.warn(`[ensureNewsContent] 新闻ID ${newsItem.id} 的content为空且无法抓取，标题: ${sanitizeLogText(newsItem.title)}`);
     return null;
   }
 
@@ -4354,8 +4355,8 @@ ${isAdditionalAccount ? `**额外公众号新闻特殊处理（重要）：**
     
     console.log(`[analyzeNewsSentimentAndType] 内容清理后长度: ${processedContent.length}字符，截断后长度: ${contentForAnalysis.length}字符`);
     if (contentForAnalysis && contentForAnalysis.length > 0) {
-      console.log(`[analyzeNewsSentimentAndType] 发送给AI的内容预览（前200字符）: ${contentForAnalysis.substring(0, 200)}...`);
-      console.log(`[analyzeNewsSentimentAndType] 发送给AI的内容预览（后200字符）: ...${contentForAnalysis.substring(Math.max(0, contentForAnalysis.length - 200))}`);
+      console.log(`[analyzeNewsSentimentAndType] 发送给AI的内容预览（前200字符）: ${sanitizeLogText(contentForAnalysis.substring(0, 200))}...`);
+      console.log(`[analyzeNewsSentimentAndType] 发送给AI的内容预览（后200字符）: ...${sanitizeLogText(contentForAnalysis.substring(Math.max(0, contentForAnalysis.length - 200)))}`);
     }
     
     // 前置校验：验证内容有效性

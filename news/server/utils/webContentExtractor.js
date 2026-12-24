@@ -1,5 +1,6 @@
 const newsAnalysis = require('./newsAnalysis');
 const { axiosGetPublic } = require('./publicHttpUrl');
+const { sanitizeLogText } = require('./clientSafeError');
 
 /**
  * 网页内容提取工具类
@@ -16,7 +17,7 @@ class WebContentExtractor {
    */
   async fetchWebContent(url) {
     try {
-      console.log(`[网页抓取] 开始抓取网页内容: ${require('./clientSafeError').sanitizeLogText(url)}`);
+      console.log(`[网页抓取] 开始抓取网页内容: ${sanitizeLogText(url)}`);
       
       const response = await axiosGetPublic(url, {
         timeout: 30000,
@@ -42,7 +43,7 @@ class WebContentExtractor {
       
       return htmlContent;
     } catch (error) {
-      console.error(`[网页抓取] 抓取网页失败 (${url}):`, error.message);
+      console.error(`[网页抓取] 抓取网页失败 (${sanitizeLogText(url)}):`, error.message);
       if (error.response) {
         console.error(`[网页抓取] HTTP状态码: ${error.response.status}`);
       }
@@ -172,7 +173,7 @@ ${truncatedHtml}
       
       return result;
     } catch (error) {
-      console.error(`[内容提取] 从URL提取内容失败 (${url}):`, error.message);
+      console.error(`[内容提取] 从URL提取内容失败 (${sanitizeLogText(url)}):`, error.message);
       throw error;
     }
   }

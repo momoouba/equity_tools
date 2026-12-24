@@ -10,6 +10,7 @@ const {
   insertKey,
   setKeyStatus,
   rotateKey,
+  updateKeyAllowlist,
   listLogs,
 } = require('../utils/agent/admin');
 
@@ -98,6 +99,15 @@ router.put('/keys/:id/status', async (req, res) => {
         : '已启用。请用原密钥重新换票，关闭前发出的访问令牌不会恢复。',
       data,
     });
+  } catch (err) {
+    sendErr(res, err);
+  }
+});
+
+router.put('/keys/:id/allowlist', async (req, res) => {
+  try {
+    const data = await updateKeyAllowlist(req.params.id, req.body?.ip_allowlist);
+    res.json({ success: true, message: '白名单已更新', data });
   } catch (err) {
     sendErr(res, err);
   }

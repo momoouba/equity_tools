@@ -205,6 +205,21 @@ eq(gordonThree.gordon_stages.length, 3, 'three-stage rows');
 assert.ok(gordonThree.two_stage_compare && !gordonThree.two_stage_compare.blocked, 'two-stage compare');
 assert.ok(Number.isFinite(gordonThree.two_stage_compare.delta_equity_value), 'stage delta');
 eq(gordonThree.terminal_growth, 0.03, 'three-stage terminal g is g2');
+const gordonTooLong = buildDcfForecast({
+  ...base,
+  terminalType: 'gordon',
+  terminalGrowth: null,
+  assumptions: {
+    ...base.assumptions,
+    gordon_stage1_years: 1e9,
+    gordon_stage1_growth: 0.05,
+    gordon_stage2_years: 80,
+    gordon_stage2_growth: 0.03,
+  },
+});
+assert.strictEqual(gordonTooLong.blocked, true);
+assert.ok((gordonTooLong.blockers || []).some((m) => m.includes('不能超过 50 年')));
+assert.ok((gordonTooLong.gordon_stages || []).length <= 100);
 const netted = buildDcfForecast({
   ...base,
   targetBs: { ...bs, contract_liability: 4, advance_receipt: 1 },

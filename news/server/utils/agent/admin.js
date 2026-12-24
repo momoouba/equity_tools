@@ -6,6 +6,7 @@ const db = require('../../db');
 const { generateId } = require('../idGenerator');
 const { ensureAgent } = require('./schema');
 const { READ_SCOPES, SERVICE_ACCOUNT, httpError, normalizeIp } = require('./contract');
+const { requireAgentAllowlist } = require('./tokenThrottle');
 
 const ACTION_LABELS = {
   'token.issue': '换票成功',
@@ -38,7 +39,10 @@ function parseIpInput(text) {
     .split(/[,，\s]+/)
     .map((s) => s.trim())
     .filter(Boolean);
-  if (!parts.length) return null;
+  if (!parts.length) {
+    if (requireAgentAllowlist()) throw httpError('生产环境必须填写来源 IP 白名单', 400);
+    return null;
+  }
   if (parts.length > 20) throw httpError('白名单最多 20 个地址', 400);
   const normalized = [];
   for (const part of parts) {
@@ -199,6 +203,17 @@ async function insertKey({ displayName, assigneeUserId, remark, ipAllowlist }) {
   };
 }
 
+async function updateKeyAllowlist(id, ipAllowlist) {
+  await ensureAgent();
+  const key = await loadKey(id);
+  const allowlist = parseIpInput(ipAllowlist);
+  await db.execute(
+    'UPDATE agent_client SET ip_allowlist = ?, F_LastModifyTime = NOW() WHERE F_Id = ?',
+    [allowlist, key.id]
+  );
+  return { id: String(key.id), client_id: key.client_id, ip_allowlist: allowlistText(allowlist) };
+}
+
 async function loadKey(id) {
   const rows = await db.query(
     'SELECT F_Id AS id, client_id, status FROM agent_client WHERE F_Id = ? LIMIT 1',
@@ -301,5 +316,6 @@ module.exports = {
   insertKey,
   setKeyStatus,
   rotateKey,
+  updateKeyAllowlist,
   listLogs,
 };

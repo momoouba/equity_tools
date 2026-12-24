@@ -32,6 +32,7 @@ const DEFAULT_EXIT_PS = 20;
 const DEFAULT_LIQUIDITY = 0.3;
 const DEFAULT_TERMINAL_GROWTH = 0.02;
 const DEFAULT_GORDON_STAGE1_YEARS = 5;
+const MAX_GORDON_STAGE_YEARS = 50;
 
 const DAY_SPECS = [
   { key: 'dso', label: 'DSO' },
@@ -236,11 +237,18 @@ function resolveGordonStages(assumptions, terminalGrowthArg, growthDelta) {
   const n2Ok = n2Raw != null && n2Raw > 0;
   const g2Ok = g2Raw != null;
   const blockers = [];
+  if (n1 > MAX_GORDON_STAGE_YEARS) {
+    blockers.push(`永续一阶段年限不能超过 ${MAX_GORDON_STAGE_YEARS} 年`);
+    n1 = MAX_GORDON_STAGE_YEARS;
+  }
+  if (n2Raw != null && Math.floor(n2Raw) > MAX_GORDON_STAGE_YEARS) {
+    blockers.push(`永续二阶段年限不能超过 ${MAX_GORDON_STAGE_YEARS} 年`);
+  }
   if (n2Ok !== g2Ok) {
     blockers.push('永续二阶段须同时填写年限与增长率；只填一阶段则按两阶段测算');
   }
   const threeStage = n2Ok && g2Ok;
-  const n2 = threeStage ? Math.max(1, Math.floor(n2Raw)) : 0;
+  const n2 = threeStage ? Math.min(MAX_GORDON_STAGE_YEARS, Math.max(1, Math.floor(n2Raw))) : 0;
   const g2 = threeStage ? g2Raw : null;
 
   let terminalGrowth = threeStage ? g2 : g1;
