@@ -4,7 +4,8 @@ FROM node:18-slim AS frontend-builder
 
 WORKDIR /app/client
 
-# 复制前端依赖文件
+# 复制前端依赖文件。xlsx 使用仓库内 SheetJS 包。
+COPY vendor /app/vendor
 COPY client/package*.json ./
 
 # 配置npm使用国内镜像源并安装前端依赖
@@ -59,7 +60,8 @@ RUN rm -f /etc/apt/sources.list.d/debian.sources \
     && echo "Asia/Shanghai" > /etc/timezone \
     && ln -sf /usr/bin/python3 /usr/bin/python
 
-# 复制后端依赖文件
+# 复制后端依赖文件。xlsx 使用仓库内 SheetJS 包。
+COPY vendor ./vendor
 COPY package*.json ./
 
 # 配置npm使用国内镜像源并安装后端依赖

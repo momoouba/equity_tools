@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@arco-design/web-react": "^2.66.8",
-    "axios": "^1.6.2",
+    "axios": "^1.23.0",
     "dayjs": "^1.11.19",
     "dompurify": "^3.5.2",
     "echarts": "^6.1.0",
@@ -22,7 +22,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.20.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "file:../vendor/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/react": "^18.2.43",

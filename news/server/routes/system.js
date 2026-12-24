@@ -2415,6 +2415,8 @@ router.post('/email-config/:id/test', async (req, res) => {
 const path = require('path');
 const fs = require('fs');
 const sharp = require('sharp');
+// Node 18 只能停在 sharp 0.34。上传已限制 png/jpeg/webp/gif，这里再关掉 HEIF 和 SVG 解码。
+sharp.block({ operation: ['VipsForeignLoadHeif', 'VipsForeignLoadSvg'] });
 const { ensureUploadsDir } = require('../utils/uploadsPath');
 
 const uploadsDir = ensureUploadsDir();

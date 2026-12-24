@@ -4,7 +4,8 @@ FROM node:18-slim AS frontend-builder
 
 WORKDIR /app/client
 
-# 复制前端依赖文件
+# 复制前端依赖文件。xlsx 使用仓库内 SheetJS 包，不走已停更的 npm 社区版。
+COPY vendor /app/vendor
 COPY client/package*.json ./
 
 # 配置npm使用国内镜像源并安装前端依赖
@@ -93,7 +94,8 @@ RUN echo 'deb http://mirrors.aliyun.com/debian bullseye main' > /etc/apt/sources
     && apt-get -o Acquire::Retries=3 update \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制后端依赖文件
+# 复制后端依赖文件。xlsx 使用仓库内 SheetJS 包。
+COPY vendor ./vendor
 COPY package*.json ./
 
 # 配置npm使用国内镜像源并安装后端依赖
