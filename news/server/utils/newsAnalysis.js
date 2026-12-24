@@ -1,4 +1,5 @@
 const { axiosGetPublic, isWechatArticleUrl, resolveWechatArticleUrl } = require('./publicHttpUrl');
+const { sanitizeNewsHtml } = require('./sanitizeNewsHtml');
 const { llmGet, llmPost } = require('./llm/llmHttp');
 const iconv = require('iconv-lite');
 const db = require('../db');
@@ -3368,7 +3369,7 @@ class NewsAnalysis {
           try {
             await db.execute(
               'UPDATE news_detail SET content = ? WHERE F_Id = ?',
-              [cleanedContent, newsItem.id]
+              [sanitizeNewsHtml(cleanedContent), newsItem.id]
             );
             console.log(`[ensureNewsContent] ✓ 已将清理后的内容更新到数据库，新闻ID: ${newsItem.id}`);
             // 更新newsItem对象，以便后续使用
@@ -3416,7 +3417,7 @@ class NewsAnalysis {
             newsItem.content = cleanedContent;
             // 更新数据库
             try {
-              await db.execute('UPDATE news_detail SET content = ? WHERE F_Id = ?', [cleanedContent, newsItem.id]);
+              await db.execute('UPDATE news_detail SET content = ? WHERE F_Id = ?', [sanitizeNewsHtml(cleanedContent), newsItem.id]);
             } catch (error) {
               console.error(`[ensureNewsContent] 更新数据库失败: ${error.message}`);
             }
@@ -3428,7 +3429,7 @@ class NewsAnalysis {
           newsItem.content = cleanedContent;
           // 更新数据库
           try {
-            await db.execute('UPDATE news_detail SET content = ? WHERE F_Id = ?', [cleanedContent, newsItem.id]);
+            await db.execute('UPDATE news_detail SET content = ? WHERE F_Id = ?', [sanitizeNewsHtml(cleanedContent), newsItem.id]);
             console.log(`[ensureNewsContent] ✓ 已将清理后的内容更新到数据库`);
           } catch (error) {
             console.error(`[ensureNewsContent] 更新数据库失败: ${error.message}`);
@@ -6836,7 +6837,7 @@ ${enterpriseList}
           validatedAnalysis.sentiment,
           JSON.stringify(validatedAnalysis.keywords),
           validatedAnalysis.news_abstract,
-          contentToSave,
+          contentToSave ? sanitizeNewsHtml(contentToSave) : contentToSave,
           fund,
           sub_fund,
           newsItem.F_Id
@@ -7083,7 +7084,7 @@ ${enterpriseList}
             validatedAnalysis.sentiment ?? 'neutral',
             JSON.stringify(validatedAnalysis.keywords ?? []),
             validatedAnalysis.news_abstract ?? null,
-            contentToSave ?? null,
+            contentToSave ? sanitizeNewsHtml(contentToSave) : null,
             newsItem.F_Id
           ]
         );
@@ -7243,7 +7244,7 @@ ${enterpriseList}
               validatedAnalysis.sentiment ?? 'neutral',
               JSON.stringify(validatedAnalysis.keywords ?? []),
               validatedAnalysis.news_abstract ?? null,
-              contentToSave2 ?? null,
+              contentToSave2 ? sanitizeNewsHtml(contentToSave2) : null,
               newsItem.F_Id
             ]
           );
@@ -7368,7 +7369,7 @@ ${enterpriseList}
                   validatedAnalysis.sentiment,
                   JSON.stringify(validatedAnalysis.keywords),
                   validatedAnalysis.news_abstract,
-                  contentToSave3,
+                  contentToSave3 ? sanitizeNewsHtml(contentToSave3) : contentToSave3,
                   fund,
                   sub_fund,
                   newsItem.F_Id
@@ -7555,7 +7556,7 @@ ${enterpriseList}
                   // 更新数据库中的content
                   await db.execute(
                     'UPDATE news_detail SET content = ? WHERE F_Id = ?',
-                    [finalContent, newsItem.F_Id]
+                    [sanitizeNewsHtml(finalContent), newsItem.F_Id]
                   );
                   
                   // 使用提取的内容进行AI分析
@@ -7926,7 +7927,7 @@ ${enterpriseList}
               // 更新数据库中的content
               await db.execute(
                 'UPDATE news_detail SET content = ? WHERE F_Id = ?',
-                [finalContent, newsItem.F_Id]
+                [sanitizeNewsHtml(finalContent), newsItem.F_Id]
               );
               
               // 使用提取的内容进行AI分析

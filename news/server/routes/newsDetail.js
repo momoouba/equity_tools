@@ -6,6 +6,8 @@
 const express = require('express');
 const db = require('../db');
 const { requireApiToken } = require('../middleware/apiTokenAuth');
+const { sanitizeNewsHtml } = require('../utils/sanitizeNewsHtml');
+const { safeHttpUrl } = require('../utils/safeHttpUrl');
 
 const router = express.Router();
 
@@ -100,7 +102,7 @@ router.get('/', async (req, res) => {
       entity_type: item.entity_type || null,
       public_time: item.public_time || null,
       title: item.title || null,
-      source_url: item.source_url || null,
+      source_url: safeHttpUrl(item.source_url) || null,
       keywords: parseKeywords(item.keywords),
       fund: item.fund ?? null,
       sub_fund: item.sub_fund ?? null,
@@ -165,11 +167,11 @@ router.get('/:id', async (req, res) => {
       enterprise_abbreviation: item.enterprise_abbreviation || null,
       entity_type: item.entity_type || null,
       created_at: item.F_CreatorTime || null,
-      source_url: item.source_url || null,
+      source_url: safeHttpUrl(item.source_url) || null,
       title: item.title || null,
       summary: item.summary || null,
       public_time: item.public_time || null,
-      content: item.content || null,
+      content: item.content ? sanitizeNewsHtml(item.content) : null,
       keywords: parseKeywords(item.keywords),
       news_abstract: item.news_abstract || null,
       news_sentiment: item.news_sentiment || 'neutral',

@@ -5,6 +5,7 @@ import { encodeSharePasswordHeader } from '../utils/sharePasswordHeader'
 import { formatNewsSentiment } from '../utils/newsSentiment'
 import { NEWS_RANGE_LABEL, applyNewsListQuery, readNewsListQuery } from '../utils/newsListQuery'
 import { DEV_API_PORT } from '../config/devApiPort'
+import { safeHttpUrl } from '../utils/safeHttpUrl'
 import Pagination from '../components/Pagination'
 import './ShareNewsPage.css'
 
@@ -66,7 +67,7 @@ if (typeof window !== 'undefined') {
 const SHARE_QUERY_OPTIONS = { pageSizeDefault: 10 }
 
 function hasArticleUrl(url) {
-  return Boolean(url && String(url).trim() !== '' && url !== '无')
+  return Boolean(safeHttpUrl(url))
 }
 
 function ShareNewsPage() {
@@ -793,7 +794,7 @@ function ShareNewsPage() {
                       </td>
                       <td className="article-link-cell">
                         {hasArticleUrl(news.source_url) ? (
-                          <a href={news.source_url} target="_blank" rel="noopener noreferrer">查看原文</a>
+                          <a href={safeHttpUrl(news.source_url)} target="_blank" rel="noopener noreferrer">查看原文</a>
                         ) : '-'}
                       </td>
                     </tr>
@@ -869,7 +870,7 @@ function ShareNewsPage() {
               <p>
                 <strong>原文：</strong>
                 {hasArticleUrl(detailNews.source_url) ? (
-                  <a href={detailNews.source_url} target="_blank" rel="noopener noreferrer">查看原文</a>
+                  <a href={safeHttpUrl(detailNews.source_url)} target="_blank" rel="noopener noreferrer">查看原文</a>
                 ) : '-'}
               </p>
             </div>

@@ -4,6 +4,7 @@ import { DotLoading, NavBar, Toast } from 'antd-mobile'
 import axios from '../utils/axios'
 import { readCachedNewsItem, cacheNewsItem } from '../utils/newsCache'
 import { formatNewsSentiment, newsCardHeader } from '../utils/newsSentiment'
+import { safeHttpUrl } from '../utils/safeHttpUrl'
 
 function SentimentBadge({ news }) {
   const { text, tone } = formatNewsSentiment(news)
@@ -108,10 +109,10 @@ export default function NewsDetail() {
             </p>
           </div>
 
-          {item.source_url ? (
+          {safeHttpUrl(item.source_url) ? (
             <a
               className="h5-detail__source"
-              href={item.source_url}
+              href={safeHttpUrl(item.source_url)}
               target="_blank"
               rel="noopener noreferrer"
             >

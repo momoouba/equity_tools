@@ -5,6 +5,8 @@ import axios from '../utils/axios'
 import { getUser } from '../utils/auth'
 import { formatNewsSentiment } from '../utils/newsSentiment'
 import { NEWS_RANGE_LABEL, applyNewsListQuery, readNewsListQuery } from '../utils/newsListQuery'
+import { safeHttpUrl } from '../utils/safeHttpUrl'
+import { sanitizeNewsHtml } from '../utils/sanitizeNewsHtml'
 import AdditionalAccounts from './AdditionalAccounts'
 import RecipientManagement from './RecipientManagement'
 import UserEmailRecords from './UserEmailRecords'
@@ -19,7 +21,7 @@ const InputSearch = Input.Search
 const RadioGroup = Radio.Group
 
 function hasArticleUrl(url) {
-  return Boolean(url && String(url).trim() !== '' && url !== '无')
+  return Boolean(safeHttpUrl(url))
 }
 
 function SentimentTag({ news }) {
@@ -844,7 +846,7 @@ function NewsInfo() {
       tooltip: true,
       render: (text) => (
         hasArticleUrl(text) ? (
-          <Button type="text" size="small" onClick={() => window.open(text, '_blank')}>
+          <Button type="text" size="small" onClick={() => window.open(safeHttpUrl(text), '_blank', 'noopener,noreferrer')}>
             查看文章
           </Button>
         ) : '-'
@@ -1467,7 +1469,7 @@ function NewsInfo() {
               <label>原文：</label>
               <span>
                 {hasArticleUrl(selectedNews.source_url) ? (
-                  <a href={selectedNews.source_url} target="_blank" rel="noopener noreferrer">
+                  <a href={safeHttpUrl(selectedNews.source_url)} target="_blank" rel="noopener noreferrer">
                     查看原文
                   </a>
                 ) : '-'}
@@ -1486,7 +1488,7 @@ function NewsInfo() {
             {selectedNews.content ? (
               <div className="detail-row">
                 <label>正文：</label>
-                <div dangerouslySetInnerHTML={{ __html: selectedNews.content }} />
+                <div dangerouslySetInnerHTML={{ __html: sanitizeNewsHtml(selectedNews.content) }} />
               </div>
             ) : null}
             {isAdmin ? (
@@ -1515,7 +1517,7 @@ function NewsInfo() {
             <Divider />
             <div>
               {selectedNews.content ? (
-                <div dangerouslySetInnerHTML={{ __html: selectedNews.content }} />
+                <div dangerouslySetInnerHTML={{ __html: sanitizeNewsHtml(selectedNews.content) }} />
               ) : (
                 <p>暂无正文内容</p>
               )}

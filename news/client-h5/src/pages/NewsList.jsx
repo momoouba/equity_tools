@@ -9,6 +9,7 @@ import {
   formatNewsSentiment,
   groupNewsByEntity
 } from '../utils/newsSentiment'
+import { safeHttpUrl } from '../utils/safeHttpUrl'
 
 const TIME_OPTIONS = [
   { label: '今日', value: 'today' },
@@ -76,10 +77,10 @@ function NewsItemBlock({ item, onOpen }) {
           {abstract || '暂无摘要'}
         </p>
       </button>
-      {item.source_url ? (
+      {safeHttpUrl(item.source_url) ? (
         <a
           className="h5-news-card__source"
-          href={item.source_url}
+          href={safeHttpUrl(item.source_url)}
           target="_blank"
           rel="noopener noreferrer"
         >

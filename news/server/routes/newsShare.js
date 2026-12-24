@@ -5,6 +5,7 @@ const db = require('../db');
 const { assertSharePassword } = require('../utils/sharePassword');
 const { generateId } = require('../utils/idGenerator');
 const { IE_NEWS_APP_FILTER_SQL_IE } = require('../utils/investedEnterpriseNewsAppSql');
+const { sanitizeNewsRow } = require('../utils/sanitizeNewsHtml');
 
 const router = express.Router();
 const { shouldUseViteFrontendHost } = require('../utils/devHost');
@@ -790,10 +791,10 @@ router.get('/news/:token', async (req, res) => {
           }
         }
       }
-      return {
+      return sanitizeNewsRow({
         ...news,
         keywords: Array.isArray(keywords) ? keywords.filter(k => k && k.trim() !== '') : []
-      };
+      });
     });
 
     // 应用企业相关过滤

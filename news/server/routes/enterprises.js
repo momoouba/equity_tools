@@ -20,6 +20,7 @@ const {
 } = require('../utils/enterpriseDataApp');
 const { getApplicationIdByAppName } = require('../utils/applicationIdResolve');
 const { queryExternal, getExternalPool, createExternalPool } = require('../utils/externalDb');
+const { normalizeOptionalHttpUrl } = require('../utils/safeHttpUrl');
 
 const router = express.Router();
 const { requireMutationSession } = require('../middleware/requireWriteSession');
@@ -1209,12 +1210,17 @@ router.post('/', [
       throw e;
     }
 
+    const website = normalizeOptionalHttpUrl(official_website);
+    if (!website.ok) {
+      return res.status(400).json({ success: false, message: '官网地址只允许 http 或 https' });
+    }
+
     const result = await insertEnterpriseRow({
       project_abbreviation,
       enterprise_full_name,
       unified_credit_code,
       wechat_official_account_id,
-      official_website,
+      official_website: website.value,
       entity_type: entity_type || null,
       exit_status,
       userId: userId,
@@ -1235,7 +1241,7 @@ router.post('/', [
         enterprise_full_name,
         unified_credit_code,
         wechat_official_account_id,
-        official_website,
+        official_website: website.value,
         exit_status
       }
     });
@@ -1323,12 +1329,17 @@ router.put('/:id', [
       return res.status(403).json({ success: false, message: '无权修改该企业数据' });
     }
 
+    const website = normalizeOptionalHttpUrl(official_website);
+    if (!website.ok) {
+      return res.status(400).json({ success: false, message: '官网地址只允许 http 或 https' });
+    }
+
     const newData = {
       project_abbreviation: project_abbreviation || '',
       enterprise_full_name,
       unified_credit_code: unified_credit_code || '',
       wechat_official_account_id: wechat_official_account_id || '',
-      official_website: official_website || '',
+      official_website: website.value,
       entity_type: entity_type || null,
       exit_status: exit_status || '未退出',
     };
@@ -2003,6 +2014,10 @@ async function executeSyncTask(
     }
     if (enterpriseData.official_website === undefined) {
       enterpriseData.official_website = row.official_website || row.officialWebsite || row.website || '';
+    }
+    {
+      const website = normalizeOptionalHttpUrl(enterpriseData.official_website);
+      enterpriseData.official_website = website.ok ? website.value : '';
     }
     if (enterpriseData.exit_status === undefined) {
       enterpriseData.exit_status = row.exit_status || row.exitStatus || '未退出';

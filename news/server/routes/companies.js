@@ -3,6 +3,7 @@ const { body, validationResult } = require('express-validator');
 const db = require('../db');
 const { logCompanyChange } = require('../utils/logger');
 const { generateId } = require('../utils/idGenerator');
+const { normalizeOptionalHttpUrl } = require('../utils/safeHttpUrl');
 
 const router = express.Router();
 const { requireSession } = require('../middleware/requireWriteSession');
@@ -113,6 +114,11 @@ router.post('/', [
       }
     }
 
+    const website = normalizeOptionalHttpUrl(official_website);
+    if (!website.ok) {
+      return res.status(400).json({ success: false, message: '官网地址只允许 http 或 https' });
+    }
+
     const companyId = await generateId('company');
     await db.execute(
       `INSERT INTO company 
@@ -123,7 +129,7 @@ router.post('/', [
         enterprise_abbreviation,
         enterprise_full_name,
         unified_credit_code || null,
-        official_website || null,
+        website.value || null,
         wechat_official_account_id || null
       ]
     );
@@ -194,11 +200,16 @@ router.put('/:id', [
       }
     }
 
+    const website = normalizeOptionalHttpUrl(official_website);
+    if (!website.ok) {
+      return res.status(400).json({ success: false, message: '官网地址只允许 http 或 https' });
+    }
+
     const newData = {
       enterprise_abbreviation,
       enterprise_full_name,
       unified_credit_code: unified_credit_code || null,
-      official_website: official_website || null,
+      official_website: website.value || null,
       wechat_official_account_id: wechat_official_account_id || null
     };
 

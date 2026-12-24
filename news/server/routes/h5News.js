@@ -7,6 +7,7 @@ const express = require('express');
 const db = require('../db');
 const { checkNewsPermission } = require('../utils/permissionChecker');
 const { IE_NEWS_APP_FILTER_SQL } = require('../utils/investedEnterpriseNewsAppSql');
+const { safeHttpUrl } = require('../utils/safeHttpUrl');
 
 const router = express.Router();
 
@@ -68,7 +69,7 @@ function formatNewsRow(item) {
     enterprise_abbreviation: item.enterprise_abbreviation || null,
     public_time: item.public_time || '',
     title: item.title || '',
-    source_url: item.source_url || '',
+    source_url: safeHttpUrl(item.source_url),
     keywords,
     fund: item.fund || null,
     sub_fund: item.sub_fund || null,

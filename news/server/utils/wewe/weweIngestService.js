@@ -15,6 +15,8 @@ const {
   resolveSyncBizDates
 } = require('../newsFetchDayLog');
 const { getWewePrivateConfig } = require('./wewePrivateTeam');
+const { safeHttpUrl } = require('../safeHttpUrl');
+const { sanitizeNewsHtml } = require('../sanitizeNewsHtml');
 
 const APITYPE_WEWE = '私有公众号';
 
@@ -238,11 +240,11 @@ async function ingestOneStage(stageRow, options = {}) {
         meta.enterpriseFullName,
         meta.enterpriseAbbreviation,
         meta.entityType,
-        sourceUrl,
+        safeHttpUrl(sourceUrl),
         title,
         '',
         publicTime,
-        content || '',
+        sanitizeNewsHtml(content || ''),
         null,
         null,
         'neutral',

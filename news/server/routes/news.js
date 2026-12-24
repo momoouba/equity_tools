@@ -23,6 +23,8 @@ const { handleXinbangAccountFinish } = require('../utils/wewe/wewePrivateTeam');
 const { openSecret } = require('../utils/secretBox');
 const { requireAdminSession } = require('../middleware/requireWriteSession');
 const { axiosGetNewsApi, axiosPostNewsApi } = require('../utils/publicHttpUrl');
+const { sanitizeNewsHtml, sanitizeNewsRow } = require('../utils/sanitizeNewsHtml');
+const { safeHttpUrl } = require('../utils/safeHttpUrl');
 
 /** 新闻舆情应用的 applications.id，用于收件管理与上市进展等应用隔离 */
 async function getNewsSentimentAppId() {
@@ -1026,11 +1028,11 @@ async function executeNewsSyncForConfig(config, range, options = {}) {
                   enterpriseFullName,
                   enterpriseAbbreviation,
                   entityType,
-                  sourceUrl,
+                  safeHttpUrl(sourceUrl),
                   article.title || '',
                   article.summary || '',
                   publicTime,
-                  article.content || '',
+                  sanitizeNewsHtml(article.content || ''),
                   null, // keywords - 设为null，等待后续AI分析生成（不使用接口返回的原始关键词）
                   null, // news_abstract - 暂时为空，后续可通过AI分析填充
                   'neutral', // news_sentiment - 默认为中性，后续可通过情感分析填充
@@ -1047,8 +1049,8 @@ async function executeNewsSyncForConfig(config, range, options = {}) {
                   id: newsId,
                   F_Id: newsId,
                   title: article.title || '',
-                  content: article.content || '',
-                  source_url: sourceUrl,
+                  content: sanitizeNewsHtml(article.content || ''),
+                  source_url: safeHttpUrl(sourceUrl),
                   wechat_account: account,
                   enterprise_full_name: enterpriseFullName
                 };
@@ -2599,7 +2601,7 @@ router.get('/user-news', async (req, res) => {
         enterprise_abbreviation: item.enterprise_abbreviation || null,
         public_time: item.public_time || '',
         title: item.title || '',
-        source_url: item.source_url || '',
+        source_url: safeHttpUrl(item.source_url),
         keywords: keywords,
         fund: item.fund || null,
         sub_fund: item.sub_fund || null,
@@ -2767,7 +2769,7 @@ router.get('/', async (req, res) => {
           wechat_account: item.wechat_account || '',
           public_time: item.public_time || '',
           title: item.title || '',
-          source_url: item.source_url || '',
+          source_url: safeHttpUrl(item.source_url),
           enterprise_full_name: item.enterprise_full_name || '',
           enterprise_abbreviation: item.enterprise_abbreviation || null,
           entity_type: item.entity_type || null,
@@ -2970,10 +2972,10 @@ router.get('/', async (req, res) => {
           keywords = [];
         }
       }
-      return {
+      return sanitizeNewsRow({
         ...item,
         keywords: keywords
-      };
+      });
     });
 
     res.json({
@@ -5357,11 +5359,11 @@ async function syncQichachaNewsData(configId = null, logId = null, customRange =
                         enterpriseFullName,
                         enterpriseAbbreviation,
                         entityType,
-                        newsItem.Url || '',
+                        safeHttpUrl(newsItem.Url),
                         newsItem.Title || '',
                         newsItem.NewsTags || '',
                         publicTime,
-                        finalContent,
+                        sanitizeNewsHtml(finalContent),
                         keywordsValue,
                         newsSentiment,
                         '企查查', // APItype - 企查查接口
@@ -9750,12 +9752,12 @@ async function syncShanghaiInternationalGroupNewsData(configId = null, logId = n
                   insertEnterpriseFullName,
                   insertEnterpriseAbbreviation,
                   insertEntityType,
-                  sourceUrl,
+                  safeHttpUrl(sourceUrl),
                   externalNewsId || null,
                   title,
                   item.event_nm_lv12 || item.risk_nm_lv12 || '',
                   publicTime,
-                  finalContent,
+                  sanitizeNewsHtml(finalContent),
                   keywordsJson,
                   finalSentiment,
                   '上海国际集团',

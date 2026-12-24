@@ -24,6 +24,7 @@ import SheetModal, { SheetActions, SheetViewer, sheetPopupContainer } from '../c
 import { ListOpButton, ListOps } from '../components/listTableOps'
 import '../styles/listTable.css'
 import { getUser } from '../utils/auth'
+import { safeHttpUrl } from '../utils/safeHttpUrl'
 import EnterpriseForm from './EnterpriseForm'
 import BatchImportModal from './BatchImportModal'
 import LogModal from './LogModal'
@@ -1140,11 +1141,14 @@ function EnterpriseManagement({
           width: vw(180),
           ellipsis: true,
           tooltip: true,
-          render: (text) => text ? (
-            <a href={text} target="_blank" rel="noopener noreferrer">
-              {text}
-            </a>
-          ) : '-'
+          render: (text) => {
+            const href = safeHttpUrl(text)
+            return href ? (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {text}
+              </a>
+            ) : (text || '-')
+          }
         }
       )
     }
