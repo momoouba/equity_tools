@@ -2,6 +2,7 @@ const db = require('../db');
 const nodemailer = require('nodemailer');
 const { openSecret } = require('./secretBox');
 const { generateId } = require('./idGenerator');
+const { safeHttpUrl } = require('./safeHttpUrl');
 
 /** APItype 为上海国际/企查查且 account_name 为以下类型时：邮件正文与附件均不显示原文链接 */
 const NO_LINK_ACCOUNT_NAMES = ['裁判文书', '法院公告', '送达公告', '开庭公告', '立案信息', '破产重整', '被执行人', '失信被执行人', '限制高消费', '行政处罚', '终本案件'];
@@ -158,7 +159,7 @@ function formatNewsTags(keywords) {
   
   // 为每个标签生成圆角色块
   return tags.map(tag => {
-    return `<span style="display: inline-block; background-color: #e3f2fd; color: #1976d2; padding: 4px 10px; border-radius: 12px; font-size: 12px; margin-right: 6px; margin-bottom: 4px; font-weight: 500;">${tag}</span>`;
+    return `<span style="display: inline-block; background-color: #e3f2fd; color: #1976d2; padding: 4px 10px; border-radius: 12px; font-size: 12px; margin-right: 6px; margin-bottom: 4px; font-weight: 500;">${escapeHtml(tag)}</span>`;
   }).join('');
 }
 
@@ -242,7 +243,7 @@ function formatNewsSentiment(sentiment) {
   
   const sentimentInfo = sentimentMap[sentiment] || { text: sentiment || '未知', color: '#9e9e9e', bgColor: '#f5f5f5' };
   
-  return `<span style="display: inline-block; background-color: ${sentimentInfo.bgColor}; color: ${sentimentInfo.color}; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600;">${sentimentInfo.text}</span>`;
+  return `<span style="display: inline-block; background-color: ${sentimentInfo.bgColor}; color: ${sentimentInfo.color}; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600;">${escapeHtml(sentimentInfo.text)}</span>`;
 }
 
 /**
@@ -307,17 +308,17 @@ function formatPublicDateOnly(timeStr) {
  * - 司法诉讼：创建时间 + 类型名 + public_time 标注（如开庭日期）
  */
 function formatNewsFooterMeta(news) {
-  const accountName = news.account_name || '未知公众号';
+  const accountName = escapeHtml(news.account_name || '未知公众号');
   if (isNoLinkType(news)) {
-    const createdTime = formatPublicTime(news.F_CreatorTime || news.created_at || news.public_time);
-    const eventDate = formatPublicDateOnly(news.public_time);
-    const label = getLitigationPublicDateLabel(news.account_name);
+    const createdTime = escapeHtml(formatPublicTime(news.F_CreatorTime || news.created_at || news.public_time));
+    const eventDate = escapeHtml(formatPublicDateOnly(news.public_time));
+    const label = escapeHtml(getLitigationPublicDateLabel(news.account_name));
     if (eventDate) {
       return `${createdTime}，${accountName}，${label}：${eventDate}`;
     }
     return `${createdTime}，${accountName}`;
   }
-  return `${formatPublicTime(news.public_time)}，${accountName}`;
+  return `${escapeHtml(formatPublicTime(news.public_time))}，${accountName}`;
 }
 
 /**
@@ -342,7 +343,7 @@ function formatReportDate(timeStr) {
  * @returns {string} 转义后的文本
  */
 function escapeHtml(text) {
-  if (!text) return '';
+  if (text == null || text === '') return '';
   const map = {
     '&': '&amp;',
     '<': '&lt;',
@@ -350,7 +351,7 @@ function escapeHtml(text) {
     '"': '&quot;',
     "'": '&#039;'
   };
-  return text.replace(/[&<>"']/g, m => map[m]);
+  return String(text).replace(/[&<>"']/g, m => map[m]);
 }
 
 /**
@@ -440,13 +441,13 @@ function generateEmailContent(newsData, timeRangeFrom = null, options = {}) {
     return `
       <div style="font-family: Arial, sans-serif; padding: 20px; line-height: 1.6;">
         <h2 style="color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px;">
-          ${emptyTitle}
+          ${escapeHtml(emptyTitle)}
         </h2>
         <p style="color: #666; margin-bottom: 30px;">
-          日期：${formatReportDate(dateStr)}
+          日期：${escapeHtml(formatReportDate(dateStr))}
         </p>
         <p style="color: #555; font-size: 16px; padding: 20px; background-color: #f9f9f9; border-radius: 5px;">
-          ${emptyBody}
+          ${escapeHtml(emptyBody)}
         </p>
         <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
         <p style="color: #999; font-size: 12px; text-align: center;">
@@ -462,7 +463,7 @@ function generateEmailContent(newsData, timeRangeFrom = null, options = {}) {
   let html = `
     <div style="font-family: Arial, sans-serif; padding: 20px; line-height: 1.6;">
       <p style="color: #666; margin-bottom: 30px;">
-        日期：${formatReportDate(dateStr)}
+        日期：${escapeHtml(formatReportDate(dateStr))}
       </p>
   `;
   
@@ -477,7 +478,7 @@ function generateEmailContent(newsData, timeRangeFrom = null, options = {}) {
     const entityTypeDisplayName = getEntityTypeDisplayName(entityType);
     html += `
       <h2 style="color: #333; border-bottom: 2px solid #4CAF50; padding-bottom: 10px; margin-top: 30px; margin-bottom: 20px;">
-        舆情信息日报-${entityTypeDisplayName}
+        舆情信息日报-${escapeHtml(entityTypeDisplayName)}
       </h2>
     `;
     
@@ -589,17 +590,18 @@ function generateEmailContent(newsData, timeRangeFrom = null, options = {}) {
       const tags = formatNewsTags(news.keywords);
       const sentiment = formatNewsSentiment(resolveEmailSentiment(news));
       const footerMeta = formatNewsFooterMeta(news);
-      const abstract = polishJudicialEmailAbstract(news.news_abstract || '暂无摘要');
+      const abstract = escapeHtml(polishJudicialEmailAbstract(news.news_abstract || '暂无摘要'));
       const showSourceLink = !isNoLinkType(news);
-      const sourceLinkHtml = showSourceLink
-        ? `<a href="${news.source_url || '#'}" target="_blank" style="color: #4CAF50; text-decoration: none;">原文链接</a>`
+      const safeSourceUrl = safeHttpUrl(news.source_url);
+      const sourceLinkHtml = showSourceLink && safeSourceUrl
+        ? `<a href="${escapeHtml(safeSourceUrl)}" target="_blank" rel="noopener noreferrer" style="color: #4CAF50; text-decoration: none;">原文链接</a>`
         : '';
       
       html += `
         <div style="margin-bottom: 25px; padding: 15px; background-color: #f9f9f9; border-radius: 5px;">
           <div style="margin-bottom: 12px;">
             <div style="margin-bottom: 8px;">
-              <strong style="color: #2c3e50; font-size: 16px; line-height: 1.5;">${news.title || '无标题'}</strong>
+              <strong style="color: #2c3e50; font-size: 16px; line-height: 1.5;">${escapeHtml(news.title || '无标题')}</strong>
             </div>
             <div style="line-height: 1.8;">
               ${tags}
@@ -610,7 +612,7 @@ function generateEmailContent(newsData, timeRangeFrom = null, options = {}) {
             ${abstract}
           </div>
           <div style="color: #888; font-size: 13px;">
-            ${footerMeta}${showSourceLink ? '，' + sourceLinkHtml : ''}
+            ${footerMeta}${sourceLinkHtml ? '，' + sourceLinkHtml : ''}
           </div>
         </div>
       `;

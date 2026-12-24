@@ -34,6 +34,10 @@ const checkAdminPermission = (req, res, next) => {
   const userRole = req.headers['x-user-role'] || 'user';
   const userId = req.headers['x-user-id'] || null;
 
+  if (req.publishLink) {
+    return res.status(403).json({ success: false, message: '发布链接不能访问提示词配置' });
+  }
+
   if (!userId) {
     return res.status(401).json({ success: false, message: '未登录' });
   }
@@ -477,7 +481,7 @@ router.get('/:id/logs', checkAdminPermission, async (req, res) => {
 });
 
 // 获取启用的提示词（供AI分析使用）
-router.get('/active/:interface_type/:prompt_type', async (req, res) => {
+router.get('/active/:interface_type/:prompt_type', checkAdminPermission, async (req, res) => {
   try {
     const { interface_type, prompt_type } = req.params;
 

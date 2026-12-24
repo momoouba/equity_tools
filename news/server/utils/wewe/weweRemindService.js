@@ -14,6 +14,17 @@ const {
 } = require('./weweExtractService');
 const { applyExtractTickDelay } = require('./scheduledWeweExtractTasks');
 const { createLoginUrl, getLoginResult, addWeweAccount, hasEnabledWeweAccount } = require('./mpClient');
+const { safeHttpUrl } = require('../safeHttpUrl');
+
+function escapeHtml(text) {
+  if (text == null || text === '') return '';
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
 
 function publicBaseUrl(req) {
   if (process.env.NEWS_PUBLIC_BASE_URL) {
@@ -108,6 +119,11 @@ async function bumpRemindCounters(session, kind) {
 }
 
 function buildScanMail({ kind, liveUrl, expiresAt }) {
+  const safeLiveUrl = safeHttpUrl(liveUrl);
+  const liveUrlHtml = safeLiveUrl
+    ? `<a href="${escapeHtml(safeLiveUrl)}">${escapeHtml(safeLiveUrl)}</a>`
+    : '活码地址无效，请到系统内查看催登页';
+  const liveUrlText = safeLiveUrl || '活码地址无效，请到系统内查看催登页';
   if (kind === 'dead') {
     return {
       subject: '【wewe催登】会话已失效，专队提取已暂停',
@@ -115,7 +131,7 @@ function buildScanMail({ kind, liveUrl, expiresAt }) {
         '微信读书会话已失效，私有公众号专队提取已暂停（新榜同步不受影响）。',
         '',
         '请尽快用手机微信打开下方活码页并扫码恢复：',
-        liveUrl,
+        liveUrlText,
         '',
         '恢复后系统会自动停止催办并补提未执行账号。',
         expiresAt ? `预计失效时间：${expiresAt.toISOString()}` : ''
@@ -124,7 +140,7 @@ function buildScanMail({ kind, liveUrl, expiresAt }) {
         .join('\n'),
       html: `<p><b>微信读书会话已失效</b>，专队提取已暂停（新榜不受影响）。</p>
 <p>请用手机微信打开活码页扫码恢复：</p>
-<p><a href="${liveUrl}">${liveUrl}</a></p>
+<p>${liveUrlHtml}</p>
 <p>恢复后将自动停止催办并补提。</p>`
     };
   }
@@ -135,14 +151,14 @@ function buildScanMail({ kind, liveUrl, expiresAt }) {
       expiresAt ? `预计失效：${expiresAt.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}` : '',
       '',
       '请提前扫码续期（活码页）：',
-      liveUrl
+      liveUrlText
     ]
       .filter(Boolean)
       .join('\n'),
     html: `<p>微信读书会话<strong>即将失效</strong>。</p>
-${expiresAt ? `<p>预计失效：${expiresAt.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</p>` : ''}
+${expiresAt ? `<p>预计失效：${escapeHtml(expiresAt.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }))}</p>` : ''}
 <p>请打开活码页扫码续期：</p>
-<p><a href="${liveUrl}">${liveUrl}</a></p>`
+<p>${liveUrlHtml}</p>`
   };
 }
 

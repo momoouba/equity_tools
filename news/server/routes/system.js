@@ -2910,7 +2910,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
         filename: finalFilename
       });
     } catch (compressError) {
-      console.error('图片压缩失败，使用原文件:', compressError);
+      console.error('图片压缩失败，拒绝保留原文件:', compressError);
       console.error('压缩错误详情:', {
         fileType,
         originalPath,
@@ -2959,31 +2959,18 @@ router.post('/upload', upload.single('file'), async (req, res) => {
         }
       }
       
-      // 如果都失败了，使用原文件
-      const finalFilename = req.file.filename;
-      
-      // 如果是更新logo或背景，删除旧文件
-      if (fileType === 'logo' || fileType === 'background') {
-        const existing = await db.query('SELECT config_value FROM system_config WHERE config_key = ?', [configKey]);
-        
-        if (existing.length > 0 && existing[0].config_value) {
-          const oldFilePath = path.join(uploadsDir, existing[0].config_value);
-          if (fs.existsSync(oldFilePath)) {
-            try {
-              fs.unlinkSync(oldFilePath);
-            } catch (err) {
-              console.warn('删除旧文件失败:', err.message);
-            }
+      for (const leftover of [req.file?.path, originalPath, compressedPath]) {
+        if (leftover && fs.existsSync(leftover)) {
+          try {
+            fs.unlinkSync(leftover);
+          } catch (unlinkError) {
+            console.warn('删除压缩失败的文件失败:', unlinkError.message);
           }
         }
       }
-      
-      const mimeType = req.file?.mimetype || getMimeTypeByExtension(finalFilename);
-      await storeConfigFile(configKey, finalFilename, mimeType);
-      res.json({ 
-        success: true, 
-        message: '文件上传成功（压缩失败，使用原文件）',
-        filename: finalFilename
+      return res.status(400).json({
+        success: false,
+        message: '图片处理失败，请更换文件后重试'
       });
     }
   } catch (error) {
@@ -2995,28 +2982,24 @@ router.post('/upload', upload.single('file'), async (req, res) => {
 // 注意：静态文件访问由 server/index.js 中的 express.static 处理
 // 此路由保留作为备用，但通常不会被调用（因为静态文件服务会优先匹配）
 router.get('/uploads/:filename', (req, res) => {
-  const filename = req.params.filename;
-  const filePath = path.join(uploadsDir, filename);
-  
-  console.log('尝试访问文件:', { filename, filePath, exists: fs.existsSync(filePath) });
-  
-  if (fs.existsSync(filePath)) {
-    // 设置正确的Content-Type
-    const ext = path.extname(filename).toLowerCase();
-    const contentTypeMap = {
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.png': 'image/png',
-      '.gif': 'image/gif',
-      '.webp': 'image/webp'
-    };
-    const contentType = contentTypeMap[ext] || 'application/octet-stream';
-    res.setHeader('Content-Type', contentType);
-    res.sendFile(path.resolve(filePath));
-  } else {
-    console.error('文件不存在:', filePath);
-    res.status(404).json({ success: false, message: '文件不存在: ' + filename });
+  const filename = path.basename(String(req.params.filename || ''));
+  if (!filename || filename === '.' || filename === '..') {
+    return res.status(404).json({ success: false, message: '文件不存在' });
   }
+  const filePath = path.join(uploadsDir, filename);
+  if (!fs.existsSync(filePath)) {
+    return res.status(404).json({ success: false, message: '文件不存在' });
+  }
+  const ext = path.extname(filename).toLowerCase();
+  const contentTypeMap = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp'
+  };
+  res.setHeader('Content-Type', contentTypeMap[ext] || 'application/octet-stream');
+  return res.sendFile(filename, { root: uploadsDir });
 });
 
 // 节假日数据维护
@@ -3903,6 +3886,11 @@ router.post('/database-config/:id/test', async (req, res) => {
 router.post('/cron/parse', async (req, res) => {
   try {
     const { cronExpression, count = 5, isSkipHoliday = false } = req.body;
+    const rawCount = count === undefined || count === null || count === '' ? 5 : count;
+    const parsedCount = typeof rawCount === 'number' ? rawCount : Number(String(rawCount).trim());
+    if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 100) {
+      return res.status(400).json({ success: false, message: 'count 必须是 1 到 100 的整数' });
+    }
 
     if (!cronExpression || typeof cronExpression !== 'string') {
       return res.status(400).json({ success: false, message: 'Cron表达式不能为空' });
@@ -3997,7 +3985,7 @@ router.post('/cron/parse', async (req, res) => {
 
     // 生成执行时间列表：跳过节假日时先生成更多候选再过滤，否则只生成 count 个
     const executionTimes = [];
-    const candidateCount = isSkipHoliday ? count * 4 : count; // 跳过节假日时多取候选，过滤后再取前 count 个
+    const candidateCount = isSkipHoliday ? parsedCount * 4 : parsedCount; // 跳过节假日时多取候选，过滤后再取前 count 个
     
     for (let i = 0; i < candidateCount; i++) {
       try {
@@ -4063,7 +4051,7 @@ router.post('/cron/parse', async (req, res) => {
     }
 
     // 格式化时间并返回前 count 个
-    const formattedTimes = filteredTimes.slice(0, count).map(dateStr => {
+    const formattedTimes = filteredTimes.slice(0, parsedCount).map(dateStr => {
       const date = new Date(dateStr);
       const year = date.getFullYear();
       const month = String(date.getMonth() + 1).padStart(2, '0');

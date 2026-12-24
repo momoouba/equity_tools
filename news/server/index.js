@@ -165,7 +165,7 @@ const uploadsDir = ensureUploadsDir();
 // 添加调试中间件（记录静态文件请求）
 app.use('/api/uploads', (req, res, next) => {
   // express.static 会自动去掉 /api/uploads 前缀，所以 req.path 已经是文件名了
-  const filePath = path.join(uploadsDir, req.path);
+  const filePath = path.join(uploadsDir, path.basename(req.path || ''));
   const exists = fs.existsSync(filePath);
   console.log(`[Static File] Request: ${req.originalUrl}, Path: ${req.path}, File: ${filePath}, Exists: ${exists}`);
   if (!exists && req.path !== '/') {
