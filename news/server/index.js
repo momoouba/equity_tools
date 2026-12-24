@@ -107,6 +107,24 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/api', publishAuthMiddleware);
 app.use('/api', sessionAuthMiddleware);
 app.use('/api', requireApiSession);
+app.use('/api', (req, res, next) => {
+  if (!req.mustChangePassword) return next();
+  const pathOnly = String(req.originalUrl || req.url || '').split('?')[0];
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method === 'OPTIONS') return next();
+  if (
+    pathOnly === '/api/auth/logout'
+    || pathOnly === '/api/auth/me'
+    || pathOnly === '/api/auth/profile'
+    || pathOnly === '/api/auth/change-password'
+    || pathOnly === '/api/system/basic-config'
+  ) return next();
+  return res.status(403).json({
+    success: false,
+    code: 'MUST_CHANGE_PASSWORD',
+    message: '请先修改初始密码',
+  });
+});
 
 // API 路由禁用 Etag/304 缓存，避免浏览器缓存旧 JSON 响应。
 // 请求编号与 Nginx $request_id 对齐；操作者只写给访问日志，不返回给浏览器。

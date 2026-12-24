@@ -59,6 +59,7 @@ function Dashboard() {
     logo: ''
   })
   const [showUserProfileModal, setShowUserProfileModal] = useState(false)
+  const mustChangePassword = Number(user?.must_change_password) === 1 || user?.must_change_password === true
   const [activeAppKey, setActiveAppKey] = useState('news-app')
   const [openAppKey, setOpenAppKey] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -165,6 +166,10 @@ function Dashboard() {
       console.error('刷新当前用户信息失败:', error)
     }
   }
+
+  useEffect(() => {
+    if (mustChangePassword) setShowUserProfileModal(true)
+  }, [mustChangePassword])
 
   useEffect(() => {
     // 手机访问 Dashboard 同址跳 H5（?pc=1 可留在电脑版）
@@ -669,8 +674,11 @@ function Dashboard() {
       </Layout>
 
       <UserProfileModal
-        isOpen={showUserProfileModal}
-        onClose={() => setShowUserProfileModal(false)}
+        isOpen={showUserProfileModal || mustChangePassword}
+        forcePasswordChange={mustChangePassword}
+        onClose={() => {
+          if (!mustChangePassword) setShowUserProfileModal(false)
+        }}
         onUpdateUser={handleUpdateUser}
       />
     </Layout>

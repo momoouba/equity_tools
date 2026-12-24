@@ -44,7 +44,7 @@ async function openSession(rawToken) {
   const tokenHash = sha256(token);
   const rows = await db.query(
     `SELECT s.token_hash, s.user_id, s.remember_me, s.expires_at, s.last_seen_at, s.revoked_at,
-            u.role, u.account_status
+            u.role, u.account_status, u.must_change_password
      FROM user_sessions s
      INNER JOIN users u ON u.F_Id = s.user_id
      WHERE s.token_hash = ?
@@ -75,6 +75,7 @@ async function openSession(rawToken) {
     tokenHash,
     userId: String(row.user_id),
     role: row.role || 'user',
+    mustChangePassword: Number(row.must_change_password) === 1,
     rememberMe: Number(row.remember_me) === 1,
     expiresAt,
   };

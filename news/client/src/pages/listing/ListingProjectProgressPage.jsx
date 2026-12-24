@@ -636,18 +636,15 @@ export default function ListingProjectProgressPage() {
     }
     setShareLoading(true)
     try {
-      let finalPassword = shareConfig.password
-      if (shareConfig.hasPassword && !finalPassword) {
-        finalPassword = Math.random().toString(36).slice(-8)
-      }
       const res = await createListingProjectProgressShare({
         hasExpiry: shareConfig.hasExpiry,
         expiryTime: shareConfig.hasExpiry ? shareConfig.expiryTime : null,
         hasPassword: shareConfig.hasPassword,
-        password: shareConfig.hasPassword ? finalPassword : null,
+        password: shareConfig.hasPassword ? (shareConfig.password || null) : null,
       })
       if (res.data?.success) {
         const url = res.data.data?.shareUrl || ''
+        const finalPassword = res.data.data?.password || shareConfig.password || ''
         setShareLink(url)
         const text = shareConfig.hasPassword ? `链接：${url}\n密码：${finalPassword}` : url
         try {

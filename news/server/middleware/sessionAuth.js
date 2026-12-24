@@ -14,6 +14,7 @@ async function sessionAuthMiddleware(req, res, next) {
       const session = await openSession(raw);
       if (session) {
         req.authSession = session;
+        req.mustChangePassword = !!session.mustChangePassword;
         req.headers['x-user-id'] = session.userId;
         req.headers['x-user-role'] = session.role || 'user';
         if (session.expiresAt) {

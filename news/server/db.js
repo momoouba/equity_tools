@@ -6001,6 +6001,22 @@ async function initializeTables(dbPool) {
     console.warn('检查/添加 api_token 字段时出现警告:', err.message);
   }
 
+  try {
+    const [mustChangeColumns] = await dbPool.query(`
+      SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'must_change_password'
+    `);
+    if (mustChangeColumns.length === 0) {
+      await dbPool.query(`
+        ALTER TABLE users
+        ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0 COMMENT '首次登录或仍使用初始口令时必须修改密码' AFTER account_status
+      `);
+      console.log('  ✓ 已为 users 表添加 must_change_password 字段');
+    }
+  } catch (err) {
+    console.warn('检查/添加 must_change_password 字段时出现警告:', err.message);
+  }
+
   console.log('  开始初始化基础数据...');
   try {
     const { generateId } = require('./utils/idGenerator');
@@ -6463,18 +6479,29 @@ async function initializeTables(dbPool) {
     // 检查并创建默认 admin 账号
     const bcrypt = require('bcrypt');
     const { generateId } = require('./utils/idGenerator');
-    const [adminUsers] = await dbPool.query('SELECT F_Id AS id FROM users WHERE account = ?', ['admin']);
+    const { LEGACY_DEFAULT_PASSWORD, resolveInitialAdminPassword } = require('./utils/initialAdmin');
+    const [adminUsers] = await dbPool.query('SELECT F_Id AS id, password FROM users WHERE account = ?', ['admin']);
     if (adminUsers.length === 0) {
-      const hashedPassword = await bcrypt.hash('wenchao', 10);
+      const initial = resolveInitialAdminPassword();
+      const hashedPassword = await bcrypt.hash(initial.password, 10);
       const adminId = await generateId('users', dbPool);
       console.log(`  生成admin用户ID: ${adminId}`);
       await dbPool.execute(
-        'INSERT INTO users (F_Id, account, phone, email, password, role, account_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [adminId, 'admin', '13800000000', 'admin@example.com', hashedPassword, 'admin', 'active']
+        'INSERT INTO users (F_Id, account, phone, email, password, role, account_status, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [adminId, 'admin', '13800000000', 'admin@example.com', hashedPassword, 'admin', 'active', 1]
       );
-      // 已创建默认 admin 账号
+      if (initial.generated) {
+        console.log(`  已创建默认 admin 账号。初始密码只显示这一次: ${initial.password}`);
+      } else {
+        console.log('  已创建默认 admin 账号，口令来自 ADMIN_INITIAL_PASSWORD。请立即登录并修改密码。');
+      }
     } else {
       console.log('  admin 账号已存在，跳过创建');
+      const stillLegacy = await bcrypt.compare(LEGACY_DEFAULT_PASSWORD, adminUsers[0].password || '');
+      if (stillLegacy) {
+        await dbPool.execute('UPDATE users SET must_change_password = 1 WHERE F_Id = ?', [adminUsers[0].id]);
+        console.warn('  admin 仍在使用初始口令，下次登录必须修改密码');
+      }
     }
   } catch (err) {
     console.warn('创建 admin 账号时出现警告:', err.message);

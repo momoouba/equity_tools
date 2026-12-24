@@ -7,7 +7,7 @@ import './UserProfileModal.css'
 
 const FormItem = Form.Item
 
-function UserProfileModal({ isOpen, onClose, onUpdateUser }) {
+function UserProfileModal({ isOpen, onClose, onUpdateUser, forcePasswordChange = false }) {
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [showChangePassword, setShowChangePassword] = useState(false)
@@ -16,8 +16,9 @@ function UserProfileModal({ isOpen, onClose, onUpdateUser }) {
   useEffect(() => {
     if (isOpen) {
       fetchUserInfo()
+      if (forcePasswordChange) setShowChangePassword(true)
     }
-  }, [isOpen])
+  }, [isOpen, forcePasswordChange])
 
   const fetchUserInfo = async () => {
     try {
@@ -90,7 +91,12 @@ function UserProfileModal({ isOpen, onClose, onUpdateUser }) {
 
   return (
     <>
-      <SheetModal visible={isOpen} title="个人信息" onClose={onClose} className="sheet-modal-narrow">
+      <SheetModal
+        visible={isOpen}
+        title={forcePasswordChange ? '请先修改初始密码' : '个人信息'}
+        onClose={forcePasswordChange ? () => {} : onClose}
+        className="sheet-modal-narrow"
+      >
         <Form
           form={form}
           onSubmit={handleSubmit}
@@ -148,8 +154,13 @@ function UserProfileModal({ isOpen, onClose, onUpdateUser }) {
               )}
             </FormItem>
           </div>
+          {forcePasswordChange ? (
+            <div style={{ color: '#d46b08', fontSize: 13, marginBottom: 12 }}>
+              当前账号仍在使用初始口令。修改密码后需要重新登录。
+            </div>
+          ) : null}
           <SheetActions
-            onCancel={onClose}
+            onCancel={forcePasswordChange ? () => setShowChangePassword(true) : onClose}
             extra={
               <>
                 <button type="button" className="btn-cancel" onClick={() => setShowChangePassword(true)}>
@@ -178,14 +189,17 @@ function UserProfileModal({ isOpen, onClose, onUpdateUser }) {
       {showChangePassword && (
         <ChangePasswordModal
           isOpen={showChangePassword}
-          onClose={() => setShowChangePassword(false)}
+          required={forcePasswordChange}
+          onClose={() => {
+            if (!forcePasswordChange) setShowChangePassword(false)
+          }}
         />
       )}
     </>
   )
 }
 
-function ChangePasswordModal({ isOpen, onClose }) {
+function ChangePasswordModal({ isOpen, onClose, required = false }) {
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
 
@@ -234,7 +248,7 @@ function ChangePasswordModal({ isOpen, onClose }) {
   if (!isOpen) return null
 
   return (
-    <SheetModal nested visible={isOpen} title="修改密码" onClose={onClose} className="sheet-modal-narrow">
+    <SheetModal nested visible={isOpen} title={required ? '请先修改初始密码' : '修改密码'} onClose={required ? () => {} : onClose} className="sheet-modal-narrow">
       <Form
         form={form}
         onSubmit={handleSubmit}
@@ -280,7 +294,7 @@ function ChangePasswordModal({ isOpen, onClose }) {
             <Input.Password placeholder="请再次输入新密码" />
           </FormItem>
         </div>
-        <SheetActions nested onCancel={onClose} submitLabel="确认修改" submitLoading={loading} />
+        <SheetActions nested onCancel={required ? () => {} : onClose} submitLabel="确认修改" submitLoading={loading} />
       </Form>
     </SheetModal>
   )

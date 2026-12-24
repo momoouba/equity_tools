@@ -7,6 +7,7 @@ import { formatNewsSentiment } from '../utils/newsSentiment'
 import { NEWS_RANGE_LABEL, applyNewsListQuery, readNewsListQuery } from '../utils/newsListQuery'
 import { safeHttpUrl } from '../utils/safeHttpUrl'
 import { sanitizeNewsHtml } from '../utils/sanitizeNewsHtml'
+import { randomSharePassword } from '../utils/sharePassword'
 import AdditionalAccounts from './AdditionalAccounts'
 import RecipientManagement from './RecipientManagement'
 import UserEmailRecords from './UserEmailRecords'
@@ -616,12 +617,7 @@ function NewsInfo() {
     if (shareConfig.hasPassword) {
       // 如果已有链接，或者密码为空，都重新生成密码
       if (currentShareLinkId || !finalPassword) {
-        // 生成随机密码
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*'
-        finalPassword = ''
-        for (let i = 0; i < 10; i++) {
-          finalPassword += chars.charAt(Math.floor(Math.random() * chars.length))
-        }
+        finalPassword = randomSharePassword(12)
         setShareConfig({
           ...shareConfig,
           password: finalPassword
@@ -641,8 +637,12 @@ function NewsInfo() {
       if (response.data.success) {
         setShareLink(response.data.data)
         setCurrentShareLinkId(response.data.data.id)
+        const issuedPassword = response.data.data.password || finalPassword
+        if (issuedPassword) {
+          setShareConfig((prev) => ({ ...prev, password: issuedPassword }))
+        }
         const textToCopy = shareConfig.hasPassword
-          ? `链接：${response.data.data.shareUrl}\n密码：${finalPassword}`
+          ? `链接：${response.data.data.shareUrl}\n密码：${issuedPassword}`
           : response.data.data.shareUrl
         navigator.clipboard.writeText(textToCopy)
         const actionText = currentShareLinkId ? '更新' : '创建'
@@ -1372,15 +1372,9 @@ function NewsInfo() {
                     {!currentShareLinkId && (
                       <Button
                         onClick={() => {
-                          // 生成随机密码
-                          const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*'
-                          let newPassword = ''
-                          for (let i = 0; i < 10; i++) {
-                            newPassword += chars.charAt(Math.floor(Math.random() * chars.length))
-                          }
                           setShareConfig({
                             ...shareConfig,
-                            password: newPassword
+                            password: randomSharePassword(12)
                           })
                         }}
                       >

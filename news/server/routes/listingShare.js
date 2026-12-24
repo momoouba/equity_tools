@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const db = require('../db');
-const { assertSharePassword } = require('../utils/sharePassword');
+const { assertSharePassword, verifySharePassword, resolveSharePassword } = require('../utils/sharePassword');
 const { generateId } = require('../utils/idGenerator');
 const { createShanghaiDate, formatDateOnly, addDaysCalendar } = require('../utils/listing/listingBeijingDate');
 const { rowsToCsv, sendCsv, formatCsvDateYmdSlash } = require('../utils/listing/listingCsv');
@@ -64,7 +64,18 @@ router.post('/create', checkAuth, async (req, res) => {
     );
 
     let passwordHash = null;
-    if (hasPassword && password) passwordHash = await bcrypt.hash(password, 10);
+    let plainPassword = '';
+    if (hasPassword) {
+      try {
+        plainPassword = resolveSharePassword(true, password);
+      } catch (passwordError) {
+        return res.status(passwordError.statusCode || 400).json({
+          success: false,
+          message: passwordError.message || '分享密码无效',
+        });
+      }
+      passwordHash = await bcrypt.hash(plainPassword, 10);
+    }
     const expiryTimeValue = hasExpiry && expiryTime ? new Date(expiryTime) : null;
 
     let id;
@@ -98,6 +109,7 @@ router.post('/create', checkAuth, async (req, res) => {
         hasExpiry: !!hasExpiry,
         expiryTime: expiryTimeValue,
         hasPassword: !!hasPassword,
+        password: hasPassword ? plainPassword : undefined,
       },
     });
   } catch (e) {
@@ -175,8 +187,10 @@ router.post('/verify-password/:token', async (req, res) => {
     if (!rows.length) return res.status(404).json({ success: false, message: '分享链接不存在或已失效' });
     const row = rows[0];
     if (row.has_password !== 1) return res.json({ success: true });
-    const ok = await bcrypt.compare(String(password || ''), row.password_hash || '');
-    if (!ok) return res.status(400).json({ success: false, message: '密码错误' });
+    const passwordResult = await verifySharePassword(row, req, password);
+    if (!passwordResult.ok) {
+      return res.status(passwordResult.status).json({ success: false, message: passwordResult.message });
+    }
     return res.json({ success: true });
   } catch (e) {
     console.error('listingShare verify-password', e);

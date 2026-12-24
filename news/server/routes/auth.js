@@ -333,6 +333,7 @@ router.get('/me', async (req, res) => {
     const users = await db.query(
       `SELECT u.F_Id AS id, u.account, u.phone, u.email, u.password, u.company_name,
               u.role, u.membership_level_id, u.app_permissions, u.account_status,
+              u.must_change_password,
               u.api_token, u.F_CreatorTime AS created_at, u.F_LastModifyTime AS updated_at,
               ml.level_name, ml.validity_days, ml.app_id, a.app_name, a.F_Id as application_id
        FROM users u 
@@ -903,7 +904,7 @@ router.put('/change-password', [
 
     // 更新密码
     await db.execute(
-      'UPDATE users SET password = ? WHERE F_Id = ?',
+      'UPDATE users SET password = ?, must_change_password = 0 WHERE F_Id = ?',
       [hashedPassword, userId]
     );
     await revokeUserSessions(userId);

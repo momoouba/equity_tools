@@ -6,6 +6,7 @@ async function buildClientUser(userId) {
   const users = await db.query(
     `SELECT u.F_Id AS id, u.account, u.phone, u.email, u.company_name,
             u.role, u.membership_level_id, u.app_permissions, u.account_status,
+            u.must_change_password,
             u.F_CreatorTime AS created_at, u.F_LastModifyTime AS updated_at,
             ml.level_name, ml.validity_days, ml.app_id, a.app_name, a.F_Id AS application_id
      FROM users u

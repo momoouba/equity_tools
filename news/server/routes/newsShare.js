@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const db = require('../db');
-const { assertSharePassword } = require('../utils/sharePassword');
+const { assertSharePassword, verifySharePassword, resolveSharePassword } = require('../utils/sharePassword');
 const { generateId } = require('../utils/idGenerator');
 const { IE_NEWS_APP_FILTER_SQL_IE } = require('../utils/investedEnterpriseNewsAppSql');
 const { sanitizeNewsRow } = require('../utils/sanitizeNewsHtml');
@@ -53,10 +53,18 @@ router.post('/create', checkAuth, async (req, res) => {
       [userId]
     );
 
-    // 处理密码（每次都需要重新生成）
     let passwordHash = null;
-    if (hasPassword && password) {
-      passwordHash = await bcrypt.hash(password, 10);
+    let plainPassword = '';
+    if (hasPassword) {
+      try {
+        plainPassword = resolveSharePassword(true, password);
+      } catch (passwordError) {
+        return res.status(passwordError.statusCode || 400).json({
+          success: false,
+          message: passwordError.message || '分享密码无效'
+        });
+      }
+      passwordHash = await bcrypt.hash(plainPassword, 10);
     }
 
     // 处理有效期
@@ -130,7 +138,8 @@ router.post('/create', checkAuth, async (req, res) => {
         status: 'active',
         hasExpiry: hasExpiry || false,
         expiryTime: expiryTimeValue,
-        hasPassword: hasPassword || false
+        hasPassword: hasPassword || false,
+        password: hasPassword ? plainPassword : undefined
       }
     });
   } catch (error) {
@@ -501,11 +510,11 @@ router.post('/verify-password/:token', async (req, res) => {
         });
       }
 
-      const isValidPassword = await bcrypt.compare(password, link.password_hash);
-      if (!isValidPassword) {
-        return res.status(401).json({
+      const passwordResult = await verifySharePassword(link, req, password);
+      if (!passwordResult.ok) {
+        return res.status(passwordResult.status).json({
           success: false,
-          message: '密码错误'
+          message: passwordResult.message
         });
       }
     }
