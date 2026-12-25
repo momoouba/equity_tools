@@ -26,6 +26,7 @@ const { requireAdminSession } = require('../middleware/requireWriteSession');
 const { axiosGetNewsApi, axiosPostNewsApi } = require('../utils/publicHttpUrl');
 const { sanitizeNewsHtml, sanitizeNewsRow } = require('../utils/sanitizeNewsHtml');
 const { safeHttpUrl } = require('../utils/safeHttpUrl');
+const { attachExportHelpers } = require('../utils/attachExportHelpers');
 
 /** 新闻舆情应用的 applications.id，用于收件管理与上市进展等应用隔离 */
 async function getNewsSentimentAppId() {
@@ -10083,12 +10084,14 @@ async function syncShanghaiInternationalGroupThsSubscriptionData(configId = null
 
 module.exports = router;
 // 导出同步函数供定时任务使用
-router.syncNewsData = syncNewsData;
-router.syncQichachaNewsData = syncQichachaNewsData;
-router.syncShanghaiInternationalGroupNewsData = syncShanghaiInternationalGroupNewsData;
-router.syncShanghaiInternationalGroupExecPersData = syncShanghaiInternationalGroupExecPersData;
-router.syncShanghaiInternationalGroupThsSubscriptionData = syncShanghaiInternationalGroupThsSubscriptionData;
-router.createSyncLog = createSyncLog;
-router.updateSyncLog = updateSyncLog;
-router.patchRunningSyncLog = patchRunningSyncLog;
+attachExportHelpers(module.exports, {
+  syncNewsData,
+  syncQichachaNewsData,
+  syncShanghaiInternationalGroupNewsData,
+  syncShanghaiInternationalGroupExecPersData,
+  syncShanghaiInternationalGroupThsSubscriptionData,
+  createSyncLog,
+  updateSyncLog,
+  patchRunningSyncLog,
+});
 

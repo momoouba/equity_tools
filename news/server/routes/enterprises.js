@@ -24,6 +24,7 @@ const { getApplicationIdByAppName } = require('../utils/applicationIdResolve');
 const { queryExternal, getExternalPool, createExternalPool } = require('../utils/externalDb');
 const { normalizeOptionalHttpUrl } = require('../utils/safeHttpUrl');
 const { assertReadOnlyExternalSql } = require('../utils/safeExternalSql');
+const { attachExportHelpers } = require('../utils/attachExportHelpers');
 
 const router = express.Router();
 const { requireMutationSession } = require('../middleware/requireWriteSession');
@@ -2774,5 +2775,5 @@ router.post('/sync-task/execute', [
 });
 
 module.exports = router;
-module.exports.executeSyncTask = executeSyncTask;
+attachExportHelpers(module.exports, { executeSyncTask });
 

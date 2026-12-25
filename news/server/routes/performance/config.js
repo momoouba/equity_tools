@@ -6,6 +6,7 @@ const router = express.Router();
 const db = require('../../db');
 const { generateId } = require('../../utils/idGenerator');
 const { getCurrentUser } = require('../../middleware/auth');
+const { attachExportHelpers } = require('../../utils/attachExportHelpers');
 const {
   LOCAL_DATABASE_NAME,
   EXTRACT_TARGETS,
@@ -903,11 +904,13 @@ router.get('/databases', async (req, res) => {
 });
 
 module.exports = router;
-module.exports.readIndicatorDescribe = readIndicatorDescribe;
-module.exports.replaceDateInSql = replaceDateInSql;
-module.exports.replaceVersionInSql = replaceVersionInSql;
-module.exports.replacePrevVersionPlaceholders = replacePrevVersionPlaceholders;
-module.exports.DATE_PLACEHOLDER = DATE_PLACEHOLDER;
-module.exports.getSqlFirstKeyword = getSqlFirstKeyword;
-module.exports.splitSqlStatements = splitSqlStatements;
-module.exports.extraSqlStatementMessage = extraSqlStatementMessage;
+attachExportHelpers(module.exports, {
+  readIndicatorDescribe,
+  replaceDateInSql,
+  replaceVersionInSql,
+  replacePrevVersionPlaceholders,
+  DATE_PLACEHOLDER,
+  getSqlFirstKeyword,
+  splitSqlStatements,
+  extraSqlStatementMessage,
+});
