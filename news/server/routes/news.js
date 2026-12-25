@@ -1,6 +1,7 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const XLSX = require('xlsx');
+const { formatExcelDateTimeCell } = require('../utils/excelDateCell');
 const db = require('../db');
 const { generateId } = require('../utils/idGenerator');
 const { checkNewsPermission } = require('../utils/permissionChecker');
@@ -3331,9 +3332,7 @@ router.post('/export', async (req, res) => {
       // 发布时间列 (F列，索引5)
       const publishTimeCell = XLSX.utils.encode_cell({ r: rowNum, c: 5 });
       if (ws[publishTimeCell] && ws[publishTimeCell].v) {
-        ws[publishTimeCell].t = 'd'; // 设置为日期类型
-        ws[publishTimeCell].z = 'yyyy-mm-dd hh:mm:ss'; // 设置日期格式
-        ws[publishTimeCell].s.alignment = { horizontal: "center", vertical: "center" };
+        formatExcelDateTimeCell(ws[publishTimeCell]);
       }
       
       // 原文链接列 (G列，索引6)
@@ -3348,9 +3347,7 @@ router.post('/export', async (req, res) => {
       // 创建时间列 (I列，索引8)
       const createTimeCell = XLSX.utils.encode_cell({ r: rowNum, c: 8 });
       if (ws[createTimeCell] && ws[createTimeCell].v) {
-        ws[createTimeCell].t = 'd'; // 设置为日期类型
-        ws[createTimeCell].z = 'yyyy-mm-dd hh:mm:ss'; // 设置日期格式
-        ws[createTimeCell].s.alignment = { horizontal: "center", vertical: "center" };
+        formatExcelDateTimeCell(ws[createTimeCell]);
       }
       
       // 被投企业全称列 (A列，索引0) - 加粗显示

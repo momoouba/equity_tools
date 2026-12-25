@@ -3,6 +3,7 @@ const express = require('express');
 const { body, validationResult } = require('express-validator');
 const multer = require('multer');
 const xlsx = require('xlsx');
+const { formatExcelDateTimeCell } = require('../utils/excelDateCell');
 const crypto = require('crypto');
 const db = require('../db');
 const { logEnterpriseChange } = require('../utils/logger');
@@ -1079,9 +1080,7 @@ router.get('/export', async (req, res) => {
       if (cCreated >= 0) {
         const createTimeCell = xlsx.utils.encode_cell({ r: rowNum, c: cCreated });
         if (ws[createTimeCell] && ws[createTimeCell].v) {
-          ws[createTimeCell].t = 'd';
-          ws[createTimeCell].z = 'yyyy-mm-dd hh:mm:ss';
-          ws[createTimeCell].s.alignment = { horizontal: 'center', vertical: 'center' };
+          formatExcelDateTimeCell(ws[createTimeCell]);
         }
       }
 
@@ -1089,9 +1088,7 @@ router.get('/export', async (req, res) => {
       if (cUpdated >= 0) {
         const updateTimeCell = xlsx.utils.encode_cell({ r: rowNum, c: cUpdated });
         if (ws[updateTimeCell] && ws[updateTimeCell].v) {
-          ws[updateTimeCell].t = 'd';
-          ws[updateTimeCell].z = 'yyyy-mm-dd hh:mm:ss';
-          ws[updateTimeCell].s.alignment = { horizontal: 'center', vertical: 'center' };
+          formatExcelDateTimeCell(ws[updateTimeCell]);
         }
       }
 

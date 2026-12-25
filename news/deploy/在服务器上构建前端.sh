@@ -102,12 +102,22 @@ cd ..
 echo ""
 echo "步骤6: 复制构建文件到 volume..."
 echo "----------------------------------------"
-VOLUME_PATH=$(docker volume inspect news_app_frontend | grep -i "Mountpoint" | awk '{print $2}' | tr -d '",')
+VOLUME_PATH=$(sudo docker volume inspect news_app_frontend --format '{{.Mountpoint}}')
 echo "Volume路径: $VOLUME_PATH"
+if [ -z "$VOLUME_PATH" ] || [ ! -d "$VOLUME_PATH" ]; then
+    echo "✗ VOLUME_PATH 为空或不是目录，停止复制"
+    exit 1
+fi
 
-echo "清空volume并复制文件..."
-sudo rm -rf "$VOLUME_PATH"/*
-sudo cp -r client/dist/* "$VOLUME_PATH/"
+echo "只替换 PC 文件，保留 h5/ ..."
+sudo docker compose stop nginx
+sudo find "$VOLUME_PATH" -mindepth 1 -maxdepth 1 ! -name h5 -exec rm -rf {} +
+sudo cp -a client/dist/. "$VOLUME_PATH/"
+if [ -f "$VOLUME_PATH/h5/index.html" ]; then
+    echo "✓ 已保留 h5/"
+else
+    echo "⚠ 警告: h5/index.html 不存在"
+fi
 
 echo ""
 echo "步骤7: 验证复制结果..."
@@ -128,13 +138,13 @@ fi
 echo ""
 echo "步骤8: 重启 nginx..."
 echo "----------------------------------------"
-docker compose restart nginx
+sudo docker compose start nginx
 sleep 3
 
 echo ""
 echo "步骤9: 最终验证..."
 echo "----------------------------------------"
-NGINX_SIZE=$(docker compose exec -T nginx stat -c%s /usr/share/nginx/html/index.html 2>/dev/null || echo "0")
+NGINX_SIZE=$(sudo docker compose exec -T nginx stat -c%s /usr/share/nginx/html/index.html 2>/dev/null || echo "0")
 echo "Nginx容器中 index.html 大小: $NGINX_SIZE 字节"
 
 if [ "$NGINX_SIZE" -ge 1000 ]; then

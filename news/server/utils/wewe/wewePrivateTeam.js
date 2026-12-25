@@ -6,8 +6,25 @@
 const db = require('../../db');
 const { generateId } = require('../idGenerator');
 const { IE_NEWS_APP_FILTER_SQL } = require('../investedEnterpriseNewsAppSql');
+const {
+  TEAM_SKIP_INVESTED_EXIT_STATUSES,
+  isInvestedStatusEligibleForTeam,
+  classifyStoppedInvestedTeamReason,
+  stoppedInvestedTeamNote
+} = require('./wewePrivateTeamExit');
 
 const DATA_MISSING_RE = /数据不存在|不存在|无数据|没有数据/;
+
+async function findTeamAccountRow(gh) {
+  const rows = await db.query(
+    `SELECT * FROM wewe_private_accounts
+     WHERE wechat_account_id = ?
+     ORDER BY F_DeleteMark ASC, F_LastModifyTime DESC
+     LIMIT 1`,
+    [gh]
+  );
+  return rows[0] || null;
+}
 
 function isDataMissingError(typeOrMessage) {
   const s = String(typeOrMessage || '');
@@ -47,7 +64,7 @@ async function resolveSourceType(wechatAccountId) {
     const ie = await db.query(
       `SELECT F_Id FROM invested_enterprises
        WHERE ${IE_NEWS_APP_FILTER_SQL} AND F_DeleteMark = 0
-         AND COALESCE(exit_status, '') NOT IN ('完全退出', '不再观察')
+         AND COALESCE(exit_status, '') NOT IN ('完全退出', '不再观察', '已上市')
          AND (wechat_official_account_id = ?
            OR wechat_official_account_id LIKE ?
            OR wechat_official_account_id LIKE ?
@@ -95,10 +112,8 @@ async function enqueueFromXinbangError(wechatAccountId, errorMeta = {}) {
       return { action: 'skip_not_data_missing' };
     }
 
-    const existing = await db.query(
-      `SELECT * FROM wewe_private_accounts WHERE wechat_account_id = ? AND F_DeleteMark = 0 LIMIT 1`,
-      [gh]
-    );
+    const existingRow = await findTeamAccountRow(gh);
+    const existing = existingRow ? [existingRow] : [];
 
     const sourceType = await resolveSourceType(gh);
     const errText = String(message || type || '').slice(0, 500);
@@ -109,7 +124,7 @@ async function enqueueFromXinbangError(wechatAccountId, errorMeta = {}) {
         console.log(`[wewe专队] 跳过入队（人工禁止重新入队） account=${gh} status=${row.team_status}`);
         return { action: 'skip_enqueue_blocked', account: row };
       }
-      if (row.team_status === 'active' || row.team_status === 'pending_subscribe') {
+      if (Number(row.F_DeleteMark) !== 1 && (row.team_status === 'active' || row.team_status === 'pending_subscribe')) {
         await db.execute(
           `UPDATE wewe_private_accounts
            SET last_xinbang_error = ?, source_type = COALESCE(NULLIF(source_type,''), ?),
@@ -129,6 +144,8 @@ async function enqueueFromXinbangError(wechatAccountId, errorMeta = {}) {
              last_xinbang_error = ?,
              last_enqueued_at = NOW(),
              last_exited_at = NULL,
+             F_DeleteMark = 0,
+             F_DeleteTime = NULL,
              F_LastModifyTime = CURRENT_TIMESTAMP
          WHERE F_Id = ?`,
         [sourceType, errText, row.F_Id]
@@ -377,7 +394,7 @@ async function countAdditionalWechatAccounts() {
 
 /**
  * 收集监控侧应进专队的公众号 id → Map<gh, sourceType>
- * - invested：新闻舆情监控对象且填写了企业公众号 id（含已上市；排除完全退出/不再观察）
+ * - invested：新闻舆情监控对象且填写了企业公众号 id（排除完全退出/不再观察/已上市）
  * - additional：第三方/额外公众号（默认仅 active；可 includeInactiveAdditional）
  * - both：两边都有
  * @param {{ includeInactiveAdditional?: boolean }} options
@@ -402,7 +419,7 @@ async function collectMonitorWechatAccounts(options = {}) {
          AND F_DeleteMark = 0
          AND wechat_official_account_id IS NOT NULL
          AND TRIM(wechat_official_account_id) != ''
-         AND COALESCE(exit_status, '') NOT IN ('完全退出', '不再观察')`
+         AND COALESCE(exit_status, '') NOT IN ('完全退出', '不再观察', '已上市')`
     );
     for (const row of enterprises) {
       for (const gh of splitWechatAccountIds(row.wechat_official_account_id)) {
@@ -432,8 +449,117 @@ async function collectMonitorWechatAccounts(options = {}) {
   return sourceByGh;
 }
 
+async function loadAdditionalWechatIdSet() {
+  const ids = new Set();
+  const rows = await db.query(
+    `SELECT wechat_account_id
+     FROM additional_wechat_accounts
+     WHERE F_DeleteMark = 0
+       AND wechat_account_id IS NOT NULL
+       AND TRIM(wechat_account_id) != ''`
+  );
+  for (const row of rows) {
+    const id = String(row.wechat_account_id || '').trim();
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
+async function loadInvestedWechatStatusSets() {
+  const eligibleInvested = new Set();
+  const fullyExited = new Set();
+  const listed = new Set();
+  const stoppedObserve = new Set();
+  const enterprises = await db.query(
+    `SELECT wechat_official_account_id, exit_status
+     FROM invested_enterprises
+     WHERE ${IE_NEWS_APP_FILTER_SQL}
+       AND F_DeleteMark = 0
+       AND wechat_official_account_id IS NOT NULL
+       AND TRIM(wechat_official_account_id) != ''`
+  );
+  for (const row of enterprises) {
+    const status = String(row.exit_status || '').trim();
+    for (const gh of splitWechatAccountIds(row.wechat_official_account_id)) {
+      if (isInvestedStatusEligibleForTeam(status)) eligibleInvested.add(gh);
+      if (status === '完全退出') fullyExited.add(gh);
+      else if (status === '已上市') listed.add(gh);
+      else if (status === '不再观察') stoppedObserve.add(gh);
+    }
+  }
+  return { eligibleInvested, fullyExited, listed, stoppedObserve };
+}
+
 /**
- * 从监控对象 + 第三方公众号同步专队名单（只增改，不自动退订）。
+ * 完全退出 / 已上市 / 不再观察：若该公众号不再属于仍需监控的企业或第三方，
+ * 则退订采集端、出队，并从专队列表隐藏。
+ */
+async function pruneStoppedInvestedTeamAccounts() {
+  const summary = {
+    removedFullyExited: 0,
+    removedListed: 0,
+    removedStoppedObserve: 0,
+    weweUnsubscribeFailed: 0
+  };
+  const investedSets = await loadInvestedWechatStatusSets();
+  const additionalIds = await loadAdditionalWechatIdSet();
+  const sets = { ...investedSets, additionalIds };
+
+  const rows = await db.query(
+    `SELECT * FROM wewe_private_accounts
+     WHERE F_DeleteMark = 0
+        OR (F_DeleteMark = 1 AND feed_id IS NOT NULL AND TRIM(feed_id) != '')`
+  );
+
+  for (const row of rows) {
+    const gh = String(row.wechat_account_id || '').trim();
+    const reason = classifyStoppedInvestedTeamReason(gh, sets);
+    if (!reason) continue;
+
+    const feedId = String(row.feed_id || '').trim();
+    let weweOk = true;
+    if (feedId) {
+      try {
+        const { deleteWeweFeed } = require('./mpClient');
+        const wewe = await deleteWeweFeed(feedId);
+        weweOk = wewe && wewe.deleted === true;
+        if (!weweOk) summary.weweUnsubscribeFailed += 1;
+      } catch (e) {
+        weweOk = false;
+        summary.weweUnsubscribeFailed += 1;
+        console.warn(`[wewe专队] 停止监控后退订失败 account=${gh}: ${e.message}`);
+      }
+    }
+
+    const note = stoppedInvestedTeamNote(reason);
+    await db.execute(
+      `UPDATE wewe_private_accounts
+       SET team_status = 'exited',
+           extract_pending = 0,
+           last_exited_at = COALESCE(last_exited_at, NOW()),
+           feed_id = CASE WHEN ? = 1 THEN NULL ELSE feed_id END,
+           note = ?,
+           F_DeleteMark = 1,
+           F_DeleteTime = COALESCE(F_DeleteTime, NOW()),
+           F_LastModifyTime = CURRENT_TIMESTAMP
+       WHERE F_Id = ?`,
+      [weweOk && feedId ? 1 : 0, note.slice(0, 500), row.F_Id]
+    );
+
+    if (Number(row.F_DeleteMark) !== 1) {
+      if (reason === 'fully_exited') summary.removedFullyExited += 1;
+      else if (reason === 'listed') summary.removedListed += 1;
+      else if (reason === 'stopped_observe') summary.removedStoppedObserve += 1;
+    }
+    console.log(`[wewe专队] 停止监控并移出列表 account=${gh} reason=${reason} weweOk=${weweOk}`);
+  }
+
+  return summary;
+}
+
+/**
+ * 从监控对象 + 第三方公众号同步专队名单。
+ * 企业侧排除完全退出 / 不再观察 / 已上市；同步后把这些号出队、退订并移出列表。
  * @param {{
  *   autoMap?: boolean,
  *   sourceKinds?: 'all'|'additional'|'invested',
@@ -494,15 +620,17 @@ async function syncTeamFromMonitorSources(options = {}) {
     reEnqueued: 0,
     refreshed: 0,
     skippedBlocked: 0,
-    mappedKickoff: 0
+    mappedKickoff: 0,
+    removedFullyExited: 0,
+    removedListed: 0,
+    removedStoppedObserve: 0,
+    weweUnsubscribeFailed: 0
   };
   const kickoffMap = [];
 
   for (const [gh, sourceType] of sourceByGh) {
-    const existing = await db.query(
-      `SELECT * FROM wewe_private_accounts WHERE wechat_account_id = ? AND F_DeleteMark = 0 LIMIT 1`,
-      [gh]
-    );
+    const existingRow = await findTeamAccountRow(gh);
+    const existing = existingRow ? [existingRow] : [];
 
     if (existing.length === 0) {
       const id = await generateId('wewe_private_accounts');
@@ -530,7 +658,10 @@ async function syncTeamFromMonitorSources(options = {}) {
       continue;
     }
 
-    if (row.team_status === 'active' || row.team_status === 'pending_subscribe') {
+    if (
+      Number(row.F_DeleteMark) !== 1 &&
+      (row.team_status === 'active' || row.team_status === 'pending_subscribe')
+    ) {
       await db.execute(
         `UPDATE wewe_private_accounts
          SET source_type = ?, F_LastModifyTime = CURRENT_TIMESTAMP
@@ -542,7 +673,7 @@ async function syncTeamFromMonitorSources(options = {}) {
       continue;
     }
 
-    // exited / disabled → 拉回待订阅（保留已有 feed_id）
+    // exited / disabled / 曾因完全退出隐藏 → 拉回待订阅（保留已有 feed_id）
     await db.execute(
       `UPDATE wewe_private_accounts
        SET team_status = 'pending_subscribe',
@@ -551,6 +682,8 @@ async function syncTeamFromMonitorSources(options = {}) {
            last_enqueued_at = NOW(),
            last_exited_at = NULL,
            last_xinbang_error = ?,
+           F_DeleteMark = 0,
+           F_DeleteTime = NULL,
            F_LastModifyTime = CURRENT_TIMESTAMP
        WHERE F_Id = ?`,
       [sourceType, 'sync:monitor_reenqueue', row.F_Id]
@@ -558,6 +691,12 @@ async function syncTeamFromMonitorSources(options = {}) {
     summary.reEnqueued += 1;
     if (!(row.feed_id && String(row.feed_id).trim())) kickoffMap.push(gh);
   }
+
+  const pruned = await pruneStoppedInvestedTeamAccounts();
+  summary.removedFullyExited = pruned.removedFullyExited;
+  summary.removedListed = pruned.removedListed;
+  summary.removedStoppedObserve = pruned.removedStoppedObserve;
+  summary.weweUnsubscribeFailed = pruned.weweUnsubscribeFailed;
 
   if (autoMap && kickoffMap.length) {
     summary.mappedKickoff = kickoffMap.length;
@@ -580,7 +719,7 @@ async function syncTeamFromMonitorSources(options = {}) {
   }
 
   console.log(
-    `[wewe专队] 从监控同步 kinds=${summary.sourceKinds} source=${summary.sourceCount} (monitor additional=${additionalCount} invested=${investedCount} both=${bothCount}) +${summary.inserted} re=${summary.reEnqueued} refresh=${summary.refreshed} blocked=${summary.skippedBlocked}`
+    `[wewe专队] 从监控同步 kinds=${summary.sourceKinds} source=${summary.sourceCount} (monitor additional=${additionalCount} invested=${investedCount} both=${bothCount}) +${summary.inserted} re=${summary.reEnqueued} refresh=${summary.refreshed} blocked=${summary.skippedBlocked} exit=${summary.removedFullyExited} listed=${summary.removedListed} stop=${summary.removedStoppedObserve}`
   );
   return summary;
 }
@@ -592,12 +731,8 @@ async function subscribeTeamAccount(wechatAccountId) {
   const gh = String(wechatAccountId || '').trim();
   if (!gh) return { action: 'skip_empty' };
 
-  const existing = await db.query(
-    `SELECT * FROM wewe_private_accounts WHERE wechat_account_id = ? AND F_DeleteMark = 0 LIMIT 1`,
-    [gh]
-  );
-  if (!existing.length) return { action: 'not_found' };
-  const row = existing[0];
+  const row = await findTeamAccountRow(gh);
+  if (!row || Number(row.F_DeleteMark) === 1) return { action: 'not_found' };
 
   if (Number(row.enqueue_blocked) === 1) {
     return { action: 'skip_enqueue_blocked', accountId: row.F_Id };
@@ -673,7 +808,11 @@ module.exports = {
   handleXinbangAccountFinish,
   syncTeamFromMonitorSources,
   collectMonitorWechatAccounts,
+  pruneStoppedInvestedTeamAccounts,
   countAdditionalWechatAccounts,
   resolveSourceType,
-  splitWechatAccountIds
+  splitWechatAccountIds,
+  isInvestedStatusEligibleForTeam,
+  classifyStoppedInvestedTeamReason,
+  TEAM_SKIP_INVESTED_EXIT_STATUSES
 };

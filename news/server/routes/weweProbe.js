@@ -55,6 +55,9 @@ const router = express.Router();
 router.use(getCurrentUser);
 
 function requireAdmin(req, res, next) {
+  if (req.publishLink) {
+    return res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
+  }
   const role = (req.currentUser && req.currentUser.role) || '';
   if (String(role).toLowerCase() !== 'admin') {
     return res.status(403).json({ success: false, message: '仅管理员可用于 wewe 探路接口' });
@@ -369,7 +372,11 @@ router.post('/team/sync-from-monitor', requireAdmin, async (req, res) => {
     let message =
       `已同步（${kindLabel}）：处理 ${result.sourceCount}` +
       `（本次纳入第三方 ${totals.additional || 0}/企业 ${totals.invested || 0}/重叠 ${totals.both || 0}），` +
-      `新增 ${result.inserted}，重新入队 ${result.reEnqueued}，刷新 ${result.refreshed}，禁入队跳过 ${result.skippedBlocked}`;
+      `新增 ${result.inserted}，重新入队 ${result.reEnqueued}，刷新 ${result.refreshed}，禁入队跳过 ${result.skippedBlocked}` +
+      `，完全退出出队 ${result.removedFullyExited || 0}，已上市出队 ${result.removedListed || 0}，不再观察出队 ${result.removedStoppedObserve || 0}`;
+    if (Number(result.weweUnsubscribeFailed || 0) > 0) {
+      message += `，采集端退订失败 ${result.weweUnsubscribeFailed}（已停止专队监控，下次同步会重试退订）`;
+    }
     message +=
       `；第三方表 ${totals.additionalRows || 0} 行/去重 ${totals.additionalDistinct || 0}` +
       `（生效去重 ${totals.additionalActiveDistinct || 0}，失效去重 ${totals.additionalInactiveDistinct || 0}）`;
