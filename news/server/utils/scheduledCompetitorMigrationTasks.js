@@ -291,6 +291,8 @@ async function initializeCompetitorMigrationTask() {
     console.error(`[竞品迁移] 无效的 cron 表达式: "${storedCron}" (转换后: "${nodeCronExpr}")，使用默认`);
     const fallback = convertQuartzCronToNodeCron(DEFAULT_CRON);
     currentTask = cron.schedule(fallback, async () => {
+      const { skipIfAppDisabled } = require('./appEnabled');
+      if (await skipIfAppDisabled('competitor', '竞品迁移')) return;
       console.log(`[竞品迁移] 定时触发 (默认 ${DEFAULT_CRON})`);
       try { await runCompetitorMigration(); } catch (err) { console.error('[竞品迁移] 定时执行异常:', err); }
     });
@@ -299,6 +301,8 @@ async function initializeCompetitorMigrationTask() {
   }
 
   currentTask = cron.schedule(nodeCronExpr, async () => {
+    const { skipIfAppDisabled } = require('./appEnabled');
+    if (await skipIfAppDisabled('competitor', '竞品迁移')) return;
     console.log(`[竞品迁移] 定时触发 (${storedCron} → ${nodeCronExpr})`);
     try {
       await runCompetitorMigration();

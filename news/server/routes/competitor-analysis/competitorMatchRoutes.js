@@ -11,6 +11,7 @@ const {
   requireCompetitorAnalysisAccess,
   isAdminUser,
 } = require('../../utils/competitor-analysis/competitorAnalysisRouteAuth');
+const { stripRunList, stripSummaryForViewer, stripPreInvestmentListForViewer } = require('../../utils/competitor-analysis/stripCompetitorOps');
 const { extractCompetitorSupplementTagsFromNarrative } = require('../../utils/project-sourcing/financingAiEnrichService');
 const {
   evaluateInvestedEnterpriseCompetitorReadiness,
@@ -645,7 +646,7 @@ function registerCompetitorMatchRoutes(router) {
   });
 
   /** 竞品分析步骤日志（库表，与控制台 [competitorRunner] 双写） */
-  router.get('/competitor-analysis/runs/:runId/step-logs', requireCompetitorAnalysisAccess, async (req, res) => {
+  router.get('/competitor-analysis/runs/:runId/step-logs', requireAdmin, async (req, res) => {
     try {
       const runId = String(req.params.runId || '').trim();
       if (!runId) {
@@ -707,7 +708,11 @@ function registerCompetitorMatchRoutes(router) {
         assertInvestedEnterpriseCompetitorOwner(req, row);
         const list = await listInvestedEnterpriseCompetitorRuns(ieId);
         const latestRunId = await getLatestRunIdForInvestedEnterprise(ieId);
-        return res.json({ success: true, data: { list, latest_run_id: latestRunId } });
+        const admin = isAdminUser(req.psUser) || isAdminUser(req.caUser);
+        return res.json({
+          success: true,
+          data: { list: admin ? list : stripRunList(list), latest_run_id: latestRunId },
+        });
       }
       const rows = await db.query(
         `SELECT F_Id AS id, F_CreatorUserId AS creator_user_id, F_DeleteMark AS delete_mark FROM pre_investment_project WHERE F_Id = ? LIMIT 1`,
@@ -722,7 +727,11 @@ function registerCompetitorMatchRoutes(router) {
       }
       const list = await listPreInvestmentCompetitorRuns(pipId);
       const latestRunId = await getLatestRunIdForPreInvestmentProject(pipId);
-      res.json({ success: true, data: { list, latest_run_id: latestRunId } });
+      const admin = isAdminUser(req.psUser) || isAdminUser(req.caUser);
+      res.json({
+        success: true,
+        data: { list: admin ? list : stripRunList(list), latest_run_id: latestRunId },
+      });
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis/runs]', e);
@@ -1339,7 +1348,8 @@ function registerCompetitorMatchRoutes(router) {
         preInvestmentProjectId: pipId || null,
         runId: String(req.query.run_id || '').trim() || null,
       });
-      res.json({ success: true, data });
+      const admin = isAdminUser(req.psUser) || isAdminUser(req.caUser);
+      res.json({ success: true, data: stripSummaryForViewer(data, admin) });
     } catch (e) {
       const code = e.code === 400 || e.code === 403 || e.code === 404 ? e.code : 500;
       console.error('[project-sourcing/competitor-analysis/summary]', e);
@@ -1566,7 +1576,8 @@ function registerCompetitorMatchRoutes(router) {
       }
       const { attachPreInvestmentAnalysisStatus } = require('../../utils/competitor-analysis/competitorAnalysisStageStatus');
       await attachPreInvestmentAnalysisStatus(list);
-      res.json({ success: true, data: { list, total, page, pageSize } });
+      const safeList = stripPreInvestmentListForViewer(list, admin);
+      res.json({ success: true, data: { list: safeList, total, page, pageSize } });
     } catch (e) {
       console.error('[project-sourcing/pre-investment-projects GET]', e);
       res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
@@ -1574,7 +1585,7 @@ function registerCompetitorMatchRoutes(router) {
   });
 
   /** 投前：最新一次竞品分析的各阶段完成时间与本阶段耗时 */
-  router.get('/pre-investment-projects/:id/analysis-stages', requireCompetitorAnalysisAccess, async (req, res) => {
+  router.get('/pre-investment-projects/:id/analysis-stages', requireAdmin, async (req, res) => {
     try {
       const id = String(req.params.id || '').trim();
       const rows = await db.query(

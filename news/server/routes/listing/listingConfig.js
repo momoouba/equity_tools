@@ -140,13 +140,20 @@ async function listConfig(req, res) {
       FROM listing_data_config
       ORDER BY F_CreatorTime DESC
     `);
+    const admin = String(user.role || '').toLowerCase() === 'admin' || isAdminAccount(user.account);
     const safeRows = rows.map((r) => {
       const row = { ...r };
       // 保存原始值用于判断是否已配置
       row.ifind_username_configured = !!r.ifind_username;
       row.ifind_password_configured = !!r.ifind_password;
       row.ifind_token_configured = !!r.ifind_token;
-      return maskConfigRow(row);
+      const masked = maskConfigRow(row);
+      if (!admin) {
+        delete masked.last_sync_time;
+        delete masked.last_sync_range_end;
+        delete masked.status;
+      }
+      return masked;
     });
     return res.json({ success: true, data: safeRows });
   } catch (e) {

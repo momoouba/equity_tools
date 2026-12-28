@@ -17,8 +17,10 @@ const {
 } = require('../../utils/scheduledCompetitorAnalysisTasks');
 const {
   requireCompetitorAnalysisAccess,
+  requireAdmin,
   isAdminUser,
 } = require('../../utils/competitor-analysis/competitorAnalysisRouteAuth');
+const { stripScheduleTaskForViewer } = require('../../utils/competitor-analysis/stripCompetitorOps');
 
 function rejectPublishLink(req, res) {
   if (!req.publishLink) return false;
@@ -50,7 +52,8 @@ function registerCompetitorScheduleRoutes(router) {
 
   router.get('/competitor-schedule/tasks', requireCompetitorAnalysisAccess, async (req, res) => {
     try {
-      const list = await listScheduleTasks(scheduleScope(req));
+      const admin = scheduleScope(req).isAdmin;
+      const list = (await listScheduleTasks(scheduleScope(req))).map((row) => stripScheduleTaskForViewer(row, admin));
       res.json({ success: true, data: { list } });
     } catch (e) {
       console.error('[competitor-schedule/tasks GET]', e);
@@ -65,7 +68,7 @@ function registerCompetitorScheduleRoutes(router) {
       if (!canAccessTask(req, task)) {
         return res.status(403).json({ success: false, message: '无权查看该定时任务' });
       }
-      res.json({ success: true, data: task });
+      res.json({ success: true, data: stripScheduleTaskForViewer(task, scheduleScope(req).isAdmin) });
     } catch (e) {
       res.status(500).json({ success: false, message: clientSafeErrorMessage(e, '查询失败') });
     }
@@ -137,7 +140,7 @@ function registerCompetitorScheduleRoutes(router) {
     }
   });
 
-  router.get('/competitor-schedule/tasks/:id/runs', requireCompetitorAnalysisAccess, async (req, res) => {
+  router.get('/competitor-schedule/tasks/:id/runs', requireAdmin, async (req, res) => {
     try {
       const task = await getScheduleTask(req.params.id);
       if (!task) return res.status(404).json({ success: false, message: '任务不存在' });

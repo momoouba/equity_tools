@@ -372,6 +372,7 @@ async function ensureCoreSchemaComments(dbPool) {
   const commentDefs = {
     applications: {
       app_name: '应用名称',
+      is_enabled: '应用开关：1开启，0关闭',
       F_CreatorTime: '创建时间'
     },
     b_investment_sum: {
@@ -1128,6 +1129,7 @@ async function initializeTables(dbPool) {
     CREATE TABLE IF NOT EXISTS applications (
       F_Id VARCHAR(19) PRIMARY KEY COMMENT '数据ID：年月日时分秒+5位自增序列',
       app_name VARCHAR(255) NOT NULL UNIQUE,
+      is_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '应用开关：1开启，0关闭',
       F_CreatorTime TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
@@ -6190,6 +6192,19 @@ async function initializeTables(dbPool) {
     await ensureCanonicalApp(APPS.competitorAnalysis);
     await ensureCanonicalApp(APPS.projectValuation);
     console.log('  ✓ 标准应用记录已校验');
+
+    try {
+      const [appCols] = await dbPool.query('SHOW COLUMNS FROM applications');
+      const appColNames = new Set(appCols.map((c) => c.Field));
+      if (!appColNames.has('is_enabled')) {
+        await dbPool.query(
+          "ALTER TABLE applications ADD COLUMN is_enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '应用开关：1开启，0关闭' AFTER app_name"
+        );
+        console.log('  ✓ applications.is_enabled 已补齐');
+      }
+    } catch (appEnableErr) {
+      console.warn('补齐 applications.is_enabled 时出现警告:', appEnableErr.message);
+    }
 
     // 竞品分析应用：从项目挖掘迁出 data_app_id / data_app_name（新闻舆情行不动）
     console.log('  → 竞品分析 data_app 迁移…');

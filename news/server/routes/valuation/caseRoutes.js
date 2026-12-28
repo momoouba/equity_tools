@@ -1,6 +1,6 @@
 const { clientSafeErrorMessage } = require('../../utils/clientSafeError');
 const db = require('../../db');
-const { requireProjectValuationAccess } = require('../../utils/valuation/routeAuth');
+const { requireProjectValuationAccess, isAdminUser } = require('../../utils/valuation/routeAuth');
 const {
   createPreProject,
   listPreProjects,
@@ -409,8 +409,11 @@ function registerValuationRoutes(router) {
     }
   );
 
-  router.get('/industry-multiples/status', requireProjectValuationAccess, async (_req, res) => {
+  router.get('/industry-multiples/status', requireProjectValuationAccess, async (req, res) => {
     try {
+      if (!isAdminUser(req.valUser)) {
+        return res.status(403).json({ success: false, message: '只有管理员可以查看行业倍数状态' });
+      }
       const data = await getIndustryMultiplesStatus(db);
       res.json({ success: true, data });
     } catch (e) {

@@ -115,7 +115,7 @@ router.get('/qichacha-config/:id', requireAdminSession, async (req, res) => {
 });
 
 // 获取系统配置（兼容旧接口，返回企查查配置）
-router.get('/config', async (req, res) => {
+router.get('/config', requireAdminSession, async (req, res) => {
   try {
     const configs = await db.query('SELECT * FROM qichacha_config WHERE F_DeleteMark = 0 ORDER BY F_Id DESC LIMIT 1');
     const configMap = {
@@ -2783,6 +2783,29 @@ router.put('/basic-config', async (req, res) => {
   }
 });
 
+router.get('/app-switches', requireAdminSession, async (req, res) => {
+  try {
+    const { listAppSwitchRows } = require('../utils/appEnabled');
+    const data = await listAppSwitchRows();
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error('获取应用开关失败：', error);
+    res.status(500).json({ success: false, message: '获取应用开关失败' });
+  }
+});
+
+router.put('/app-switches', requireAdminSession, async (req, res) => {
+  try {
+    const { saveAppSwitches } = require('../utils/appEnabled');
+    const data = await saveAppSwitches(req.body?.apps || req.body);
+    res.json({ success: true, message: '应用开关已保存', data });
+  } catch (error) {
+    const code = error.statusCode || 500;
+    console.error('保存应用开关失败：', error);
+    res.status(code).json({ success: false, message: error.message || '保存应用开关失败' });
+  }
+});
+
 // 文件上传
 router.post('/upload', upload.single('file'), async (req, res) => {
   try {
@@ -3469,7 +3492,7 @@ router.post('/holidays/generate', [
   }
 });
 
-router.get('/holidays/:id/logs', async (req, res) => {
+router.get('/holidays/:id/logs', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const logs = await db.query(
@@ -3488,7 +3511,7 @@ router.get('/holidays/:id/logs', async (req, res) => {
   }
 });
 
-router.get('/holidays/:id/logs', async (req, res) => {
+router.get('/holidays/:id/logs', requireAdminSession, async (req, res) => {
   try {
     const { id } = req.params;
     const logs = await db.query(

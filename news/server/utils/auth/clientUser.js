@@ -63,9 +63,17 @@ async function buildClientUser(userId) {
   }
 
   const { app_id, app_name, application_id, ...userInfo } = user;
+  let enabledApps = null;
+  try {
+    const { getEnabledAppFlags } = require('../appEnabled');
+    enabledApps = await getEnabledAppFlags();
+  } catch (e) {
+    enabledApps = null;
+  }
   return {
     ...userInfo,
     app_permissions: appPermissions,
+    enabled_apps: enabledApps,
   };
 }
 

@@ -240,6 +240,12 @@ export function isLoggedIn() {
   return !!touchSession()
 }
 
+export function isAppEnabled(appKey, user = getUser()) {
+  const flags = user?.enabled_apps
+  if (!flags || typeof flags !== 'object') return true
+  return flags[appKey] !== false
+}
+
 export function clearUser() {
   try {
     localStorage.removeItem(USER_KEY)

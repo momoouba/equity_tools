@@ -2529,6 +2529,12 @@ router.get('/sync-task/by-db/:db_config_id', async (req, res) => {
     const task = await findEnterpriseSyncTaskByDb(db_config_id, dataAppName, userId, isAdmin);
 
     if (task) {
+      if (!isAdmin) {
+        delete task.last_execution_time;
+        delete task.last_execution_status;
+        delete task.last_execution_message;
+        delete task.execution_count;
+      }
       res.json({ success: true, data: task });
     } else {
       res.json({ success: true, data: null });

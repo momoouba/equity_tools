@@ -10,10 +10,18 @@ import {
   IconBook, IconSettings, IconRefresh, IconShareAlt, IconDownload, IconLock, IconUnlock, IconDelete, IconPlus, IconClose, IconCalendar, IconInfoCircle
 } from '@arco-design/web-react/icon'
 import axios from '../../utils/axios'
+import { getUser } from '../../utils/auth'
 import SheetModal, { SheetActions, SheetViewer } from '../../components/SheetModal'
 import './PerformanceApp.css'
 
 const { Option } = Select
+
+function isPerformanceAdmin() {
+  const user = getUser()
+  if (!user) return false
+  return String(user.role || '').toLowerCase() === 'admin'
+    || String(user.account || '').toLowerCase() === 'admin'
+}
 
 // 指标标签：当有说明时在右上角显示 info 图标，鼠标悬停显示说明
 function IndicatorLabel({ label, desc }) {
@@ -2558,9 +2566,11 @@ function PerformanceApp() {
           <span className="perf-toolbar-desc">
             {systemConfig.dataGenDesc || '每月于每月28日生成或上月28日数据源，于每月28日或最近工作日完成'}
           </span>
-          <Button type="primary" icon={<IconRefresh />} onClick={() => openModal('versionUpdate')}>
-            数据版本更新
-          </Button>
+          {isPerformanceAdmin() ? (
+            <Button type="primary" icon={<IconRefresh />} onClick={() => openModal('versionUpdate')}>
+              数据版本更新
+            </Button>
+          ) : null}
           <Button type="primary" status="danger" icon={<IconShareAlt />} onClick={() => openModal('share')}>
             分享
           </Button>

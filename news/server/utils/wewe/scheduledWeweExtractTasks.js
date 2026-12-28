@@ -124,6 +124,8 @@ async function updateWeweExtractScheduledTasks() {
     startCron,
     async () => {
       try {
+        const { skipIfAppDisabled } = require('../appEnabled');
+        if (await skipIfAppDisabled('news', 'wewe提取调度')) return;
         console.log(`[wewe提取调度] extract_start 触发 ${formatBeijingYmd()}`);
         nextTickAllowedAt = 0;
         await markAllActiveForExtract();
@@ -139,6 +141,8 @@ async function updateWeweExtractScheduledTasks() {
     catchupCron,
     async () => {
       try {
+        const { skipIfAppDisabled } = require('../appEnabled');
+        if (await skipIfAppDisabled('news', 'wewe提取调度')) return;
         const ymd = formatBeijingYmd();
         console.log(`[wewe提取调度] catchup_extract_start 触发 ${ymd}（抓昨天 21:00 后）`);
         nextTickAllowedAt = 0;
@@ -159,6 +163,8 @@ async function updateWeweExtractScheduledTasks() {
       if (Date.now() < nextTickAllowedAt) return;
       runningTick = true;
       try {
+        const { skipIfAppDisabled } = require('../appEnabled');
+        if (await skipIfAppDisabled('news', 'wewe提取调度')) return;
         if (!(await isExtractEnabled())) return;
         const result = await runExtractTick();
         if (result && result.action === 'extracted' && result.extractKind === 'catchup') {

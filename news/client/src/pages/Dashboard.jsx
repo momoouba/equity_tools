@@ -3,7 +3,7 @@ import { useNavigate, Routes, Route, useLocation, Navigate } from 'react-router-
 import { Layout, Button, Spin, Message } from '@arco-design/web-react'
 import { IconCommon, IconApps, IconSettings, IconFolder, IconBulb, IconMindMapping, IconSafe } from '@arco-design/web-react/icon'
 import axios from '../utils/axios'
-import { clearUser, getUser, updateStoredUser } from '../utils/auth'
+import { clearUser, getUser, updateStoredUser, isAppEnabled } from '../utils/auth'
 import { redirectToH5IfMobile } from '../utils/mobileH5Redirect'
 import EnterpriseManagement from './EnterpriseManagement'
 import CompanyManagement from './CompanyManagement'
@@ -79,9 +79,9 @@ function Dashboard() {
       perm => perm.app_name === '新闻舆情'
     )
     
-    // 业绩看板权限：必须存在 app_permissions 中 app_name='业绩看板应用' 的记录（必须有会员等级配置）
+    // 业绩看板权限：必须有会员等级。兼容标准名「业绩看板」和历史名「业绩看板应用」
     const hasPerfPerm = appPermissions.some(
-      perm => perm.app_name === '业绩看板应用' && perm.membership_level_id
+      perm => (perm.app_name === '业绩看板' || perm.app_name === '业绩看板应用') && perm.membership_level_id
     )
 
     const hasListingPerm = appPermissions.some(
@@ -98,12 +98,12 @@ function Dashboard() {
       (perm) => perm.app_name === '项目估值' && perm.membership_level_id
     )
 
-    const newsEnabled = hasNewsPerm || isAdminUser
-    const perfEnabled = hasPerfPerm || isAdminUser
-    const listingEnabled = hasListingPerm || isAdminUser
-    const projectSourcingEnabled = hasPsPerm || isAdminUser
-    const competitorAnalysisEnabled = hasCaPerm || isAdminUser
-    const projectValuationEnabled = hasValPerm || isAdminUser
+    const newsEnabled = (hasNewsPerm || isAdminUser) && isAppEnabled('news', userInfo)
+    const perfEnabled = (hasPerfPerm || isAdminUser) && isAppEnabled('performance', userInfo)
+    const listingEnabled = (hasListingPerm || isAdminUser) && isAppEnabled('listing', userInfo)
+    const projectSourcingEnabled = (hasPsPerm || isAdminUser) && isAppEnabled('projectSourcing', userInfo)
+    const competitorAnalysisEnabled = (hasCaPerm || isAdminUser) && isAppEnabled('competitor', userInfo)
+    const projectValuationEnabled = (hasValPerm || isAdminUser) && isAppEnabled('valuation', userInfo)
     setHasNewsPermission(newsEnabled)
     setHasPerformancePermission(perfEnabled)
     setHasListingPermission(listingEnabled)
@@ -152,6 +152,14 @@ function Dashboard() {
       setActiveAppKey('admin')
     }
   }
+
+  useEffect(() => {
+    const onSwitches = () => {
+      refreshCurrentUser()
+    }
+    window.addEventListener('systemAppSwitchesUpdated', onSwitches)
+    return () => window.removeEventListener('systemAppSwitchesUpdated', onSwitches)
+  }, [])
 
   // 刷新当前用户信息（从后端获取最新 app_permissions）
   const refreshCurrentUser = async () => {
@@ -350,7 +358,7 @@ function Dashboard() {
       key: 'project-sourcing-app',
       title: '项目挖掘',
       icon: <IconBulb />,
-      visible: isAdmin || hasProjectSourcingPermission,
+      visible: hasProjectSourcingPermission,
       children: [
         { key: 'project-sourcing', title: '融资与市场概览' },
         { key: 'project-sourcing-financing-events', title: '融资事件列表' },
@@ -362,7 +370,7 @@ function Dashboard() {
       key: 'competitor-analysis-app',
       title: '竞品分析',
       icon: <IconMindMapping />,
-      visible: isAdmin || hasCompetitorAnalysisPermission,
+      visible: hasCompetitorAnalysisPermission,
       children: [
         { key: 'competitor-analysis-pre-investment', title: '投前-竞品分析' },
         { key: 'competitor-analysis-analysis', title: '投后-竞品分析' },
@@ -374,7 +382,7 @@ function Dashboard() {
       key: 'valuation-app',
       title: '项目估值',
       icon: <IconSafe />,
-      visible: isAdmin || hasProjectValuationPermission,
+      visible: hasProjectValuationPermission,
       children: [
         { key: 'valuation', title: '项目估值' },
         { key: 'valuation-system-db', title: '数据库连接配置' }
@@ -384,7 +392,7 @@ function Dashboard() {
       key: 'news-app',
       title: '新闻舆情',
       icon: <IconCommon />,
-      visible: isAdmin || hasNewsPermission,
+      visible: hasNewsPermission,
       children: [
         { key: 'news',        title: '舆情信息' },
         { key: 'enterprises', title: '舆情监控对象' },
@@ -395,7 +403,7 @@ function Dashboard() {
       key: 'listing-app',
       title: '上市进展',
       icon: <IconFolder />,
-      visible: isAdmin || hasListingPermission,
+      visible: hasListingPermission,
       children: [
         { key: 'listing-project-progress', title: '底层项目上市进展' },
         { key: 'listing-ipo-project', title: '底层项目表' },
@@ -408,7 +416,7 @@ function Dashboard() {
       key: 'performance-app',
       title: '业绩看板',
       icon: <IconApps />,
-      visible: isAdmin || hasPerformancePermission,
+      visible: hasPerformancePermission,
       children: [
         { key: 'performance',          title: '业绩看板' },
         { key: 'performance-settings', title: '业绩看板设置' },
@@ -516,12 +524,14 @@ function Dashboard() {
         <Content className="dashboard-content">
           <Routes>
             <Route path="/enterprises" element={
-              (isAdmin || hasNewsPermission) ? <EnterpriseManagement viewportBoundTable /> : <div>您没有访问权限</div>
+              hasNewsPermission ? <EnterpriseManagement viewportBoundTable /> : <div>您没有访问权限</div>
             } />
             <Route path="/news" element={
-              (isAdmin || hasNewsPermission) ? <NewsInfo /> : <div>您没有访问权限</div>
+              hasNewsPermission ? <NewsInfo /> : <div>您没有访问权限</div>
             } />
-            <Route path="/companies" element={<CompanyManagement />} />
+            <Route path="/companies" element={
+              isAdmin ? <CompanyManagement /> : <div>您没有访问权限</div>
+            } />
             <Route path="/email" element={
               isAdmin ? <EmailManagement /> : <div>您没有访问权限</div>
             } />
@@ -539,7 +549,7 @@ function Dashboard() {
             <Route
               path="/performance"
               element={
-                (isAdmin || hasPerformancePermission)
+                hasPerformancePermission
                   ? <PerformanceDashboardPage />
                   : <div>您没有访问权限</div>
               }
@@ -547,7 +557,7 @@ function Dashboard() {
             <Route
               path="/performance-settings"
               element={
-                (isAdmin || hasPerformancePermission)
+                hasPerformancePermission
                   ? <PerformanceSettingsPage />
                   : <div>您没有访问权限</div>
               }
@@ -555,7 +565,7 @@ function Dashboard() {
             <Route
               path="/listing-project-progress"
               element={
-                (isAdmin || hasListingPermission)
+                hasListingPermission
                   ? <ListingProjectProgressPage />
                   : <div>您没有访问权限</div>
               }
@@ -563,7 +573,7 @@ function Dashboard() {
             <Route
               path="/listing-ipo-project"
               element={
-                (isAdmin || hasListingPermission)
+                hasListingPermission
                   ? <ListingIpoProjectPage />
                   : <div>您没有访问权限</div>
               }
@@ -571,7 +581,7 @@ function Dashboard() {
             <Route
               path="/listing-ipo-progress"
               element={
-                (isAdmin || hasListingPermission)
+                hasListingPermission
                   ? <ListingIpoProgressPage />
                   : <div>您没有访问权限</div>
               }
@@ -579,7 +589,7 @@ function Dashboard() {
             <Route
               path="/listing-new-share"
               element={
-                (isAdmin || hasListingPermission)
+                hasListingPermission
                   ? <ListingNewSharePage />
                   : <div>您没有访问权限</div>
               }
@@ -587,7 +597,7 @@ function Dashboard() {
             <Route
               path="/competitor-analysis/ipo-projects"
               element={
-                (isAdmin || hasCompetitorAnalysisPermission)
+                hasCompetitorAnalysisPermission
                   ? <ProjectSourcingIpoProjectsPage />
                   : <div>您没有访问权限</div>
               }
@@ -595,7 +605,7 @@ function Dashboard() {
             <Route
               path="/competitor-analysis/analysis"
               element={
-                (isAdmin || hasCompetitorAnalysisPermission)
+                hasCompetitorAnalysisPermission
                   ? <CompetitorAnalysisPostPage />
                   : <div>您没有访问权限</div>
               }
@@ -604,7 +614,7 @@ function Dashboard() {
             <Route
               path="/competitor-analysis/pre-investment"
               element={
-                (isAdmin || hasCompetitorAnalysisPermission)
+                hasCompetitorAnalysisPermission
                   ? <ProjectSourcingPreInvestmentPage />
                   : <div>您没有访问权限</div>
               }
@@ -612,7 +622,7 @@ function Dashboard() {
             <Route
               path="/valuation"
               element={
-                (isAdmin || hasProjectValuationPermission)
+                hasProjectValuationPermission
                   ? <ValuationHubPage />
                   : <div>您没有访问权限</div>
               }
@@ -623,7 +633,7 @@ function Dashboard() {
             <Route
               path="/valuation/workbench/:caseId"
               element={
-                (isAdmin || hasProjectValuationPermission)
+                hasProjectValuationPermission
                   ? <ValuationWorkbenchPage />
                   : <div>您没有访问权限</div>
               }
@@ -631,7 +641,7 @@ function Dashboard() {
             <Route
               path="/valuation/system-db"
               element={
-                (isAdmin || hasProjectValuationPermission)
+                hasProjectValuationPermission
                   ? <ValuationDbConfigPage />
                   : <div>您没有访问权限</div>
               }
@@ -647,7 +657,7 @@ function Dashboard() {
             <Route
               path="/project-sourcing-financing-events"
               element={
-                (isAdmin || hasProjectSourcingPermission)
+                hasProjectSourcingPermission
                   ? <FinancingEventsPage />
                   : <div>您没有访问权限</div>
               }
@@ -655,7 +665,7 @@ function Dashboard() {
             <Route
               path="/project-sourcing-track-config"
               element={
-                (isAdmin || hasProjectSourcingPermission)
+                hasProjectSourcingPermission
                   ? <TrackConfigPage />
                   : <div>您没有访问权限</div>
               }
@@ -663,13 +673,20 @@ function Dashboard() {
             <Route
               path="/project-sourcing"
               element={
-                (isAdmin || hasProjectSourcingPermission)
+                hasProjectSourcingPermission
                   ? <ProjectSourcingPage />
                   : <div>您没有访问权限</div>
               }
             />
             <Route path="/" element={
-              (isAdmin || hasNewsPermission) ? <EnterpriseManagement viewportBoundTable /> : <CompanyManagement />
+              hasNewsPermission ? <EnterpriseManagement viewportBoundTable />
+                : hasListingPermission ? <Navigate to="/dashboard/listing-project-progress" replace />
+                : hasProjectSourcingPermission ? <Navigate to="/dashboard/project-sourcing" replace />
+                : hasCompetitorAnalysisPermission ? <Navigate to="/dashboard/competitor-analysis/analysis" replace />
+                : hasProjectValuationPermission ? <Navigate to="/dashboard/valuation" replace />
+                : hasPerformancePermission ? <Navigate to="/dashboard/performance" replace />
+                : isAdmin ? <Navigate to="/dashboard/system" replace />
+                : <div>您没有访问权限</div>
             } />
           </Routes>
         </Content>

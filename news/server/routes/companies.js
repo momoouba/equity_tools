@@ -8,6 +8,16 @@ const { normalizeOptionalHttpUrl } = require('../utils/safeHttpUrl');
 const router = express.Router();
 const { requireSession } = require('../middleware/requireWriteSession');
 router.use(requireSession);
+router.use((req, res, next) => {
+  if (req.path === '/search') return next();
+  if (req.publishLink) {
+    return res.status(403).json({ success: false, message: '发布链接不能访问企业列表' });
+  }
+  if (String(req.headers['x-user-role'] || '') !== 'admin') {
+    return res.status(403).json({ success: false, message: '只有管理员可以访问企业列表' });
+  }
+  return next();
+});
 
 // 获取企业列表
 router.get('/', async (req, res) => {

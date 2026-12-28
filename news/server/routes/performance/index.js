@@ -47,8 +47,8 @@ router.get('/permissions', getCurrentUser, async (req, res) => {
 
     // 通过应用名找到业绩看板应用的 app_id
     const appRows = await db.query(
-      `SELECT F_Id AS id FROM applications WHERE BINARY app_name = BINARY ? LIMIT 1`,
-      ['业绩看板应用']
+      `SELECT F_Id AS id FROM applications WHERE BINARY app_name IN (?, ?)`,
+      ['业绩看板', '业绩看板应用']
     );
     if (!appRows || appRows.length === 0) {
       return res.json({
@@ -62,13 +62,13 @@ router.get('/permissions', getCurrentUser, async (req, res) => {
         }
       });
     }
-    const performanceAppId = appRows[0].id;
+    const performanceAppIds = new Set(appRows.map((row) => String(row.id)));
 
     // 1）优先从用户的应用会员配置(app_permissions)中查找业绩看板的等级
     let levelName = null;
     let levelId = null;
     if (user.app_permissions && Array.isArray(user.app_permissions)) {
-      const perfPerm = user.app_permissions.find(p => p.app_id === performanceAppId);
+      const perfPerm = user.app_permissions.find(p => performanceAppIds.has(String(p.app_id)));
       if (perfPerm && perfPerm.membership_level_id) {
         const rows = await db.query(
           `SELECT level_name FROM membership_levels WHERE F_Id = ? LIMIT 1`,

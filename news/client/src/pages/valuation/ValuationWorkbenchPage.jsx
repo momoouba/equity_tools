@@ -16,6 +16,7 @@ import {
 import ValuationDetailModal from './ValuationDetailModal'
 import SheetModal, { SheetActions } from '../../components/SheetModal'
 import { coercePayloadToYuan, fmtYi, fmtNum, fmtPct, fmtAmountWan, fmtWanPlain, roundWanToFen, wanInputNumberProps, formatChinaDateTime, formatChinaYmd, previewWaccBreakdown } from './valuationUnits'
+import { getUser } from '../../utils/auth'
 import ValuationFootballField from './ValuationFootballField'
 import ValuationExitPanel, { DcfExitCard, DcfGordonCard } from './ValuationExitPanel'
 import { buildCalcStamp, diffCalcStamp, needsRefetch } from './valuationCalcStamp'
@@ -1591,9 +1592,16 @@ export default function ValuationWorkbenchPage() {
     || ''
 
   const refreshIndustryMeta = useCallback(() => {
-    fetchIndustryMultiplesStatus().then((r) => {
-      if (r.data?.success) setIndustryStatus(r.data.data || { available: true })
-    }).catch(() => setIndustryStatus({ available: true, message: '计算时按申万三级现算，抓不到则回退个股 POOL' }))
+    const user = getUser()
+    const isAdmin = String(user?.role || '').toLowerCase() === 'admin'
+      || String(user?.account || '').toLowerCase() === 'admin'
+    if (isAdmin) {
+      fetchIndustryMultiplesStatus().then((r) => {
+        if (r.data?.success) setIndustryStatus(r.data.data || { available: true })
+      }).catch(() => setIndustryStatus({ available: true, message: '' }))
+    } else {
+      setIndustryStatus({ available: true, message: '' })
+    }
     fetchSwIndustryNames().then((r) => {
       if (r.data?.success) setIndustryNames(r.data.data || [])
     }).catch(() => {})

@@ -8,6 +8,7 @@ const db = require('../../db');
 const { generateId } = require('../../utils/idGenerator');
 const { getCurrentUser } = require('../../middleware/auth');
 const { requireSession } = require('../../middleware/requireWriteSession');
+const { resolvePerformanceAccess, isPerformanceAdminUser } = require('../../utils/performance/access');
 const {
   replaceDateInSql,
   replaceVersionInSql,
@@ -141,14 +142,35 @@ function isBizDate(value) {
 // 查询认登录会话。创建、锁定、删除只给业绩管理员。定时任务触发时会带上当前管理员的会话。
 router.use(requireSession);
 router.use(getCurrentUser);
-router.use((req, res, next) => {
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
-  if (req.publishLink) return res.status(403).json({ success: false, message: '发布链接不能执行此操作' });
+router.use(async (req, res, next) => {
+  if (req.publishLink) return res.status(403).json({ success: false, message: '发布链接不能查看业绩看板' });
   if (!req.currentUser) return res.status(401).json({ success: false, message: '请先登录' });
-  if (!isPerformanceAdmin(req.currentUser)) {
-    return res.status(403).json({ success: false, message: '只有管理员可以创建、锁定或删除业绩版本' });
+  const mutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+  if (mutating) {
+    if (!isPerformanceAdmin(req.currentUser)) {
+      return res.status(403).json({ success: false, message: '只有管理员可以创建、锁定或删除业绩版本' });
+    }
+    return next();
   }
-  return next();
+  const pathOnly = String(req.path || '');
+  const opsRead = pathOnly === '/history'
+    || pathOnly.endsWith('/logs')
+    || pathOnly.endsWith('/progress');
+  if (opsRead) {
+    if (!isPerformanceAdmin(req.currentUser) && !isPerformanceAdminUser(req.currentUser)) {
+      return res.status(403).json({ success: false, message: '只有管理员可以查看版本状态、历史和执行日志' });
+    }
+    return next();
+  }
+  try {
+    const access = await resolvePerformanceAccess(req.currentUser);
+    if (!access.canView) {
+      return res.status(403).json({ success: false, message: '没有业绩看板查看权限' });
+    }
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 });
 
 /**

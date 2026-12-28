@@ -341,6 +341,8 @@ async function updateNewsSyncScheduledTasks() {
         
         // 创建定时任务
         const task = cron.schedule(cronExpression, async () => {
+          const { skipIfAppDisabled } = require('./appEnabled');
+          if (await skipIfAppDisabled('news', '新闻同步定时任务')) return;
           const now = new Date();
           console.log(`[新闻同步定时任务] ========== 定时任务触发 ==========`);
           console.log(`[新闻同步定时任务] 执行配置 ${config.id} 的新闻同步任务`);

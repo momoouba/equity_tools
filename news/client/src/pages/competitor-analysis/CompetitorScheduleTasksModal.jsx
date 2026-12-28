@@ -16,6 +16,7 @@ import { ListOpButton, ListOps } from '../../components/listTableOps'
 import '../../styles/listTable.css'
 import CronGenerator from '../../components/CronGenerator'
 import SheetModal, { SheetActions, SheetViewer, sheetPopupContainer } from '../../components/SheetModal'
+import { getUser } from '../../utils/auth'
 import {
   fetchCompetitorScheduleStatusOptions,
   fetchCompetitorScheduleTasks,
@@ -65,7 +66,15 @@ function recipientsPreview(emails) {
 /**
  * 投后-竞品分析 · 定时任务列表 / 编辑 / 项目排除 / 执行日志
  */
+function readIsAdmin() {
+  const user = getUser()
+  if (!user) return false
+  return String(user.role || '').toLowerCase() === 'admin'
+    || String(user.account || '').toLowerCase() === 'admin'
+}
+
 export default function CompetitorScheduleTasksModal({ visible, onClose }) {
+  const isAdmin = readIsAdmin()
   const [loading, setLoading] = useState(false)
   const [tasks, setTasks] = useState([])
   const [statusOptions, setStatusOptions] = useState([])
@@ -336,7 +345,7 @@ export default function CompetitorScheduleTasksModal({ visible, onClose }) {
       render: (_, row) => (
         <span style={{ fontSize: 12, color: 'var(--color-text-2)' }}>
           {formatDate(row.last_run_at)}
-          {row.last_run_status ? (
+          {isAdmin && row.last_run_status ? (
             <Tag size="small" style={{ marginLeft: 6 }}>
               {row.last_run_status}
             </Tag>
@@ -353,7 +362,7 @@ export default function CompetitorScheduleTasksModal({ visible, onClose }) {
         <ListOps>
           <ListOpButton name="编辑" onClick={() => openEdit(row)} />
           <ListOpButton name="立即执行" onClick={() => handleRunNow(row)} />
-          <ListOpButton name="日志" onClick={() => openLogs(row)} />
+          {isAdmin ? <ListOpButton name="日志" onClick={() => openLogs(row)} /> : null}
           <ListOpButton name="删除" onClick={() => handleDelete(row)} />
         </ListOps>
       ),

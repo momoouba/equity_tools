@@ -3808,6 +3808,8 @@ async function updateScheduledTasks() {
         }
         
         const task = cron.schedule(cronExpression, async () => {
+          const { skipIfAppDisabled } = require('./appEnabled');
+          if (await skipIfAppDisabled('news', '邮件定时任务')) return;
           console.log(`[定时任务] 收件管理配置 ${recipient.id} 触发，入队邮件发送`);
           try {
             await enqueueEmailTask(recipient.id, { source: 'cron', wait: false });

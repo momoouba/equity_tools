@@ -26,6 +26,9 @@ async function executeEnterpriseSyncTask(task) {
 
 async function runEnterpriseSyncTask(task) {
   try {
+    const { skipIfAppDisabled, appKeyFromName } = require('./appEnabled');
+    const appKey = appKeyFromName(task.data_app_name || DATA_APP_NEWS_SENTIMENT) || 'news';
+    if (await skipIfAppDisabled(appKey, '企业同步任务')) return { skipped: true };
     console.log(`[企业同步任务] 开始执行任务: ${task.F_Id} (${task.description || '无描述'})`);
     
     const result = await executeSyncTask(

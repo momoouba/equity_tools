@@ -4,6 +4,45 @@
   width: 100%;
 }
 
+.basic-system-config-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 32px;
+  align-items: start;
+}
+
+.app-switch-section {
+  border-left: 1px solid #e5e6eb;
+  padding-left: 24px;
+}
+
+.app-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #f2f3f5;
+}
+
+.app-switch-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1d2129;
+}
+
+@media (max-width: 960px) {
+  .basic-system-config-columns {
+    grid-template-columns: 1fr;
+  }
+  .app-switch-section {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid #e5e6eb;
+    padding-top: 16px;
+  }
+}
+
 .config-section {
   margin-bottom: 24px;
 }

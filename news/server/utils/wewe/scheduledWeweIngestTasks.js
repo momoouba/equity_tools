@@ -69,6 +69,8 @@ async function updateWeweIngestScheduledTasks() {
   ingestJob = cron.schedule(
     expr,
     async () => {
+      const { skipIfAppDisabled } = require('../appEnabled');
+      if (await skipIfAppDisabled('news', 'wewe入库调度')) return;
       await triggerIngestTick('ingest_at');
     },
     { timezone: 'Asia/Shanghai' }

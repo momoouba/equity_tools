@@ -134,8 +134,15 @@ export function clearUser() {
   }
 }
 
+export function isAppEnabled(appKey, user = getUser()) {
+  const flags = user?.enabled_apps
+  if (!flags || typeof flags !== 'object') return true
+  return flags[appKey] !== false
+}
+
 export function hasNewsPermission(user = getUser()) {
   if (!user) return false
+  if (!isAppEnabled('news', user)) return false
   if (user.role === 'admin') return true
   const perms = user.app_permissions || user.appPermissions || []
   return perms.some((p) => p && p.app_name === '新闻舆情')
@@ -144,6 +151,7 @@ export function hasNewsPermission(user = getUser()) {
 /** 上市进展应用权限（打新等具体功能以后端 feature 校验为准） */
 export function hasListingPermission(user = getUser()) {
   if (!user) return false
+  if (!isAppEnabled('listing', user)) return false
   if (user.role === 'admin') return true
   const perms = user.app_permissions || user.appPermissions || []
   return perms.some((p) => p && p.app_name === '上市进展' && p.membership_level_id)
@@ -152,6 +160,7 @@ export function hasListingPermission(user = getUser()) {
 /** 项目挖掘应用权限（融资事件等） */
 export function hasProjectSourcingPermission(user = getUser()) {
   if (!user) return false
+  if (!isAppEnabled('projectSourcing', user)) return false
   if (user.role === 'admin') return true
   const perms = user.app_permissions || user.appPermissions || []
   return perms.some((p) => p && p.app_name === '项目挖掘' && p.membership_level_id)
@@ -160,6 +169,7 @@ export function hasProjectSourcingPermission(user = getUser()) {
 /** 项目估值应用权限 */
 export function hasValuationPermission(user = getUser()) {
   if (!user) return false
+  if (!isAppEnabled('valuation', user)) return false
   if (user.role === 'admin') return true
   const perms = user.app_permissions || user.appPermissions || []
   return perms.some((p) => p && p.app_name === '项目估值' && p.membership_level_id)
@@ -168,6 +178,7 @@ export function hasValuationPermission(user = getUser()) {
 /** 竞品分析应用权限 */
 export function hasCompetitorPermission(user = getUser()) {
   if (!user) return false
+  if (!isAppEnabled('competitor', user)) return false
   if (user.role === 'admin') return true
   const perms = user.app_permissions || user.appPermissions || []
   return perms.some((p) => p && p.app_name === '竞品分析' && p.membership_level_id)
@@ -176,6 +187,7 @@ export function hasCompetitorPermission(user = getUser()) {
 /** 业绩看板应用权限（兼容「业绩看板应用」与历史名「业绩看板」） */
 export function hasPerformancePermission(user = getUser()) {
   if (!user) return false
+  if (!isAppEnabled('performance', user)) return false
   if (user.role === 'admin') return true
   const perms = user.app_permissions || user.appPermissions || []
   return perms.some(

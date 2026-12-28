@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import axios from '../utils/axios'
 import {
   getUser,
+  setUserSession,
+  isRememberMeEnabled,
   hasCompetitorPermission,
   hasListingPermission,
   hasNewsPermission,
@@ -10,8 +14,22 @@ import {
 } from '../utils/auth'
 
 export default function Home() {
-  const user = getUser()
+  const [user, setUser] = useState(getUser())
   const name = user?.username || user?.account || user?.name || '用户'
+
+  useEffect(() => {
+    let cancelled = false
+    axios.get('/api/auth/me').then((res) => {
+      if (cancelled || !res.data?.success || !res.data.user) return
+      const current = getUser() || {}
+      const next = { ...current, ...res.data.user, sessionToken: current.sessionToken }
+      setUserSession(next, isRememberMeEnabled())
+      setUser(next)
+    }).catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const canNews = hasNewsPermission(user)
   const canListing = hasListingPermission(user)
   const canSourcing = hasProjectSourcingPermission(user)
@@ -59,7 +77,7 @@ export default function Home() {
       {canCompetitor ? (
         <Link className="h5-card-link" to="/competitor">
           <h3>竞品分析</h3>
-          <p>进度与结果（只读）</p>
+          <p>分析结果（只读）</p>
         </Link>
       ) : null}
       {canPerformance ? (

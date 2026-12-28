@@ -6,12 +6,6 @@ const { logWithTag, errorWithTag } = require('../utils/logUtils');
 
 const router = express.Router();
 
-// 测试端点
-router.get('/test', (req, res) => {
-  logWithTag('[AI分析]', '收到测试请求');
-  res.json({ success: true, message: 'newsAnalysis路由工作正常' });
-});
-
 // 权限检查中间件
 const checkAdminPermission = (req, res, next) => {
   if (req.publishLink) {
@@ -31,6 +25,12 @@ const checkAdminPermission = (req, res, next) => {
   req.currentUserId = userId;
   next();
 };
+
+// 测试端点
+router.get('/test', checkAdminPermission, (req, res) => {
+  logWithTag('[AI分析]', '收到测试请求');
+  res.json({ success: true, message: 'newsAnalysis路由工作正常' });
+});
 
 // 手动触发新闻分析
 router.post('/analyze', checkAdminPermission, async (req, res) => {
@@ -985,7 +985,7 @@ router.post('/batch-analyze-selected', checkAdminPermission, async (req, res) =>
 });
 
 // 检查最近的AI分析状态
-router.get('/analysis-status', async (req, res) => {
+router.get('/analysis-status', checkAdminPermission, async (req, res) => {
   try {
     const userId = req.headers['x-user-id'];
     if (!userId) {
@@ -1194,7 +1194,7 @@ router.post('/clean-invalid-associations-selected', async (req, res) => {
 });
 
 // 获取分析进度
-router.get('/analysis-progress/:taskId', async (req, res) => {
+router.get('/analysis-progress/:taskId', checkAdminPermission, async (req, res) => {
   try {
     const { taskId } = req.params;
     const userId = req.headers['x-user-id'];

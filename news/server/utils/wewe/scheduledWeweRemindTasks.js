@@ -44,6 +44,8 @@ async function updateWeweRemindScheduledTasks() {
       if (runningScan) return;
       runningScan = true;
       try {
+        const { skipIfAppDisabled } = require('../appEnabled');
+        if (await skipIfAppDisabled('news', 'wewe催办调度')) return;
         const result = await runScanRemindTick();
         if (result.action === 'sent' || result.action.startsWith('not_sent') || result.action === 'skip_quiet_hours') {
           console.log('[wewe催办调度] scan', result.action, result.kind);
@@ -63,6 +65,15 @@ async function updateWeweRemindScheduledTasks() {
     async () => {
       if (runningPending) return;
       runningPending = true;
+      try {
+        const { skipIfAppDisabled } = require('../appEnabled');
+        if (await skipIfAppDisabled('news', 'wewe催办调度')) {
+          runningPending = false;
+          return;
+        }
+      } catch (_) {
+        /* 开关读取失败时继续按原逻辑执行 */
+      }
       try {
         const result = await runPendingSubscribeRemindTick();
         console.log('[wewe催办调度] pending_subscribe', result.action, result.count);

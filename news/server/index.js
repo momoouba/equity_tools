@@ -46,6 +46,7 @@ const appPublishRoutes = require('./routes/appPublish');
 const { publishAuthMiddleware } = require('./middleware/publishAuth');
 const { requireApiSession } = require('./middleware/requireApiSession');
 const { sessionAuthMiddleware } = require('./middleware/sessionAuth');
+const { requireAppEnabled } = require('./middleware/requireAppEnabled');
 const projectSourcingRoutes = require('./routes/project-sourcing');
 const weweProbeRoutes = require('./routes/weweProbe');
 const { router: weweLiveQrRoutes, liveQrHtml } = require('./routes/weweLiveQr');
@@ -114,6 +115,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/api', publishAuthMiddleware);
 app.use('/api', sessionAuthMiddleware);
 app.use('/api', requireApiSession);
+app.use('/api', requireAppEnabled);
 app.use('/api', (req, res, next) => {
   if (!req.mustChangePassword) return next();
   const pathOnly = String(req.originalUrl || req.url || '').split('?')[0];

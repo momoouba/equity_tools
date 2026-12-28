@@ -14,6 +14,7 @@ const { getApplicationIdByAppName } = require('../utils/applicationIdResolve');
 const { attachPreInvestmentAnalysisStatus } = require('../utils/competitor-analysis/competitorAnalysisStageStatus');
 const { buildCompetitorAnalysisSummary } = require('../utils/competitor-analysis/competitorAnalysisSummaryService');
 const { computeRunProgress } = require('../utils/competitor-analysis/competitorRunProgress');
+const { stripH5ProgressRow, stripSummaryForViewer } = require('../utils/competitor-analysis/stripCompetitorOps');
 
 const router = express.Router();
 
@@ -165,9 +166,10 @@ router.get('/competitor/subjects', async (req, res) => {
         row.tab = 'pre';
         row.subject_type = 'pre_investment_project';
       }
+      const preList = admin ? list : list.map(stripH5ProgressRow);
       return res.json({
         success: true,
-        data: { list, total, page, pageSize, tab },
+        data: { list: preList, total, page, pageSize, tab },
       });
     }
 
@@ -209,9 +211,10 @@ router.get('/competitor/subjects', async (req, res) => {
       row.tab = 'post';
       row.subject_type = 'invested_enterprise';
     }
+    const postList = admin ? list : list.map(stripH5ProgressRow);
     return res.json({
       success: true,
-      data: { list, total, page, pageSize, tab },
+      data: { list: postList, total, page, pageSize, tab },
     });
   } catch (e) {
     console.error('[h5] competitor subjects', e);
@@ -249,11 +252,11 @@ router.get('/competitor/summary', async (req, res) => {
       if (!isAdminUser(user) && String(rows[0].creator_user_id) !== String(user.id)) {
         return res.status(403).json({ success: false, message: '仅创建人或管理员可查看' });
       }
-      const summary = await buildCompetitorAnalysisSummary({
+      const summary = stripSummaryForViewer(await buildCompetitorAnalysisSummary({
         subjectType: 'invested_enterprise',
         investedEnterpriseId: id,
         runId,
-      });
+      }), isAdminUser(user));
       return res.json({
         success: true,
         data: {
@@ -282,11 +285,11 @@ router.get('/competitor/summary', async (req, res) => {
     if (!isAdminUser(user) && String(rows[0].creator_user_id) !== String(user.id)) {
       return res.status(403).json({ success: false, message: '仅创建人或管理员可查看' });
     }
-    const summary = await buildCompetitorAnalysisSummary({
+    const summary = stripSummaryForViewer(await buildCompetitorAnalysisSummary({
       subjectType: 'pre_investment_project',
       preInvestmentProjectId: id,
       runId,
-    });
+    }), isAdminUser(user));
     return res.json({
       success: true,
       data: {

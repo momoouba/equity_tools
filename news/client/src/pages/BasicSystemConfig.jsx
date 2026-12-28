@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Form, Input, Button, Message, Upload } from '@arco-design/web-react'
+import { Form, Input, Button, Message, Upload, Switch } from '@arco-design/web-react'
 import axios from '../utils/axios'
 import LogoCropModal from '../components/LogoCropModal'
 import { applySystemBranding } from '../utils/systemBranding'
@@ -15,9 +15,12 @@ function BasicSystemConfig() {
   const [backgroundPreview, setBackgroundPreview] = useState('')
   const [cropVisible, setCropVisible] = useState(false)
   const [cropFile, setCropFile] = useState(null)
+  const [appSwitches, setAppSwitches] = useState([])
+  const [switchSaving, setSwitchSaving] = useState(false)
 
   useEffect(() => {
     fetchConfig()
+    fetchAppSwitches()
   }, [])
 
   const fetchConfig = async () => {
@@ -38,6 +41,38 @@ function BasicSystemConfig() {
       }
     } catch (error) {
       console.error('获取系统配置失败:', error)
+    }
+  }
+
+  const fetchAppSwitches = async () => {
+    try {
+      const response = await axios.get('/api/system/app-switches')
+      if (response.data?.success) {
+        setAppSwitches(Array.isArray(response.data.data) ? response.data.data : [])
+      }
+    } catch (error) {
+      console.error('获取应用开关失败:', error)
+    }
+  }
+
+  const handleSwitchChange = async (key, enabled) => {
+    const next = appSwitches.map((item) => (item.key === key ? { ...item, enabled } : item))
+    setAppSwitches(next)
+    setSwitchSaving(true)
+    try {
+      const response = await axios.put('/api/system/app-switches', { apps: next })
+      if (response.data?.success) {
+        setAppSwitches(Array.isArray(response.data.data) ? response.data.data : next)
+        Message.success(enabled ? '应用已开启' : '应用已关闭')
+        window.dispatchEvent(new CustomEvent('systemAppSwitchesUpdated'))
+      } else {
+        throw new Error(response.data?.message || '保存失败')
+      }
+    } catch (error) {
+      Message.error(error.response?.data?.message || error.message || '保存应用开关失败')
+      fetchAppSwitches()
+    } finally {
+      setSwitchSaving(false)
     }
   }
 
@@ -231,6 +266,7 @@ function BasicSystemConfig() {
 
   return (
     <div className="basic-system-config">
+      <div className="basic-system-config-columns">
       <Form
         form={form}
         layout="vertical"
@@ -337,6 +373,27 @@ function BasicSystemConfig() {
           </Button>
         </div>
       </Form>
+
+      <div className="config-section app-switch-section">
+        <h3>系统功能</h3>
+        <div className="form-hint" style={{ marginBottom: 16 }}>
+          关闭后，该应用不再出现在菜单中，所有相关接口都会拒绝访问。管理员设置不受影响。
+        </div>
+        {appSwitches.map((item) => (
+          <div key={item.key} className="app-switch-row">
+            <div>
+              <div className="app-switch-title">{item.app_name}</div>
+              <div className="form-hint">{item.enabled ? '已开启，接口正常运行' : '已关闭，菜单隐藏且接口拒绝访问'}</div>
+            </div>
+            <Switch
+              checked={!!item.enabled}
+              disabled={switchSaving}
+              onChange={(checked) => handleSwitchChange(item.key, checked)}
+            />
+          </div>
+        ))}
+      </div>
+      </div>
 
       <LogoCropModal
         visible={cropVisible}

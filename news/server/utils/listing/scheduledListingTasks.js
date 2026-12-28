@@ -610,6 +610,8 @@ async function updateListingScheduledTasks() {
       const task = cron.schedule(
         nodeCron,
         async () => {
+          const { skipIfAppDisabled } = require('../appEnabled');
+          if (await skipIfAppDisabled('listing', '上市进展定时')) return;
           const nm = config.name ? `「${config.name}」` : '';
           console.log(
             `[上市进展定时] Cron 触发 配置 id=${config.id} ${nm}类型=${config.interface_type || '-'}`.trim()
@@ -652,6 +654,14 @@ async function updateListingScheduledTasks() {
         nodeCron,
         async () => {
           try {
+            const { skipIfAppDisabled } = require('../appEnabled');
+            const wtHint = String(cfg.write_target || '').trim();
+            const skipKey = wtHint === IPO_SQL_WRITE_TARGET_COMPETITOR
+              ? 'competitor'
+              : wtHint === IPO_SQL_WRITE_TARGET_PROJECT_SOURCING
+                ? 'projectSourcing'
+                : 'listing';
+            if (await skipIfAppDisabled(skipKey, '底层项目同步')) return;
             let dbLabel = String(cfg.external_db_config_id || '');
             try {
               const dbRows = await db.query(

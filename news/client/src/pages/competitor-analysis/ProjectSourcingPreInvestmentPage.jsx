@@ -50,6 +50,7 @@ import {
   sortRelationsForDisplay,
 } from './competitorRelationColumns'
 import { ListOpButton, ListOps } from '../../components/listTableOps'
+import { getUser } from '../../utils/auth'
 import AppPublishButton from '../../components/AppPublishButton'
 import '../../styles/listTable.css'
 import '../EnterpriseManagement.css'
@@ -1001,6 +1002,10 @@ export default function ProjectSourcingPreInvestmentPage({ showPublish = true })
   }
 
   const openStageModal = async (row) => {
+    const user = getUser()
+    const isAdmin = String(user?.role || '').toLowerCase() === 'admin'
+      || String(user?.account || '').toLowerCase() === 'admin'
+    if (!isAdmin) return
     setStageModal({
       visible: true,
       loading: true,

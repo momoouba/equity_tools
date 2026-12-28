@@ -412,6 +412,8 @@ function initializeScheduledTask(cronExpression = '0 2 * * *') {
     // 创建定时任务
     scheduledTask = cron.schedule(cronExpression, async () => {
       try {
+        const { skipIfAppDisabled } = require('./appEnabled');
+        if (await skipIfAppDisabled('news', '空摘要重新分析定时任务')) return;
         console.log(`[空摘要重新分析定时任务] 定时任务触发，开始执行...`);
         await executeEmptyAbstractReanalysis(50); // 每次处理50条
       } catch (error) {

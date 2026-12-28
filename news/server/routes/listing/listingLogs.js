@@ -51,7 +51,9 @@ async function listSyncExecutionLog(req, res) {
   try {
     const user = await getUserFromHeader(req);
     if (!user) return unauthorized(res);
-    if (!(await canAccessListing(user.id, user.account))) return forbidden(res);
+    const admin = String(user.role || '').toLowerCase() === 'admin'
+      || String(user.account || '').toLowerCase() === 'admin';
+    if (!admin) return forbidden(res);
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(200, Math.max(1, parseInt(req.query.pageSize, 10) || 20));

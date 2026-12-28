@@ -103,47 +103,49 @@ export default function CompetitorDetail() {
           <div className="h5-news-card__meta" style={{ marginBottom: 12 }}>
             <span className="h5-tag h5-tag--neu">{tab === 'pre' ? '投前' : '投后'}</span>
             <span className="h5-tag h5-tag--neu">
-              {progress?.status_label || data.run_status || '未分析'}
+              {progress?.status_label || data.run_status || (retained.length ? '已分析' : '未分析')}
             </span>
             {subject.unified_credit_code ? <span>{subject.unified_credit_code}</span> : null}
           </div>
 
-          <div className="h5-detail__block">
-            <h4>分析进度</h4>
-            {pct != null ? (
-              <div className="h5-competitor-progress">
-                <ProgressBar percent={pct} text={`${pct}%`} />
-              </div>
-            ) : (
-              <p className="h5-valuation__sub">暂无进度信息</p>
-            )}
-            {progress?.current_step_label ? (
-              <p className="h5-valuation__line">当前：{progress.current_step_label}</p>
-            ) : null}
-            {progress?.eta_hint ? (
-              <p className="h5-valuation__sub">{progress.eta_hint}</p>
-            ) : null}
-            {data.run_message ? (
-              <p className="h5-valuation__sub">{data.run_message}</p>
-            ) : null}
-            {isRunning ? (
-              <p className="h5-valuation__sub">进行中，约每 3 秒自动刷新；也可点右上角刷新。</p>
-            ) : null}
+          {progress ? (
+            <div className="h5-detail__block">
+              <h4>分析进度</h4>
+              {pct != null ? (
+                <div className="h5-competitor-progress">
+                  <ProgressBar percent={pct} text={`${pct}%`} />
+                </div>
+              ) : (
+                <p className="h5-valuation__sub">暂无进度信息</p>
+              )}
+              {progress?.current_step_label ? (
+                <p className="h5-valuation__line">当前：{progress.current_step_label}</p>
+              ) : null}
+              {progress?.eta_hint ? (
+                <p className="h5-valuation__sub">{progress.eta_hint}</p>
+              ) : null}
+              {data.run_message ? (
+                <p className="h5-valuation__sub">{data.run_message}</p>
+              ) : null}
+              {isRunning ? (
+                <p className="h5-valuation__sub">进行中，约每 3 秒自动刷新；也可点右上角刷新。</p>
+              ) : null}
 
-            {completedSteps.length ? (
-              <div className="h5-competitor-steps">
-                {completedSteps.map((s) => (
-                  <div key={`${s.code}-${s.label}`} className="h5-competitor-step">
-                    <span className={`h5-competitor-step__dot h5-competitor-step__dot--${s.status === 'failed' ? 'fail' : 'ok'}`} />
-                    <div>
-                      <div className="h5-competitor-step__label">{s.label || s.code}</div>
-                      {s.message ? <div className="h5-competitor-step__msg">{s.message}</div> : null}
+              {completedSteps.length ? (
+                <div className="h5-competitor-steps">
+                  {completedSteps.map((s) => (
+                    <div key={`${s.code}-${s.label}`} className="h5-competitor-step">
+                      <span className={`h5-competitor-step__dot h5-competitor-step__dot--${s.status === 'failed' ? 'fail' : 'ok'}`} />
+                      <div>
+                        <div className="h5-competitor-step__label">{s.label || s.code}</div>
+                        {s.message ? <div className="h5-competitor-step__msg">{s.message}</div> : null}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="h5-detail__block">
             <h4>最终保留竞品</h4>

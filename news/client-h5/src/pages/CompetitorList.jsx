@@ -113,7 +113,7 @@ export default function CompetitorList() {
   return (
     <div>
       <div className="h5-filters">
-        <PageHeader title="竞品分析" subtitle="进度与结果 · 只读" />
+        <PageHeader title="竞品分析" subtitle="分析结果 · 只读" />
         <div className="h5-filters__fold-bar" style={{ marginTop: 0 }}>
           <span className="h5-filters__fold-summary">{filterSummary}</span>
           <button type="button" onClick={onRefresh} disabled={refreshing || loading}>

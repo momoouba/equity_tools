@@ -404,11 +404,19 @@ router.get('/me', async (req, res) => {
     }
 
     const { password, api_token, app_id, app_name, application_id, ...userInfo } = user;
+    let enabledApps = null;
+    try {
+      const { getEnabledAppFlags } = require('../utils/appEnabled');
+      enabledApps = await getEnabledAppFlags();
+    } catch (e) {
+      enabledApps = null;
+    }
     return res.json({
       success: true,
       user: {
         ...userInfo,
-        app_permissions: appPermissions
+        app_permissions: appPermissions,
+        enabled_apps: enabledApps
       }
     });
   } catch (error) {

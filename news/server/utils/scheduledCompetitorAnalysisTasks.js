@@ -762,7 +762,11 @@ async function refreshTaskSchedule(taskId) {
     return;
   }
   const job = cron.schedule(nodeCron, () => {
-    runScheduleTask(taskId, { triggerType: 'cron' }).catch((e) => {
+    const { skipIfAppDisabled } = require('./appEnabled');
+    skipIfAppDisabled('competitor', '竞品定时').then((skip) => {
+      if (skip) return;
+      return runScheduleTask(taskId, { triggerType: 'cron' });
+    }).catch((e) => {
       console.error(`[竞品定时] 任务 ${taskId} 执行失败:`, e.message);
     });
   });
