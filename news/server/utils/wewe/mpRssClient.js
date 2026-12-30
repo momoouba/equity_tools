@@ -425,43 +425,6 @@ async function getMpArticles(mpId) {
   }));
 }
 
-/** 把 we-mp-rss 内网地址改成新闻站可给浏览器加载的 /we-mp-rss/ 路径 */
-function toBrowserMpRssUrl(url) {
-  const raw = String(url || '').trim();
-  if (!raw) return '';
-  if (/^data:image\//i.test(raw)) return raw;
-  const { baseUrl } = getMpRssConfig();
-  let path = raw;
-  if (/^https?:\/\//i.test(raw)) {
-    try {
-      const u = new URL(raw);
-      const baseHost = (() => {
-        try {
-          return new URL(baseUrl).host;
-        } catch (_) {
-          return '';
-        }
-      })();
-      // Docker 服务名 / 本机回环 → 走 nginx 反代，手机才能打开图
-      if (
-        /we-mp-rss/i.test(u.hostname) ||
-        u.hostname === '127.0.0.1' ||
-        u.hostname === 'localhost' ||
-        (baseHost && u.host === baseHost)
-      ) {
-        path = u.pathname + u.search;
-      } else {
-        return raw;
-      }
-    } catch (_) {
-      return raw;
-    }
-  }
-  path = path.replace(/^\.\//, '');
-  if (!path.startsWith('/')) path = `/${path}`;
-  return `/we-mp-rss${path}`;
-}
-
 function looksLikeQrImage(url, row = {}) {
   const s = String(url || '');
   if (!s) return false;
@@ -497,18 +460,51 @@ async function createLoginUrl() {
   }
   if (!scanUrl) {
     throw new Error(
-      'we-mp-rss weread qr 未返回二维码地址。请改用 we-mp-rss 管理页（/we-mp-rss/ 或 :8443）「微信读书」扫码/粘贴 Cookie'
+      'we-mp-rss weread qr 未返回二维码地址。请确认采集服务已启动，必要时到管理页完成微信读书登录'
     );
   }
   const isImage = looksLikeQrImage(scanUrl, row);
-  // 浏览器展示用公网可访问地址；服务端仍可用原 scanUrl 语义
-  const browserUrl = isImage ? toBrowserMpRssUrl(scanUrl) : scanUrl;
   return {
     uuid,
-    scanUrl: browserUrl || scanUrl,
+    scanUrl,
     isImage,
     provider: 'werss',
-    hint: '推荐直接在 we-mp-rss 管理页完成微信读书登录；本活码页为兼容入口'
+    hint: '请用手机微信扫描下方二维码。办公网也可到采集管理页完成微信读书登录。'
+  };
+}
+
+async function fetchMpRssBinary(path) {
+  const rel = String(path || '').trim();
+  if (!rel.startsWith('/') || rel.includes('..') || rel.includes('\\')) {
+    const err = new Error('二维码地址无效');
+    err.statusCode = 400;
+    throw err;
+  }
+  const { baseUrl } = getMpRssConfig();
+  const requestOnce = async () => {
+    const headers = await ensureAuthHeaders();
+    return axios.get(`${baseUrl}${rel}`, {
+      headers,
+      responseType: 'arraybuffer',
+      timeout: 15000,
+      maxRedirects: 0,
+      maxContentLength: 1024 * 1024,
+      validateStatus: () => true,
+    });
+  };
+  let response = await requestOnce();
+  if (response.status === 401 && !process.env.MP_RSS_ACCESS_KEY) {
+    cachedToken = null;
+    response = await requestOnce();
+  }
+  if (response.status !== 200) {
+    const err = new Error(`读取二维码图片失败 HTTP ${response.status}`);
+    err.statusCode = 502;
+    throw err;
+  }
+  return {
+    buffer: Buffer.from(response.data),
+    contentType: String(response.headers['content-type'] || ''),
   };
 }
 
@@ -576,5 +572,6 @@ module.exports = {
   getMpArticles,
   createLoginUrl,
   getLoginResult,
-  addWeweAccount
+  addWeweAccount,
+  fetchMpRssBinary,
 };

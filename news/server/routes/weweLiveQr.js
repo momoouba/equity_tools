@@ -5,9 +5,8 @@ const { clientSafeErrorMessage } = require('../utils/clientSafeError');
  * API： /api/wewe-live-qr/*
  */
 const express = require('express');
-const axios = require('axios');
 const { verifyLiveQrToken } = require('../utils/wewe/weweLiveQrToken');
-const { getMpRssConfig } = require('../utils/wewe/mpRssClient');
+const { toBrowserQr } = require('../utils/wewe/liveQrImage');
 const {
   createLoginUrl,
   completeLoginFromPoll,
@@ -73,67 +72,32 @@ function isPlatformRelayError(message) {
 }
 
 const PLATFORM_RELAY_HINT =
-  '出不了码：请确认 we-mp-rss 已启动，并在其管理页完成微信读书登录。';
-
-function internalQrPath(scanUrl) {
-  const raw = String(scanUrl || '').trim();
-  if (!raw || /^data:image\//i.test(raw)) return '';
-  let path = raw;
-  if (/^https?:\/\//i.test(raw)) {
-    try {
-      const parsed = new URL(raw);
-      path = parsed.pathname + parsed.search;
-    } catch (_) {
-      return '';
-    }
-  }
-  if (path.startsWith('/we-mp-rss/')) path = path.slice('/we-mp-rss'.length);
-  if (!path.startsWith('/') || path.includes('..') || path.includes('\\')) return '';
-  if (!/^\/(static|qr)\//i.test(path) && !/^\/api\/v1\/wx\/weread\//i.test(path) && !/\.(png|jpe?g|gif|webp)(\?|$)/i.test(path)) return '';
-  return path;
-}
-
-async function inlineQrImage(qr) {
-  if (!qr || !qr.isImage) return qr;
-  const src = String(qr.scanUrl || '');
-  if (/^data:image\//i.test(src)) return qr;
-  const path = internalQrPath(src);
-  if (!path) return qr;
-  const { baseUrl } = getMpRssConfig();
-  const response = await axios.get(`${baseUrl}${path}`, {
-    responseType: 'arraybuffer',
-    timeout: 15000,
-    maxRedirects: 0,
-    maxContentLength: 1024 * 1024,
-    validateStatus: (status) => status === 200
-  });
-  const type = String(response.headers['content-type'] || 'image/png').split(';')[0].trim();
-  if (!type.startsWith('image/')) return qr;
-  return {
-    ...qr,
-    scanUrl: `data:${type};base64,${Buffer.from(response.data).toString('base64')}`
-  };
-}
+  '出不了码：请确认采集服务已启动。办公网也可到采集管理页完成微信读书登录。';
 
 router.post('/qr', authLiveQr, async (req, res) => {
   try {
-    const qr = await inlineQrImage(await createLoginUrl());
+    const qr = await toBrowserQr(await createLoginUrl());
+    if (!/^data:image\//i.test(String(qr.scanUrl || ''))) {
+      return res.status(502).json({ success: false, message: '生成二维码失败' });
+    }
     res.json({
       success: true,
       phase: 'P5',
       uuid: qr.uuid,
       scanUrl: qr.scanUrl,
-      isImage: Boolean(qr.isImage),
+      isImage: true,
       provider: qr.provider || null,
       hint: qr.hint || null
     });
   } catch (e) {
-    const message = e.message || '生成二维码失败';
+    console.error('[wewe活码] 生成二维码失败:', e.message);
+    const message = clientSafeErrorMessage(e, '生成二维码失败', e.statusCode || 502);
     res.status(502).json({
       success: false,
-      message,
-      hint: isPlatformRelayError(message) ? PLATFORM_RELAY_HINT : undefined,
-      body: e.body
+      message: message === '生成二维码失败' || !isPlatformRelayError(e.message)
+        ? message
+        : '生成二维码失败',
+      hint: PLATFORM_RELAY_HINT
     });
   }
 });
@@ -179,7 +143,7 @@ function liveQrHtml() {
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>wewe 扫码续期</title>
+  <title>微信读书扫码续期</title>
   <style>
     body{font-family:system-ui,sans-serif;max-width:420px;margin:40px auto;padding:0 16px;color:#111}
     h1{font-size:1.25rem;margin:0 0 8px}
@@ -196,7 +160,7 @@ function liveQrHtml() {
 <body>
   <h1>微信读书会话续期</h1>
   <p class="muted">请用手机微信扫描下方二维码。成功后应只剩绿色「扫码成功」，可关闭本页。</p>
-  <p class="muted" id="werssHint" style="display:none">若已切到 <b>we-mp-rss</b>：更稳妥是打开管理页（本站 <code>/we-mp-rss/</code> 或 <code>:8443</code>）→「微信读书」扫码/粘贴 Cookie，不必依赖本活码页。</p>
+  <p class="muted" id="werssHint" style="display:none">二维码由本页即时生成。若多次失败，请联系管理员检查采集服务。</p>
   <p id="status" class="muted">准备中…</p>
   <div id="qr"></div>
   <pre id="detail"></pre>
@@ -220,12 +184,6 @@ function liveQrHtml() {
       statusEl.textContent = t;
     }
     function setDetail(t) { detailEl.textContent = t || ''; }
-
-    function looksLikeImageUrl(u) {
-      const s = String(u || '');
-      return /^data:image\\//i.test(s) || /\\.(png|jpe?g|gif|webp)(\\?|$)/i.test(s)
-        || /\\/we-mp-rss\\//i.test(s) || /\\/(static|qr)\\//i.test(s);
-    }
 
     function markSuccess(data) {
       done = true;
@@ -253,21 +211,16 @@ function liveQrHtml() {
       }
       uuid = data.uuid;
       const scanUrl = data.scanUrl || '';
-      if (!scanUrl) throw new Error('未返回 scanUrl');
+      if (!/^data:image\\//i.test(scanUrl)) throw new Error('未返回二维码图片');
       if (data.provider === 'werss' || data.hint) {
         werssHintEl.style.display = 'block';
         if (data.hint) setDetail(data.hint);
       }
       const img = document.createElement('img');
       img.alt = '扫码登录';
-      // we-mp-rss 常直接返回二维码图片 URL；再包一层 qrserver 会导致微信扫了无效、一直 waiting
-      if (data.isImage || looksLikeImageUrl(scanUrl)) {
-        img.src = scanUrl;
-      } else {
-        img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(scanUrl);
-      }
+      img.src = scanUrl;
       img.onerror = function () {
-        setStatus('二维码图片加载失败。请改用 we-mp-rss 管理页扫码，或检查 /we-mp-rss/ 反代。', 'err');
+        setStatus('二维码图片加载失败。请刷新重试，或联系管理员。', 'err');
       };
       qrEl.appendChild(img);
       setStatus('请扫码；状态：等待中…', 'wait');
