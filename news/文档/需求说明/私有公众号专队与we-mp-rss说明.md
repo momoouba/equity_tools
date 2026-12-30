@@ -59,7 +59,7 @@
 |------|------|
 | 专队配置 | `collector_provider`（wewe / **we-mp-rss**）、Base URL、分步开关、催办邮箱、会话探测 |
 | 专队账号 | 从监控同步、筛选、批量退订、粘贴链接映射、禁止重新入队、退订 |
-| we-mp-rss 管理 | iframe 嵌入采集端（默认 `http://127.0.0.1:8001`） |
+| we-mp-rss 管理 | iframe 嵌入采集端。生产走 `https://news.gf-dsai.com:8443/`。本地单独起 `deploy/we-mp-rss` 时才是 `http://127.0.0.1:8001` |
 
 映射：文章分享 URL → we-mp-rss `by_article` 解析 `mp_id` / `mp_info.biz` → 订号 → 专队写入 **`MP_WXS_*`** 的 `feed_id`（勿把文章 id 当 feed id）。
 
@@ -68,7 +68,7 @@
 页面（优先）：
 
 - `collector_provider=werss`
-- `wewe_base_url`：生产同网建议 `http://we-mp-rss:8001`；本机 `http://127.0.0.1:8001`
+- `wewe_base_url`：生产同网用 `http://we-mp-rss:8001`。生产主 compose 不把 `8001` 映射到宿主机。本机单独起采集容器时才用 `http://127.0.0.1:8001`
 
 新闻 `.env`（示例）：
 

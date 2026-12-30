@@ -9,13 +9,15 @@
 
 ## 快速启动
 
+下面只用于本机单独调试。生产不要走这条，生产用主 compose，且不把 `8001` 映射到宿主机。
+
 ```bash
 cd news/deploy/we-mp-rss
 copy .env.example .env
 docker compose up -d
 ```
 
-- 管理页：http://127.0.0.1:8001
+- 本机管理页：http://127.0.0.1:8001
 - 账号口令写在 `.env` 的 `MP_RSS_USERNAME` / `MP_RSS_PASSWORD`，不要使用公开默认口令
 - JSON Feed：`http://127.0.0.1:8001/feed/{MP_WXS_xxx}.json`
 
@@ -23,7 +25,7 @@ docker compose up -d
 
 1. 系统配置 → 私有公众号 → **采集后端**选 `we-mp-rss`
 2. Base URL（**服务端**）生产填 `http://we-mp-rss:8001`；本地可 `http://127.0.0.1:8001`
-3. 浏览器管理页走新闻站同源反代 **`/we-mp-rss/`**（nginx），不要在浏览器打开 `http://we-mp-rss:8001`
+3. 浏览器管理页生产走 **`https://news.gf-dsai.com:8443/`**。网站 `443` 的 `/we-mp-rss/` 返回 404。不要在浏览器打开 `http://we-mp-rss:8001`
 4. 环境变量（新闻 `news/.env` 或进程环境）：
 
 ```env
@@ -36,12 +38,7 @@ MP_RSS_PASSWORD=请替换
 5. 在 we-mp-rss 管理页完成「微信读书」扫码或粘贴 Cookie，并订阅目标公众号
 6. 专队账号「粘贴分享链接」映射 `feed_id`，再开提取/入库开关
 
-单独 compose 起的 `we-mp-rss` 要挂到新闻网络，nginx 才能反代：
-
-```bash
-docker network connect news_newsapp-network we-mp-rss
-docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload
-```
+生产采集容器只挂在主 compose 的 `news_werss-network`。不要把 `we-mp-rss` 接到 `news_newsapp-network`。Nginx 已同时在两张网上，用容器名 `we-mp-rss` 反代。
 
 ## 探活
 
@@ -63,24 +60,22 @@ node server/scripts/mp-rss-probe.js
 
 ## Linux 生产部署
 
+生产用主 compose，不要在 `deploy/we-mp-rss` 目录单独 `up`。主 compose 不把 `8001` 映射到宿主机。应用走 `http://we-mp-rss:8001`。管理页走 `https://news.gf-dsai.com:8443/`。
+
 ```bash
-# 服务器上
-cd /opt/equity_news/news/deploy/we-mp-rss   # 或你的部署目录
-cp .env.example .env
-# 编辑 .env：改密码；若需局域网访问改 MP_RSS_HOST_BIND=0.0.0.0
-docker compose up -d
+cd /opt/newsapp/news
+sudo docker compose up -d we-mp-rss
 ```
 
-新闻侧（同机 Docker 网或内网）：
+新闻侧：
 
 ```env
 MP_RSS_PROVIDER=werss
 MP_RSS_BASE_URL=http://we-mp-rss:8001
-# 或 http://<内网IP>:8001
-MP_RSS_USERNAME=<与 .env 一致>
-MP_RSS_PASSWORD=<与 .env 一致>
+MP_RSS_USERNAME=<与采集口令一致>
+MP_RSS_PASSWORD=<与采集口令一致>
 ```
 
 专队配置页同步：`collector_provider=werss`，Base URL 同上。容器起来后先在管理页完成微信读书扫码/Cookie，再开提取/入库开关。
 
-数据卷 `./data` 请纳入备份（含 db、Cookie/会话）。注意勿把含密码的 `.env`、`data/.secret_key`、`*.lic` 提交进 git。
+数据目录 `deploy/we-mp-rss/data` 请纳入备份（含 db、Cookie/会话）。生产上该目录主人 `10001:10001`，目录 `700`，库文件和 `.secret_key` 为 `600`。注意勿把含密码的 `.env`、`data/.secret_key`、`*.lic` 提交进 git。不要覆盖服务器上的 `data` 目录。

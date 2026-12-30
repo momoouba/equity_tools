@@ -128,8 +128,8 @@ services:
       WEREAD_CONTENT_INTERVAL: ${WEREAD_CONTENT_INTERVAL:-2}
       WEREAD_COOKIE: ${WEREAD_COOKIE:-}
       DB: ${MP_RSS_DB:-sqlite:///./data/db.db}
-    ports:
-      - "${MP_RSS_HOST_BIND:-127.0.0.1}:${MP_RSS_HOST_PORT:-8001}:8001"
+    # 不把 8001 映射到宿主机。应用和 Nginx 走容器网 we-mp-rss:8001。
+    # 健康检查在容器内访问 127.0.0.1:8001。本地单独调试仍用 deploy/we-mp-rss/docker-compose.yml。
     volumes:
       - ./deploy/we-mp-rss/data:/app/data
       - ./deploy/we-mp-rss/drop-to-10001.sh:/drop-to-10001.sh:ro
