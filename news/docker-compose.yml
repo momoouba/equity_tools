@@ -93,6 +93,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - app_uploads:/app/uploads
+      # 应用把 stdout/stderr 同步写到 ./logs/app/app-YYYY-MM-DD.log，重建容器后仍保留
       - ./logs:/app/logs
       # 注释掉 .env 文件挂载，使用 docker-compose.yml 的环境变量
       # - ./.env:/app/.env:ro

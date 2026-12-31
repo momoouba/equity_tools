@@ -1,6 +1,9 @@
 // 全系统默认北京时间（Docker 等环境常为 UTC，避免落库/日志/定时任务偏差）
 process.env.TZ = 'Asia/Shanghai';
 
+// 标准输出同时落到宿主机挂载目录，容器重建后仍能按日期找回应用日志。
+require('./utils/fileLogTee').installFileLogTee();
+
 // Express/parseurl、axios/follow-redirects 等仍会触发对 legacy url.parse() 的 DEP0169。
 // 推荐用 npm scripts（已带 node --disable-warning=DEP0169）；若直接执行 node server/index.js，由此处兜底。
 process.on('warning', (w) => {
